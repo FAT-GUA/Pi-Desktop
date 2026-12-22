@@ -404,9 +404,5 @@
       "cancelled": "已取消润色。",
       "failed": "提示词润色失败，请重试。"
     }
-  },
-  "cacheHitRate": "缓存命中率 {{pct}}%",
-  "cacheHitRateUnavailable": "缓存命中率 —",
-  "outputRate": "输出速率 {{rate}}",
-  "cacheRead": "读 {{read}}"
+  }
 }

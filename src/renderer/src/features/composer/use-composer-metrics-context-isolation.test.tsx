@@ -152,7 +152,7 @@ describe('useComposerMetrics context isolation', () => {
     expect(result.current.cacheHitPct).toBeNull()
   })
 
-  it('should_include_cache_stats_in_context_ring_tooltip_when_cache_metrics_are_present', () => {
+  it('shows only context usage in the context ring tooltip', () => {
     useUIStore.setState({
       runState: {
         status: 'idle',
@@ -175,8 +175,8 @@ describe('useComposerMetrics context isolation', () => {
     )
 
     const ring = screen.getByRole('img')
-    expect(ring.getAttribute('title')).toContain('60%')
-    expect(ring.getAttribute('title')).toContain('3.0k')
-    expect(ring.getAttribute('title')).toContain('1.0k')
+    expect(ring.getAttribute('title')).toContain('Context')
+    expect(ring.getAttribute('title')).not.toContain('Cache')
+    expect(ring.getAttribute('title')).not.toContain('Output rate')
   })
 })
