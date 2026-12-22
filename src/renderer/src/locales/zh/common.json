@@ -95,7 +95,7 @@
     "unpinSession": "取消置顶",
     "pinned": "已置顶会话",
     "unpinned": "已取消置顶",
-    "pinnedSection": "已置顶",
+    "pinnedSection": "置顶会话",
     "openInTerminal": "在终端中打开",
     "archiveSession": "归档会话",
     "archived": "已归档会话",

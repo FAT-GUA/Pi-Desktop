@@ -214,11 +214,16 @@ export function SidebarPinnedSessionsDrawer() {
         className="flex h-8 w-full cursor-pointer items-center gap-1.5 px-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
         style={{ borderTop: '1px solid var(--shell-hairline)' }}
       >
-        <span className="sidebar-section-title min-w-0 flex-1 truncate">{t('common:sidebar.pinnedSection')}</span>
-        <span className="shrink-0 text-[11px] tabular-nums text-foreground-secondary/65">{entries.length}</span>
         <ChevronRight
-          className={cn('h-3 w-3 shrink-0 text-foreground-secondary/80 transition-transform', open ? '-rotate-90' : 'rotate-90')}
+          className={cn(
+            'chevron-expand h-3 w-3 shrink-0 text-foreground-secondary/80',
+            open ? '-rotate-90' : 'rotate-90',
+          )}
         />
+        <span className="sidebar-section-title min-w-0 flex-1 truncate">{t('common:sidebar.pinnedSection')}</span>
+        <div className="flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums text-foreground-secondary">
+          <span>{entries.length}</span>
+        </div>
       </button>
       <SessionContextMenuPortal
         menu={sessionMenu.menu}

@@ -77,12 +77,14 @@ function flushAllScopes(): void {
   for (const scope of scopes.values()) flushScope(scope)
 }
 
+const STREAM_FLUSH_INTERVAL_MS = 40
+
 function scheduleStreamFlush(): void {
   if (streamFlushScheduled) return
   streamFlushScheduled = true
-  // Hidden or occluded windows can suspend animation frames while IPC keeps arriving.
-  streamFlushTimer = setTimeout(flushAllScopes, 100)
-  streamFlushFrame = requestAnimationFrame(flushAllScopes)
+  // Coalesce token bursts instead of flushing every animation frame; expanded
+  // long reasoning would otherwise force a full timeline re-render at 60fps.
+  streamFlushTimer = setTimeout(flushAllScopes, STREAM_FLUSH_INTERVAL_MS)
 }
 
 /** Flush the batched deltas of one store scope now (before reading or replacing its timeline). */

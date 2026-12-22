@@ -3506,7 +3506,7 @@ html[data-canvas-capturing='1'] .canvas-hide-on-capture {
 /* ── Settings visual system: seamless L-frame + quiet rounded paper workspace ── */
 .settings-page-enter { animation: settings-page-in 240ms var(--motion-ease) both; }
 @keyframes settings-page-in { from { opacity: 0; transform: translateY(5px); } }
-.settings-section + .settings-section { margin-top: 2px; }
+.settings-section + .settings-section { margin-top: 18px; }
 .settings-main {
   --settings-divider: var(--shell-hairline);
   border-top-left-radius: var(--main-chat-surface-radius, var(--shell-corner-radius, 12px));

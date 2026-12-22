@@ -193,8 +193,10 @@ export function SidebarActiveSessionsDrawer() {
         className="flex h-8 w-full cursor-pointer items-center gap-1.5 px-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
       >
         <ChevronRight
-          className="chevron-expand h-3 w-3 shrink-0 text-foreground-secondary/80"
-          data-open={open ? 'true' : 'false'}
+          className={cn(
+            'chevron-expand h-3 w-3 shrink-0 text-foreground-secondary/80',
+            open ? 'rotate-90' : '-rotate-90',
+          )}
         />
         <span className="sidebar-section-title min-w-0 flex-1 truncate">
           {t('common:sidebar.activeDrawer.title')}
@@ -246,9 +248,10 @@ export function SidebarActiveSessionsDrawer() {
                 : ''
               const customTitle = sessionDisplayNames[key] || sessionDisplayNames[entry.sessionFile]
               const rawTitle =
-                customTitle ||
                 match?.title ||
+                customTitle ||
                 match?.firstMessage ||
+                prepared?.sessionId?.slice(0, 8) ||
                 entry.sessionFile.split(/[\\/]/).pop()?.replace(/\.jsonl$/i, '') ||
                 t('common:sidebar.newChat')
               const isCurrent = sessionFilesEqual(entry.sessionFile, historySessionFile)
