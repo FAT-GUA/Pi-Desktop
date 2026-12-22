@@ -807,17 +807,6 @@ export function WorkbenchShellControls({
         </div>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <div className={sectionTitleCls}>{t('settings:appearance.workbench.shellGroupHeaderSidebar')}</div>
-        <div className={cn('grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2')}>
-          <ToggleCard compact={compact} slot="shell-chat-header" label={t('settings:appearance.workbench.shellChatHeaderVisible')} description={t('settings:appearance.workbench.shellChatHeaderVisibleDesc')} checked={ui.shellChatHeaderVisible} onCheckedChange={(shellChatHeaderVisible) => onUiChange({ shellChatHeaderVisible })} />
-          <ToggleCard compact={compact} slot="shell-chat-header" label={t('settings:appearance.workbench.shellChatHeaderShowTitle')} description={t('settings:appearance.workbench.shellChatHeaderShowTitleDesc')} checked={ui.shellChatHeaderShowTitle} disabled={!ui.shellChatHeaderVisible} onCheckedChange={(shellChatHeaderShowTitle) => onUiChange({ shellChatHeaderShowTitle })} />
-          <ToggleCard compact={compact} slot="shell-chat-header" label={t('settings:appearance.workbench.shellChatHeaderShowBranch')} description={t('settings:appearance.workbench.shellChatHeaderShowBranchDesc')} checked={ui.shellChatHeaderShowBranch} disabled={!ui.shellChatHeaderVisible} onCheckedChange={(shellChatHeaderShowBranch) => onUiChange({ shellChatHeaderShowBranch })} />
-          <ToggleCard compact={compact} slot="shell-chat-header" label={t('settings:appearance.workbench.shellChatHeaderShowDiff')} description={t('settings:appearance.workbench.shellChatHeaderShowDiffDesc')} checked={ui.shellChatHeaderShowDiff} disabled={!ui.shellChatHeaderVisible} onCheckedChange={(shellChatHeaderShowDiff) => onUiChange({ shellChatHeaderShowDiff })} />
-          <ToggleCard compact={compact} slot="sidebar-header" label={t('settings:appearance.workbench.shellSidebarShowBrand')} description={t('settings:appearance.workbench.shellSidebarShowBrandDesc')} checked={ui.shellSidebarShowBrand} onCheckedChange={(shellSidebarShowBrand) => onUiChange({ shellSidebarShowBrand })} />
-          <ToggleCard compact={compact} slot="sidebar-header" label={t('settings:appearance.workbench.shellSidebarShowNewChat')} description={t('settings:appearance.workbench.shellSidebarShowNewChatDesc')} checked={ui.shellSidebarShowNewChat} onCheckedChange={(shellSidebarShowNewChat) => onUiChange({ shellSidebarShowNewChat })} />
-        </div>
-      </div>
 
       <div className="flex flex-col gap-2">
         <div className={sectionTitleCls}>{t('settings:appearance.workbench.shellGroupRightPanels')}</div>

@@ -252,14 +252,6 @@ export function AppearanceLayoutSections({ ui, onUiChange }: UiProps) {
         />
       </SettingsSection>
 
-      <SettingsSection title={t(`${W}.shellGroupHeaderSidebar`)}>
-        <SwitchRow slot="shell-chat-header" label={t(`${W}.shellChatHeaderVisible`)} description={t(`${W}.shellChatHeaderVisibleDesc`)} checked={ui.shellChatHeaderVisible} onChange={(shellChatHeaderVisible) => onUiChange({ shellChatHeaderVisible })} />
-        <SwitchRow slot="shell-chat-header" label={t(`${W}.shellChatHeaderShowTitle`)} description={t(`${W}.shellChatHeaderShowTitleDesc`)} checked={ui.shellChatHeaderShowTitle} disabled={!ui.shellChatHeaderVisible} onChange={(shellChatHeaderShowTitle) => onUiChange({ shellChatHeaderShowTitle })} />
-        <SwitchRow slot="shell-chat-header" label={t(`${W}.shellChatHeaderShowBranch`)} description={t(`${W}.shellChatHeaderShowBranchDesc`)} checked={ui.shellChatHeaderShowBranch} disabled={!ui.shellChatHeaderVisible} onChange={(shellChatHeaderShowBranch) => onUiChange({ shellChatHeaderShowBranch })} />
-        <SwitchRow slot="shell-chat-header" label={t(`${W}.shellChatHeaderShowDiff`)} description={t(`${W}.shellChatHeaderShowDiffDesc`)} checked={ui.shellChatHeaderShowDiff} disabled={!ui.shellChatHeaderVisible} onChange={(shellChatHeaderShowDiff) => onUiChange({ shellChatHeaderShowDiff })} />
-        <SwitchRow slot="sidebar-header" label={t(`${W}.shellSidebarShowBrand`)} description={t(`${W}.shellSidebarShowBrandDesc`)} checked={ui.shellSidebarShowBrand} onChange={(shellSidebarShowBrand) => onUiChange({ shellSidebarShowBrand })} />
-        <SwitchRow slot="sidebar-header" label={t(`${W}.shellSidebarShowNewChat`)} description={t(`${W}.shellSidebarShowNewChatDesc`)} checked={ui.shellSidebarShowNewChat} onChange={(shellSidebarShowNewChat) => onUiChange({ shellSidebarShowNewChat })} />
-      </SettingsSection>
 
       <SettingsSection title={t(`${W}.shellGroupRightPanels`)}>
         <SettingRow label={t(`${W}.shellRightTabStyleLabel`)}>
