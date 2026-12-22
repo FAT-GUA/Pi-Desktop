@@ -7,6 +7,7 @@ import { MainLayoutShell } from '@renderer/components/app/main-layout-shell'
 import { Sidebar, RightPanel } from '@renderer/components/ui/sidebar'
 import { ProjectSidebar } from '@renderer/features/workspace/project-sidebar'
 import { SidebarActiveSessionsDrawer } from '@renderer/features/workspace/sidebar-active-sessions-drawer'
+import { SidebarPinnedSessionsDrawer } from '@renderer/features/workspace/sidebar-pinned-sessions-drawer'
 import { MainColumnWithTimelineScroll } from '@renderer/components/app/main-column-with-timeline-scroll'
 import { ComposerDock } from '@renderer/components/app/composer-dock'
 import { TimelineScrubber } from '@renderer/features/timeline/timeline-scrubber'
@@ -16,7 +17,6 @@ import { Composer } from '@renderer/features/composer/composer'
 
 import { TopBar } from '@renderer/components/app/top-bar'
 import { ImmersiveChrome } from '@renderer/components/app/immersive-chrome'
-import { LeftActivityRail } from '@renderer/components/app/left-activity-rail'
 import { MainChatHeader } from '@renderer/components/app/main-chat-header'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { onAppEvent, onWorkerExit, onNotificationOpenSession, ipcClient } from '@renderer/lib/ipc-client'
@@ -547,17 +547,10 @@ export default function App() {
           reloading={sidebarReloading}
         />
         <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-          <LeftActivityRail
-            directoryOpen={mainPage === 'plugins'}
-            onOpenSettings={() => setView('settings')}
-            onReloadAll={() => void handleReloadAll()}
-            reloading={sidebarReloading}
-            hasGitRepo={gitData?.isRepo !== false}
-            diffCount={gitDiffStat?.files ?? 0}
-          />
           <MainLayoutShell
             left={
               <Sidebar>
+                <SidebarPinnedSessionsDrawer />
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                   <ProjectSidebar
                     onOpenProject={handleOpenProject}

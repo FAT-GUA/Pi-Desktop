@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createSidebarShiftGuard } from '@renderer/lib/sidebar-shift-guard'
 import {
-  SessionPinGlyph,
   isSessionPinned,
   pinnedSessionKey,
   removePinnedSession,
@@ -90,7 +89,6 @@ export function ProjectSidebar({
   const archivedSessions = useUIStore((s) => s.archivedSessions)
   const pinnedSessionMeta = useUIStore((s) => s.pinnedSessionMeta)
   const sessionAttention = useUIStore((s) => s.sessionAttention)
-  const [pinnedOpen, setPinnedOpen] = useState(true)
   const sessions = useUIStore((s) => s.sessions)
   const sessionsWorkspace = useUIStore((s) => s.sessionsWorkspace)
   const currentKey = workspacePathKey(currentWorkspace)
@@ -693,86 +691,6 @@ export function ProjectSidebar({
   // Keep pinned conversations visible in place inside their own section too (never vanish from source list).
   const sortedVisibleSandboxes = visibleSandboxes
 
-  // Bulletproof pinned list: merges live loaded sessions/sandboxes with persisted pinnedSessionMeta snapshot
-  // so pinned sessions NEVER disappear after restart, project switch, or collapsing a project!
-  const pinnedQuickItems = useMemo(() => {
-    if (!pinnedSessions.length) return []
-    const out: Array<{
-      kind: 'project' | 'sandbox'
-      sessionFile: string
-      sessionId: string
-      workspacePath: string
-      title: string
-      sourceLabel: string
-      sandboxBox?: SandboxEntry
-    }> = []
-
-    const archivedKeys = new Set(archivedSessions.map((f) => workspacePathKey(f)))
-    for (const pinnedFile of pinnedSessions) {
-      if (archivedKeys.has(workspacePathKey(pinnedFile))) continue
-      const k = pinnedSessionKey(pinnedFile)
-      const snap = pinnedSessionMeta[k] ?? pinnedSessionMeta[k.toLowerCase()] ?? pinnedSessionMeta[k.toLowerCase()]
-
-      // 1. Live sandbox match
-      const sb = sandboxes.find((b) => sessionFilesEqual(b.sessionFile, pinnedFile))
-      if (sb) {
-        out.push({
-          kind: 'sandbox',
-          sessionFile: sb.sessionFile || pinnedFile,
-          sessionId: sb.sessionId || snap?.sessionId || '',
-          workspacePath: sb.path,
-          title: sb.label?.trim() || snap?.title || t('common:sidebar.tempChat'),
-          sourceLabel: t('common:sidebar.conversations'),
-          sandboxBox: sb,
-        })
-        continue
-      }
-
-      // 2. Live project session match across all loaded workspaces
-      let liveHit: { session: SessionItem; path: string } | null = null
-      for (const path of diskPaths) {
-        const list = workspacePathsEqual(path, currentWorkspace)
-          ? sessions
-          : (sessionsByWorkspace[workspacePathKey(path)] ?? [])
-        const hit = list.find((s) => sessionFilesEqual(s.sessionFile, pinnedFile))
-        if (hit) {
-          liveHit = { session: hit, path }
-          break
-        }
-      }
-      if (liveHit) {
-        out.push({
-          kind: 'project',
-          sessionFile: liveHit.session.sessionFile || pinnedFile,
-          sessionId: liveHit.session.sessionId,
-          workspacePath: liveHit.path,
-          title: liveHit.session.title || snap?.title || liveHit.session.sessionId.slice(0, 8),
-          sourceLabel: resolveProjectDisplayName(projectDisplayNames, liveHit.path, diskProjectName(liveHit.path)),
-        })
-        continue
-      }
-
-      // 3. Fallback to persisted snapshot (unloaded project / cold boot / switched workspace -> NEVER vanishes!)
-      const fallbackWorkspace = snap?.workspacePath || ''
-      const isSb = snap?.kind === 'sandbox' || (fallbackWorkspace ? isSandboxPath(fallbackWorkspace) : false)
-      out.push({
-        kind: isSb ? 'sandbox' : 'project',
-        sessionFile: snap?.sessionFile || pinnedFile,
-        sessionId: snap?.sessionId || '',
-        workspacePath: fallbackWorkspace,
-        title:
-          snap?.title ||
-          (snap?.sessionId ? snap.sessionId.slice(0, 8) : pinnedFile.split(/[\\/]/).pop()?.replace(/\.jsonl$/i, '') || t('common:sidebar.tempChat')),
-        sourceLabel: isSb
-          ? t('common:sidebar.conversations')
-          : fallbackWorkspace
-            ? resolveProjectDisplayName(projectDisplayNames, fallbackWorkspace, diskProjectName(fallbackWorkspace))
-            : '',
-      })
-    }
-    return out
-  }, [pinnedSessions, pinnedSessionMeta, archivedSessions, sandboxes, diskPaths, currentWorkspace, sessions, sessionsByWorkspace, projectDisplayNames, t])
-
   const isPluginsActive = activeMainPage === 'plugins'
   const isNewChatActive = !isPluginsActive && !historySessionFile && timelineEmpty && !historyLoading
 
@@ -979,113 +897,8 @@ export function ProjectSidebar({
           </div>
         )}
 
-        {/* Pinned Shortcuts (always at the top of the sidebar; sessions remain inside their own project folders too) */}
-        {pinnedQuickItems.length > 0 && !searchActive ? (
-          <div className={cn(showNewChat ? 'mt-5' : 'mt-1', 'px-3')} data-pi-slot="sidebar-pinned-section">
-            <div className="sidebar-section-head">
-              <button
-                type="button"
-                onClick={() => setPinnedOpen((v) => !v)}
-                className="sidebar-section-hit flex min-w-0 flex-1 items-center gap-1 py-0.5 text-left"
-                aria-expanded={pinnedOpen}
-              >
-                <span className="sidebar-section-title">{t('common:sidebar.pinnedSection')}</span>
-                <ChevronRight
-                  className="chevron-expand h-3 w-3 shrink-0 text-foreground-secondary/50"
-                  data-open={pinnedOpen ? 'true' : 'false'}
-                />
-              </button>
-            </div>
-            <SidebarAnimatedCollapse open={pinnedOpen}>
-              <div className="space-y-0.5">
-                {pinnedQuickItems.map((entry) => {
-                  const attention = selectSessionAttention(entry.sessionFile, sessionAttention)
-                  const active =
-                    !ephemeralSandboxDraft &&
-                    sessionFilesEqual(historySessionFile, entry.sessionFile)
-                  const openPinned = async () => {
-                    onSelectMainPage?.('chat')
-                    if (entry.sandboxBox) {
-                      await openSandboxDialog(entry.sandboxBox)
-                      return
-                    }
-                    let targetWs = entry.workspacePath
-                    let targetId = entry.sessionId
-                    if (!targetWs || !targetId) {
-                      const prepared = await ipcClient
-                        .invoke('session.prepare', { sessionFile: entry.sessionFile, bind: false })
-                        .catch(() => null)
-                      if (prepared?.workspaceId) targetWs = prepared.workspaceId
-                      if (prepared?.sessionId) targetId = prepared.sessionId
-                    }
-                    if (!targetWs) return
-                    await activateWorkspace(targetWs, {
-                      sessionId: targetId || undefined,
-                      sessionFile: entry.sessionFile,
-                    })
-                  }
-                  return (
-                    <div
-                      key={entry.sessionFile}
-                      role="button"
-                      tabIndex={0}
-                      title={entry.sourceLabel ? `${entry.title} · ${entry.sourceLabel}` : entry.title}
-                      onClick={() => void openPinned()}
-                      onKeyDown={(e) => e.key === 'Enter' && void openPinned()}
-                      onContextMenu={(e) => {
-                        if (entry.kind === 'sandbox' && entry.sandboxBox) {
-                          sandboxMenu.open(e, entry.sandboxBox)
-                        } else if (entry.workspacePath) {
-                          sessionMenu.open(e, {
-                            sessionId: entry.sessionId,
-                            sessionFile: entry.sessionFile,
-                            title: entry.title,
-                            workspacePath: entry.workspacePath,
-                          })
-                        }
-                      }}
-                      className={cn(
-                        'nav-row group flex h-[34px] items-center gap-2 rounded-lg px-2 text-[13px]',
-                        active ? 'nav-row-active text-foreground' : 'text-foreground/85 hover:text-foreground',
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          'min-w-0 flex-1 truncate',
-                          active && 'font-medium text-foreground',
-                          attention === 'done' && 'font-semibold text-foreground',
-                        )}
-                      >
-                        {entry.title}
-                      </span>
-                      {entry.sourceLabel ? (
-                        <span className="max-w-[72px] shrink-0 truncate text-[11px] text-foreground-secondary/45 group-hover:hidden">
-                          {entry.sourceLabel}
-                        </span>
-                      ) : null}
-                      <SessionAttentionDot attention={attention} className="shrink-0 group-hover:hidden" />
-                      <button
-                        type="button"
-                        title={t('common:sidebar.unpinSession')}
-                        aria-label={t('common:sidebar.unpinSession')}
-                        onClick={(ev) => {
-                          ev.stopPropagation()
-                          toggleSessionPinned(entry.sessionFile)
-                        }}
-                        className="hidden h-5 w-5 shrink-0 items-center justify-center rounded text-foreground-secondary/75 hover:bg-foreground/[0.08] hover:text-foreground group-hover:inline-flex"
-                      >
-                        <SessionPinGlyph className="h-3 w-3" filled />
-                      </button>
-                    </div>
-                  )
-                })}
-              </div>
-            </SidebarAnimatedCollapse>
-          </div>
-        ) : null}
-
         {/* Primary Section: Projects & Sessions */}
-        <div className={cn(pinnedQuickItems.length > 0 && !searchActive ? 'mt-5' : showNewChat ? 'mt-5' : 'mt-1', 'px-3')} hidden={visiblePaths?.size === 0}>
+        <div className={cn(showNewChat ? 'mt-5' : 'mt-1', 'px-3')} hidden={visiblePaths?.size === 0}>
           <div className="sidebar-section-head">
             <span className="sidebar-section-title flex-1">{t('common:sidebar.projects')}</span>
             {!showBrand && !showNewChat ? renderSearchTrigger() : null}

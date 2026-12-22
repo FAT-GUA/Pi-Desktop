@@ -900,14 +900,6 @@ export function WorkbenchShellControls({
         <div className={cn('grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2')}>
           <ToggleCard
             compact={compact}
-            slot="left-activity-rail"
-            label={t('settings:appearance.workbench.shellActivityRailVisible')}
-            description={t('settings:appearance.workbench.shellActivityRailVisibleDesc')}
-            checked={ui.shellActivityRailVisible}
-            onCheckedChange={(shellActivityRailVisible) => onUiChange({ shellActivityRailVisible })}
-          />
-          <ToggleCard
-            compact={compact}
             slot="shell-top-bar"
             label={t('settings:appearance.workbench.shellTopBarCompact')}
             description={t('settings:appearance.workbench.shellTopBarCompactDesc')}
@@ -933,28 +925,6 @@ export function WorkbenchShellControls({
           />
         </div>
 
-        {ui.shellActivityRailVisible ? (
-          <div
-            onMouseEnter={() => highlightPiSlot('left-activity-rail')}
-            onMouseLeave={() => highlightPiSlot(null)}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/65 bg-background/60 px-3 py-2"
-          >
-            <span className={cn('font-medium text-foreground', compact ? 'text-[11.5px]' : 'text-[12.5px]')}>
-              {t('settings:appearance.workbench.shellActivityRailStyleLabel')}
-            </span>
-            <SegmentedPills
-              compact
-              value={ui.shellActivityRailStyle}
-              onChange={(shellActivityRailStyle: ShellActivityRailStyle) =>
-                onUiChange({ shellActivityRailStyle })
-              }
-              options={SHELL_ACTIVITY_RAIL_STYLES.map((st) => ({
-                id: st,
-                label: t(`settings:appearance.workbench.shellActivityRailStyles.${st}`),
-              }))}
-            />
-          </div>
-        ) : null}
 
         <div className={cn('grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2')}>
           <label className="flex flex-col justify-center gap-1.5 rounded-lg border border-border/65 bg-[var(--bg-1)]/35 px-3 py-2">

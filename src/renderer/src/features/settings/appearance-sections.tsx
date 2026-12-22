@@ -135,22 +135,6 @@ export function AppearanceLayoutSections({ ui, onUiChange }: UiProps) {
 
       <SettingsSection title={t(`${W}.shellGroupChrome`)}>
         <SwitchRow
-          slot="left-activity-rail"
-          label={t(`${W}.shellActivityRailVisible`)}
-          description={t(`${W}.shellActivityRailVisibleDesc`)}
-          checked={ui.shellActivityRailVisible}
-          onChange={(shellActivityRailVisible) => onUiChange({ shellActivityRailVisible })}
-        />
-        {ui.shellActivityRailVisible ? (
-          <SettingRow label={t(`${W}.shellActivityRailStyleLabel`)} hoverSlot="left-activity-rail">
-            <Seg
-              value={ui.shellActivityRailStyle}
-              onChange={(shellActivityRailStyle) => onUiChange({ shellActivityRailStyle })}
-              options={SHELL_ACTIVITY_RAIL_STYLES.map((id) => ({ id, label: t(`${W}.shellActivityRailStyles.${id}`) }))}
-            />
-          </SettingRow>
-        ) : null}
-        <SwitchRow
           slot="shell-top-bar"
           label={t(`${W}.shellTopBarCompact`)}
           description={t(`${W}.shellTopBarCompactDesc`)}

@@ -319,29 +319,6 @@ describe('repository / checkout / session sidebar', () => {
     expect(mocks.activate).not.toHaveBeenCalled()
   })
 
-  it('should_render_pinned_section_above_projects_when_pinned_sessions_exist', async () => {
-    useUIStore.setState({
-      pinnedSessions: ['/copies/feature/session.jsonl'],
-      pinnedSessionMeta: {
-        '/copies/feature/session.jsonl': {
-          sessionFile: '/copies/feature/session.jsonl',
-          sessionId: '/copies/feature',
-          workspacePath: '/copies/feature',
-          title: 'Pinned task',
-          kind: 'project',
-          pinnedAt: 1,
-        },
-      },
-    })
-
-    const { container } = sidebar()
-    await screen.findAllByText('/copies/feature question')
-
-    const pinnedSection = container.querySelector('[data-pi-slot="sidebar-pinned-section"]')!
-    const projectsHeading = screen.getByText('Projects')
-    expect(pinnedSection).not.toBeNull()
-    expect(pinnedSection.compareDocumentPosition(projectsHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
 
   it('should_toggle_sidebar_collapsed_without_react_hook_order_error', async () => {
     useUIStore.setState({ pinnedSessions: [], pinnedSessionMeta: {}, sidebarCollapsed: false })

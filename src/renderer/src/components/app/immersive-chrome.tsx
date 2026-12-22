@@ -38,8 +38,7 @@ export function ImmersiveChrome({
   const rightHidden = useRightPanelHidden()
   const ui = useUIStore((s) => s.uiCustomization)
 
-  const railVisible = ui.shellActivityRailVisible
-  const railCompact = ui.shellActivityRailStyle === 'compact'
+  const railVisible = false
   const topCompact = ui.shellTopBarCompact
   const headerVisible = ui.shellChatHeaderVisible
   const barHeightCls = topCompact ? 'h-[30px]' : 'h-9'
@@ -56,11 +55,10 @@ export function ImmersiveChrome({
     >
       <div className="electron-no-drag flex h-full items-center">
         {isMac ? <div aria-hidden className={MAC_TRAFFIC_LIGHTS_SPACER_CLASS} /> : null}
-        {/* Align sidebar toggle strictly with LeftActivityRail axis when rail is visible */}
         <div
           className={cn(
             'flex h-full shrink-0 items-center justify-center',
-            railVisible ? (railCompact ? 'w-10' : 'w-12') : 'pl-2.5 pr-1',
+            'pl-2.5 pr-1',
           )}
         >
           <button
