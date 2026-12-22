@@ -50,8 +50,8 @@ export function defaultCoreRightPanelPrefs(): RightPanelPrefs {
   return {
     review: false,
     run: true,
-    context: false,
-    tree: false,
+    context: true,
+    tree: true,
     files: true,
     worktrees: false,
     github: false,

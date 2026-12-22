@@ -82,7 +82,7 @@ export function deliverDesktopAlert(win: BrowserWindow | null, payload: DesktopA
         ...copy,
         title: payload.title || copy.title,
         body: payload.body || copy.body,
-        projectLabel: 'pi Desktop',
+        projectLabel: 'Pi Desktop',
         openLabel: mainLabel(language, 'alert.open'),
       },
     },

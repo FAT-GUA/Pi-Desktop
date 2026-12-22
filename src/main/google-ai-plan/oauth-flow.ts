@@ -267,7 +267,7 @@ export class GoogleAiPlanOAuthSession {
       return
     }
     if (url.searchParams.get('state') !== ctx.state) {
-      send(400, 'State mismatch', 'The sign-in state parameter did not match. Please restart sign-in in pi Desktop.')
+      send(400, 'State mismatch', 'The sign-in state parameter did not match. Please restart sign-in in Pi Desktop.')
       return
     }
     const error = url.searchParams.get('error')
@@ -286,7 +286,7 @@ export class GoogleAiPlanOAuthSession {
     this.claimed = true
     try {
       await this.completeCodeExchange(code)
-      send(200, 'Sign-in complete', 'Signed in to Google AI Ultra plan. You can close this tab and return to pi Desktop.')
+      send(200, 'Sign-in complete', 'Signed in to Google AI Ultra plan. You can close this tab and return to Pi Desktop.')
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       send(502, 'Sign-in failed', msg)

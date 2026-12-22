@@ -89,7 +89,7 @@ export function createWindow(closeToTray = false): BrowserWindow {
     ...(isMac && useFrameless
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 12, y: 10 } }
       : {}),
-    title: 'pi Desktop',
+    title: 'Pi Desktop',
     icon: resolveAppIcon(),
     webPreferences: {
       preload: resolvePreloadEntry('index.cjs'),

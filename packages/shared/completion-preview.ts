@@ -132,7 +132,7 @@ export function buildCompletionNotificationCopy(input: CompletionCopyInput): Com
   const labels = notificationLabels[input.language]
   if (input.isTest) {
     return {
-      projectLabel: 'pi Desktop',
+      projectLabel: 'Pi Desktop',
       title: labels.testTitle,
       body: labels.body,
       meta: labels.test,
@@ -149,7 +149,7 @@ export function buildCompletionNotificationCopy(input: CompletionCopyInput): Com
   const meta = [outcomeLabel(input.language, input.outcome), duration].filter(Boolean).join(' · ')
 
   return {
-    projectLabel: input.projectLabel?.trim() || 'pi Desktop',
+    projectLabel: input.projectLabel?.trim() || 'Pi Desktop',
     title,
     body,
     meta,

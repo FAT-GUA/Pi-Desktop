@@ -66,7 +66,7 @@ describe('fetchLatestGitHubRelease', () => {
         body: '## Fixes',
         assets: [
           {
-            name: 'pi Desktop-Setup-0.4.21-x64.exe',
+            name: 'Pi Desktop-Setup-0.4.21-x64.exe',
             browser_download_url: 'https://example.test/setup.exe',
             size: 42,
           },
@@ -84,7 +84,7 @@ describe('fetchLatestGitHubRelease', () => {
         body: '## Fixes',
         assets: [
           {
-            name: 'pi Desktop-Setup-0.4.21-x64.exe',
+            name: 'Pi Desktop-Setup-0.4.21-x64.exe',
             browser_download_url: 'https://example.test/setup.exe',
             size: 42,
           },

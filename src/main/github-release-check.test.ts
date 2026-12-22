@@ -87,7 +87,7 @@ describe('checkGitHubReleaseUpdate network wiring', () => {
           body: '## Fixes',
           assets: [
             {
-              name: 'pi Desktop-Setup-0.4.21-x64.exe',
+              name: 'Pi Desktop-Setup-0.4.21-x64.exe',
               browser_download_url: 'https://example.test/setup.exe',
               size: 42,
             },
@@ -124,10 +124,10 @@ describe('checkGitHubReleaseUpdate network wiring', () => {
       hasUpdate: true,
       releaseNotes: '## Fixes',
       downloadUrl: 'https://example.test/setup.exe',
-      downloadName: 'pi Desktop-Setup-0.4.21-x64.exe',
+      downloadName: 'Pi Desktop-Setup-0.4.21-x64.exe',
       assets: [
         {
-          name: 'pi Desktop-Setup-0.4.21-x64.exe',
+          name: 'Pi Desktop-Setup-0.4.21-x64.exe',
           url: 'https://example.test/setup.exe',
           size: 42,
           kind: 'setup',

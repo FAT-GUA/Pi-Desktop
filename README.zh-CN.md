@@ -26,9 +26,9 @@ Pi-Desktop 基于 [justhil/pi-app](https://github.com/justhil/pi-app) 和 [pi](h
 
 Pi-Desktop 希望把这些流程放进一个本地优先的桌面工作台里，让 Agent 真正参与研究过程，而不是只给一段泛泛的答案。
 
-## 与上游 pi Desktop 的区别
+## 与上游 Pi Desktop 的区别
 
-### 保留自 pi Desktop
+### 保留自 Pi Desktop
 
 - 流式会话时间线，实时查看思考、工具调用、上下文用量和成本
 - 会话树、会话 Fork、多会话并行

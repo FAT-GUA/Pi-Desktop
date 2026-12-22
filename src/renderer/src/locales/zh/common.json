@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "pi Desktop",
+    "name": "Pi Desktop",
     "status": {
       "idle": "空闲",
       "ready": "就绪",

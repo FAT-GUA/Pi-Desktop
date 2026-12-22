@@ -99,7 +99,7 @@ beforeEach(() => {
   mocks.showAppUpdateDialog.mockReset()
   mocks.invoke.mockImplementation((method: string) => {
     if (method === 'settings.get') return Promise.resolve({ settings: {} })
-    if (method === 'desktop.appName') return Promise.resolve({ name: 'pi Desktop', version: '0.0.0' })
+    if (method === 'desktop.appName') return Promise.resolve({ name: 'Pi Desktop', version: '0.0.0' })
     return Promise.resolve({ status: 'error' })
   })
 })
@@ -134,7 +134,7 @@ describe('GeneralSettings manual update feedback', () => {
   it('shows feedback for a test completion notification', async () => {
     mocks.invoke.mockImplementation((method: string) => {
       if (method === 'settings.get') return Promise.resolve({ settings: {} })
-      if (method === 'desktop.appName') return Promise.resolve({ name: 'pi Desktop', version: '0.0.0' })
+      if (method === 'desktop.appName') return Promise.resolve({ name: 'Pi Desktop', version: '0.0.0' })
       if (method === 'alerts.test') return Promise.resolve({ ok: true })
       return Promise.resolve({ status: 'error' })
     })
@@ -148,7 +148,7 @@ describe('GeneralSettings manual update feedback', () => {
   it('consumes a terminal result after the StrictMode effect remount', async () => {
     mocks.invoke.mockImplementation((method: string) => {
       if (method === 'settings.get') return Promise.resolve({ settings: {} })
-      if (method === 'desktop.appName') return Promise.resolve({ name: 'pi Desktop', version: '0.0.0' })
+      if (method === 'desktop.appName') return Promise.resolve({ name: 'Pi Desktop', version: '0.0.0' })
       return Promise.resolve({ status: 'up-to-date', currentVersion: '0.5.6', latestVersion: '0.5.6' })
     })
     render(
@@ -166,7 +166,7 @@ describe('GeneralSettings manual update feedback', () => {
   it('consumes an immediate terminal result from the invoked check', async () => {
     mocks.invoke.mockImplementation((method: string) => {
       if (method === 'settings.get') return Promise.resolve({ settings: {} })
-      if (method === 'desktop.appName') return Promise.resolve({ name: 'pi Desktop', version: '0.0.0' })
+      if (method === 'desktop.appName') return Promise.resolve({ name: 'Pi Desktop', version: '0.0.0' })
       return Promise.resolve({ status: 'up-to-date', currentVersion: '0.5.6', latestVersion: '0.5.6' })
     })
     render(<GeneralSettings />)
@@ -199,7 +199,7 @@ describe('GeneralSettings manual update feedback', () => {
     }
     mocks.invoke.mockImplementation((method: string) => {
       if (method === 'settings.get') return Promise.resolve({ settings: {} })
-      if (method === 'desktop.appName') return Promise.resolve({ name: 'pi Desktop', version: '0.0.0' })
+      if (method === 'desktop.appName') return Promise.resolve({ name: 'Pi Desktop', version: '0.0.0' })
       return Promise.resolve({ status: 'available', update })
     })
     render(<GeneralSettings />)
@@ -220,7 +220,7 @@ describe('GeneralSettings manual update feedback', () => {
     mocks.invoke.mockImplementation((method: string) => {
       if (method === 'settings.get') return Promise.resolve({ settings: {} })
       if (method === 'pi.settings.get') return Promise.resolve({ settings: {} })
-      if (method === 'desktop.appName') return Promise.resolve({ name: 'pi Desktop', version: '0.0.0' })
+      if (method === 'desktop.appName') return Promise.resolve({ name: 'Pi Desktop', version: '0.0.0' })
       checkCount += 1
       return checkCount === 1 ? first.promise : second.promise
     })
@@ -247,7 +247,7 @@ describe('GeneralSettings manual update feedback', () => {
     const pending = deferred<AppUpdateCheckResult>()
     mocks.invoke.mockImplementation((method: string) => {
       if (method === 'settings.get') return Promise.resolve({ settings: {} })
-      if (method === 'desktop.appName') return Promise.resolve({ name: 'pi Desktop', version: '0.0.0' })
+      if (method === 'desktop.appName') return Promise.resolve({ name: 'Pi Desktop', version: '0.0.0' })
       return pending.promise
     })
     const view = render(<GeneralSettings />)

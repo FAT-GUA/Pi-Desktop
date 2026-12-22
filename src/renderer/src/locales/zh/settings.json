@@ -1151,7 +1151,7 @@
     "googleAiPlanUpdateBtn": "更新扩展",
     "googleAiPlanSyncing": "正在拉取…",
     "googleAiPlanSyncConfirmTitle": "安装这个版本的扩展？",
-    "googleAiPlanSyncConfirmMessage": "扩展代码会从下面这个提交下载，并作为 pi 扩展运行，拥有和 pi 相同的权限（读写文件、执行命令、使用你的登录凭据）。这份代码来自 PR 作者的仓库，没有经过 pi Desktop 审核，只在你信任这个提交时继续。",
+    "googleAiPlanSyncConfirmMessage": "扩展代码会从下面这个提交下载，并作为 pi 扩展运行，拥有和 pi 相同的权限（读写文件、执行命令、使用你的登录凭据）。这份代码来自 PR 作者的仓库，没有经过 Pi Desktop 审核，只在你信任这个提交时继续。",
     "googleAiPlanSyncConfirmRepo": "仓库",
     "googleAiPlanSyncConfirmCommit": "提交",
     "googleAiPlanSyncConfirmPrState": "PR 状态",
@@ -1696,7 +1696,7 @@
       "overlay": "组网"
     },
     "pairing": "配对",
-    "pairingDesc": "用手机 App 扫描二维码完成配对。Windows 需要在防火墙中允许 pi Desktop 使用专用网络。",
+    "pairingDesc": "用手机 App 扫描二维码完成配对。Windows 需要在防火墙中允许 Pi Desktop 使用专用网络。",
     "qrLabel": "配对二维码",
     "scanHint": "用 pi Remote 扫码",
     "expiresIn": "{{time}} 后失效",
