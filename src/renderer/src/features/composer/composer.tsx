@@ -609,7 +609,7 @@ export function Composer() {
       </div>
       <ComposerContextStrip
         placement="below"
-        extraLeft={
+        extraRight={
           <>
             {canSendMessages ? (
               <ComposerModelStrip

@@ -31,10 +31,10 @@ interface BranchRef {
 
 export function ComposerContextStrip({
   placement = 'below',
-  extraLeft,
+  extraRight,
 }: {
   placement?: Exclude<ComposerContextPosition, 'hidden'>
-  extraLeft?: ReactNode
+  extraRight?: ReactNode
 }) {
   const { t } = useTranslation()
   const uiCustom = useUIStore((s) => s.uiCustomization)
@@ -537,10 +537,15 @@ export function ComposerContextStrip({
         isPill={isPill}
         popAlignRight={popAlignRight}
       />
-      {extraLeft}
       {worktreeNode}
     </div>
   )
+  const rightControls = branchNode || extraRight ? (
+    <div className="flex min-w-0 items-center gap-1.5">
+      {branchNode}
+      {extraRight}
+    </div>
+  ) : null
 
   if (isStatusBar) {
     return (
@@ -550,13 +555,13 @@ export function ComposerContextStrip({
       >
         {uiCustom.composerContextSwapped ? (
           <>
-            {branchNode}
+            {rightControls ?? <span />}
             {leftControls}
           </>
         ) : (
           <>
             {leftControls}
-            {branchNode}
+            {rightControls ?? <span />}
           </>
         )}
       </div>
@@ -576,13 +581,13 @@ export function ComposerContextStrip({
     >
       {uiCustom.composerContextSwapped ? (
         <>
-          {branchNode ?? <span />}
+          {rightControls ?? <span />}
           {leftControls}
         </>
       ) : (
         <>
           {leftControls}
-          {branchNode}
+          {rightControls ?? <span />}
         </>
       )}
     </div>
