@@ -408,7 +408,7 @@
     "failed": "Не удалось изменить сообщение"
   },
   "openPathHint": "Открыть в Files · Shift+клик — Review",
-  "slashSentToPi": "Отправлено в pi",
+  "slashSentToPi": "Отправлено в Pi",
   "slashExecutedDetail": "Команда выполнена (см. вывод ассистента/инструментов ниже)",
   "slashExecFailed": "Ошибка выполнения: {{error}}",
   "codemodeStatus": {

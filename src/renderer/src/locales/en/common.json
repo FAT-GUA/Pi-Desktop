@@ -59,8 +59,8 @@
     "deleted": "Deleted",
     "deleteFailed": "Delete failed",
     "deleteMissingFile": "Cannot delete: session file path is missing",
-    "deleteSessionConfirm": "Delete session \"{{name}}\"? Its pi session file will be permanently removed.",
-    "deleteConfirm": "Delete \"{{name}}\"? Directory and pi sessions will be removed.",
+    "deleteSessionConfirm": "Delete session \"{{name}}\"? Its Pi session file will be permanently removed.",
+    "deleteConfirm": "Delete \"{{name}}\"? Directory and Pi sessions will be removed.",
     "searchSessions": "Search sessions or first message",
     "thisProject": "This project",
     "allProjects": "All projects",
@@ -324,7 +324,7 @@
     "resize": "Resize terminal",
     "find": "Find…",
     "exited": "Process exited ({{code}})",
-    "default": "pi default",
+    "default": "Pi default",
     "noShell": "No shell found",
     "failed": "Could not start the terminal: {{error}}",
     "sendSelection": "Put the selected output in the composer",
@@ -340,7 +340,7 @@
     "restore": "Restore",
     "close": "Close",
     "closeWhileRunningTitle": "A conversation is still running",
-    "closeWhileRunningMessage": "Closing now would interrupt the running conversation and lose its tail. You can wait for it to finish so the session is saved completely and can be continued later (e.g. with the pi CLI).",
+    "closeWhileRunningMessage": "Closing now would interrupt the running conversation and lose its tail. You can wait for it to finish so the session is saved completely and can be continued later (e.g. with the Pi CLI).",
     "waitThenClose": "Wait for it to finish, then close",
     "closeNow": "Close now",
     "waitingTitle": "Waiting for the conversation to finish…",
@@ -671,7 +671,7 @@
       "helperKeychain": "macOS Keychain",
       "helperNone": "not set, pushes may ask for your account each time",
       "gitMissing": "Git was not found.",
-      "note": "When the agent runs git or gh, it uses these sign-ins from this computer. pi itself stores no GitHub account."
+      "note": "When the agent runs git or gh, it uses these sign-ins from this computer. Pi itself stores no GitHub account."
     },
     "title": "Plugins",
     "searchPlaceholder": "Search",
@@ -700,10 +700,10 @@
     "installed": "Installed",
     "emptyInstalled": "No active plugins or skills yet",
     "emptyMatch": "No matching plugins found",
-    "npmSection": "pi packages on npm",
-    "npmSectionHint": "Same source as pi.dev/packages; installs for all projects",
+    "npmSection": "Pi packages on npm",
+    "npmSectionHint": "Same source as Pi.dev/packages; installs for all projects",
     "npmSearching": "Searching npm…",
-    "npmEmpty": "No matching pi packages on npm either",
+    "npmEmpty": "No matching Pi packages on npm either",
     "showAllCount": "Show all {{count}}"
   }
 }

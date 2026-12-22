@@ -58,12 +58,12 @@
     "login": "モデルプロバイダーにログイン",
     "logout": "モデルプロバイダーからログアウト",
     "reload": "拡張機能、スキル、プロンプト、コンテキストファイルを再読み込み",
-    "changelog": "pi の変更履歴を表示",
+    "changelog": "Pi の変更履歴を表示",
     "settings": "設定を開く",
     "scoped-models": "クイック切り替えに使うモデルを設定",
     "resume": "別のセッションに切り替え",
     "hotkeys": "キーボードショートカットを表示",
-    "bug": "pi の不具合を報告"
+    "bug": "Pi の不具合を報告"
   },
   "toast": {
     "sendFailed": "送信できませんでした",
@@ -294,7 +294,7 @@
     "exported": "セッションをエクスポートしました",
     "showInFolder": "フォルダーに表示",
     "importFailed": "セッションをインポートできませんでした",
-    "importNotSession": "pi のセッションファイル（JSONL）を選んでください",
+    "importNotSession": "Pi のセッションファイル（JSONL）を選んでください",
     "imported": "セッションをインポートしました",
     "sharing": "セッションをアップロード中…",
     "shareFailed": "セッションを共有できませんでした",
@@ -313,14 +313,14 @@
     "quitHint": "終了するにはウィンドウを閉じてください",
     "copy": "コピー",
     "open": "開く",
-    "changelogTitle": "pi {{version}} の変更履歴",
+    "changelogTitle": "Pi {{version}} の変更履歴",
     "sharedTitle": "セッションを共有しました",
     "sharedHint": "リンクを知っている人は誰でも閲覧できます。ファイルの内容やキーなどが含まれていないか、リンクを渡す前に確認してください。",
     "gist": "GitHub Gist",
-    "bugTitle": "pi の不具合を報告",
-    "bugHint": "セッションを JSONL でエクスポートし、pi の GitHub で Issue を作成して、状況の説明とファイルを添付してください。添付する前に、個人情報などが含まれていないか確認してください。",
+    "bugTitle": "Pi の不具合を報告",
+    "bugHint": "セッションを JSONL でエクスポートし、Pi の GitHub で Issue を作成して、状況の説明とファイルを添付してください。添付する前に、個人情報などが含まれていないか確認してください。",
     "bugExport": "セッションをエクスポート（JSONL）",
-    "bugOpenIssues": "pi の Issue を開く",
+    "bugOpenIssues": "Pi の Issue を開く",
     "info": {
       "title": "セッションの詳細",
       "name": "名前",
@@ -343,7 +343,7 @@
     },
     "auth": {
       "title": "モデルプロバイダーのアカウント",
-      "hint": "認証情報は auth.json に保存され、ターミナル版 pi と共有されます。",
+      "hint": "認証情報は auth.json に保存され、ターミナル版 Pi と共有されます。",
       "loading": "読み込み中…",
       "configured": "ログイン済み",
       "notConfigured": "未ログイン",
@@ -359,7 +359,7 @@
       "loggedOut": "{{provider}} からログアウトしました",
       "loginFailed": "ログインできませんでした",
       "logoutFailed": "ログアウトできませんでした",
-      "wsl": "WSL モードでは、WSL のターミナルで pi を開き、/login を実行してください"
+      "wsl": "WSL モードでは、WSL のターミナルで Pi を開き、/login を実行してください"
     },
     "importNotFound": "指定されたファイルが見つかりません"
   },

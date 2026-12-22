@@ -59,8 +59,8 @@
     "deleted": "已删除",
     "deleteFailed": "删除失败",
     "deleteMissingFile": "无法删除：缺少会话文件路径",
-    "deleteSessionConfirm": "删除会话「{{name}}」？对应的 pi 会话文件将永久删除。",
-    "deleteConfirm": "删除「{{name}}」？目录与 pi 会话将一并移除。",
+    "deleteSessionConfirm": "删除会话「{{name}}」？对应的 Pi 会话文件将永久删除。",
+    "deleteConfirm": "删除「{{name}}」？目录与 Pi 会话将一并移除。",
     "searchSessions": "搜索会话或首条消息",
     "thisProject": "这个项目",
     "allProjects": "全部项目",
@@ -324,7 +324,7 @@
     "resize": "调整终端高度",
     "find": "查找…",
     "exited": "进程已退出（{{code}}）",
-    "default": "pi 默认",
+    "default": "Pi 默认",
     "noShell": "没有找到可用的外壳",
     "failed": "终端启动失败：{{error}}",
     "sendSelection": "把选中的输出放进输入框",
@@ -340,7 +340,7 @@
     "restore": "还原",
     "close": "关闭",
     "closeWhileRunningTitle": "当前有对话正在进行",
-    "closeWhileRunningMessage": "关闭窗口会中断正在进行的对话，其尾部内容不会保存。可以选择等待对话完成后再关闭，这样会话会完整保存，之后可以继续（如用 pi 命令行）。",
+    "closeWhileRunningMessage": "关闭窗口会中断正在进行的对话，其尾部内容不会保存。可以选择等待对话完成后再关闭，这样会话会完整保存，之后可以继续（如用 Pi 命令行）。",
     "waitThenClose": "等待完成后再关闭",
     "closeNow": "立即关闭",
     "waitingTitle": "正在等待对话结束…",
@@ -663,7 +663,7 @@
       "helperKeychain": "macOS 钥匙串",
       "helperNone": "没设置，推送时可能每次都要输入账号",
       "gitMissing": "没找到 Git。",
-      "note": "AI 运行 git、gh 命令时，直接用这台电脑上的这些登录；pi 自己不保存 GitHub 账号。"
+      "note": "AI 运行 git、gh 命令时，直接用这台电脑上的这些登录；Pi 自己不保存 GitHub 账号。"
     },
     "title": "插件",
     "searchPlaceholder": "搜索",
@@ -692,10 +692,10 @@
     "installed": "已安装",
     "emptyInstalled": "暂无已启用的插件或技能",
     "emptyMatch": "没有找到匹配的插件",
-    "npmSection": "npm 上的 pi 包",
-    "npmSectionHint": "和 pi.dev/packages 同一来源，装到所有项目",
+    "npmSection": "npm 上的 Pi 包",
+    "npmSectionHint": "和 Pi.dev/packages 同一来源，装到所有项目",
     "npmSearching": "正在 npm 上搜索…",
-    "npmEmpty": "npm 上也没找到相关的 pi 包",
+    "npmEmpty": "npm 上也没找到相关的 Pi 包",
     "showAllCount": "显示全部 {{count}} 个"
   }
 }

@@ -150,7 +150,7 @@ export async function handlePrompt(msg: WorkerIncomingMessage, reply: WorkerRepl
             type: 'slash',
             command: slashMatch[1],
             status: 'dispatched',
-            text: '已发送给 pi 执行',
+            text: '已发送给 Pi 执行',
           })
         }
         st.promptSent = true

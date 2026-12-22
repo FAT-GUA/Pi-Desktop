@@ -481,7 +481,7 @@ const TimelineItemBase = memo(function TimelineItem({
     const status = item.slashStatus || 'dispatched'
     const rawSlashText = String(item.text ?? '')
     const slashText =
-      rawSlashText === '已发送给 pi 执行'
+      rawSlashText === '已发送给 Pi 执行'
         ? t('timeline:slashSentToPi')
         : rawSlashText === '命令已执行（详见下方助手/工具输出）'
           ? t('timeline:slashExecutedDetail')

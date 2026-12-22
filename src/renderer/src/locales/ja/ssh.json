@@ -1,7 +1,7 @@
 {
   "title": "SSH リモート接続（VPS）",
-  "description": "SSH ホスト上で pi を実行し、リモートの ~/.pi/agent の会話をターミナルと共有します。",
-  "configDescription": "~/.ssh/config からホストを読み込みます。ホストを有効にすると、そこで pi が動作します。",
+  "description": "SSH ホスト上で Pi を実行し、リモートの ~/.pi/agent の会話をターミナルと共有します。",
+  "configDescription": "~/.ssh/config からホストを読み込みます。ホストを有効にすると、そこで Pi が動作します。",
   "refreshHosts": "ホスト一覧を更新",
   "addHost": "ホストを追加",
   "addTitle": "SSH ホストを追加",

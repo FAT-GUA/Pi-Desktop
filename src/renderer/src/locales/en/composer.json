@@ -58,12 +58,12 @@
     "login": "Sign in to a model provider",
     "logout": "Sign out of a model provider",
     "reload": "Reload extensions, skills, prompts and context files",
-    "changelog": "Show the pi changelog",
+    "changelog": "Show the Pi changelog",
     "settings": "Open settings",
     "scoped-models": "Set the models used for quick switching",
     "resume": "Switch to another session",
     "hotkeys": "Show keyboard shortcuts",
-    "bug": "Report a pi bug"
+    "bug": "Report a Pi bug"
   },
   "toast": {
     "sendFailed": "Send failed",
@@ -295,7 +295,7 @@
     "exported": "Session exported",
     "showInFolder": "Show in folder",
     "importFailed": "Import failed",
-    "importNotSession": "This file is not a pi session (JSONL)",
+    "importNotSession": "This file is not a Pi session (JSONL)",
     "imported": "Session imported",
     "sharing": "Uploading the session…",
     "shareFailed": "Sharing failed",
@@ -314,14 +314,14 @@
     "quitHint": "Close the window to quit",
     "copy": "Copy",
     "open": "Open",
-    "changelogTitle": "pi {{version}} changelog",
+    "changelogTitle": "Pi {{version}} changelog",
     "sharedTitle": "Session shared",
     "sharedHint": "Anyone with the link can view this session. It may contain file contents or keys, so check before sharing.",
     "gist": "GitHub gist",
-    "bugTitle": "Report a pi bug",
-    "bugHint": "Export this session as JSONL, then open an issue on pi’s GitHub and attach the file with a description. Check the export for anything private first.",
+    "bugTitle": "Report a Pi bug",
+    "bugHint": "Export this session as JSONL, then open an issue on Pi’s GitHub and attach the file with a description. Check the export for anything private first.",
     "bugExport": "Export session (JSONL)",
-    "bugOpenIssues": "Open pi issues",
+    "bugOpenIssues": "Open Pi issues",
     "info": {
       "title": "Session details",
       "name": "Name",
@@ -344,7 +344,7 @@
     },
     "auth": {
       "title": "Model provider accounts",
-      "hint": "Credentials are stored in auth.json, shared with terminal pi.",
+      "hint": "Credentials are stored in auth.json, shared with terminal Pi.",
       "loading": "Loading…",
       "configured": "Signed in",
       "notConfigured": "Not signed in",
@@ -360,7 +360,7 @@
       "loggedOut": "Signed out of {{provider}}",
       "loginFailed": "Sign-in failed",
       "logoutFailed": "Sign-out failed",
-      "wsl": "In WSL mode, sign in with /login in pi inside a WSL terminal"
+      "wsl": "In WSL mode, sign in with /login in Pi inside a WSL terminal"
     },
     "importNotFound": "That file could not be found"
   },

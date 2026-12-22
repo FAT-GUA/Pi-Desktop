@@ -58,12 +58,12 @@
     "login": "登录模型供应商账号",
     "logout": "登出模型供应商账号",
     "reload": "重新加载扩展、技能、提示词和上下文文件",
-    "changelog": "查看 pi 更新日志",
+    "changelog": "查看 Pi 更新日志",
     "settings": "打开设置",
     "scoped-models": "设置快捷切换的模型范围",
     "resume": "切换到其他会话",
     "hotkeys": "查看快捷键",
-    "bug": "反馈 pi 的问题"
+    "bug": "反馈 Pi 的问题"
   },
   "toast": {
     "sendFailed": "发送失败",
@@ -294,7 +294,7 @@
     "exported": "会话已导出",
     "showInFolder": "打开所在文件夹",
     "importFailed": "导入失败",
-    "importNotSession": "这个文件不是 pi 会话（JSONL）",
+    "importNotSession": "这个文件不是 Pi 会话（JSONL）",
     "imported": "会话已导入",
     "sharing": "正在上传会话…",
     "shareFailed": "分享失败",
@@ -313,14 +313,14 @@
     "quitHint": "关闭窗口即可退出",
     "copy": "复制",
     "open": "打开",
-    "changelogTitle": "pi {{version}} 更新日志",
+    "changelogTitle": "Pi {{version}} 更新日志",
     "sharedTitle": "会话已分享",
     "sharedHint": "拿到链接的人可以查看这个会话。会话里可能有文件内容或密钥，分享前请确认。",
     "gist": "GitHub Gist 地址",
-    "bugTitle": "反馈 pi 的问题",
-    "bugHint": "可以先把这个会话导出为 JSONL，再到 pi 的 GitHub 问题页提交，附上文件和问题描述。导出前请确认里面没有不想公开的内容。",
+    "bugTitle": "反馈 Pi 的问题",
+    "bugHint": "可以先把这个会话导出为 JSONL，再到 Pi 的 GitHub 问题页提交，附上文件和问题描述。导出前请确认里面没有不想公开的内容。",
     "bugExport": "导出会话（JSONL）",
-    "bugOpenIssues": "打开 pi 问题反馈页",
+    "bugOpenIssues": "打开 Pi 问题反馈页",
     "info": {
       "title": "会话详情",
       "name": "名称",
@@ -343,7 +343,7 @@
     },
     "auth": {
       "title": "模型供应商账号",
-      "hint": "登录信息保存在 auth.json，和终端 pi 共用。",
+      "hint": "登录信息保存在 auth.json，和终端 Pi 共用。",
       "loading": "加载中…",
       "configured": "已登录",
       "notConfigured": "未登录",
@@ -359,7 +359,7 @@
       "loggedOut": "已登出 {{provider}}",
       "loginFailed": "登录失败",
       "logoutFailed": "登出失败",
-      "wsl": "WSL 模式下请在 WSL 终端里运行 pi，用 /login 登录"
+      "wsl": "WSL 模式下请在 WSL 终端里运行 Pi，用 /login 登录"
     },
     "importNotFound": "找不到这个文件"
   },

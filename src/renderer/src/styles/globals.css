@@ -1582,6 +1582,8 @@
   }
   .thinking-chain-body {
     color: var(--text-secondary);
+    contain: layout style paint;
+    overflow-anchor: auto;
   }
   .timeline-activity-row {
     display: flex;

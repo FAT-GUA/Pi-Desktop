@@ -409,7 +409,7 @@
     "failed": "Failed to edit message"
   },
   "openPathHint": "Open in Files · Shift+Click for Review",
-  "slashSentToPi": "Sent to pi",
+  "slashSentToPi": "Sent to Pi",
   "slashExecutedDetail": "Command executed (see assistant/tool output below)",
   "slashExecFailed": "Execution failed: {{error}}",
   "codemodeStatus": {

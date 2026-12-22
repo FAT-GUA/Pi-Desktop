@@ -386,7 +386,7 @@
     "failed": "メッセージを編集できませんでした"
   },
   "openPathHint": "ファイルパネルで開く · Shift+クリックでレビュー",
-  "slashSentToPi": "pi に送信しました",
+  "slashSentToPi": "Pi に送信しました",
   "slashExecutedDetail": "コマンドを実行しました（アシスタントやツールの出力は下に表示されます）",
   "slashExecFailed": "実行に失敗しました：{{error}}",
   "codemodeStatus": {

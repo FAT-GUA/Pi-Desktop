@@ -395,7 +395,7 @@
     "failed": "编辑消息失败"
   },
   "openPathHint": "在文件中打开 · Shift+点击打开 Review",
-  "slashSentToPi": "已发送给 pi 执行",
+  "slashSentToPi": "已发送给 Pi 执行",
   "slashExecutedDetail": "命令已执行（详见下方助手/工具输出）",
   "slashExecFailed": "执行失败: {{error}}",
   "codemodeStatus": {

@@ -277,7 +277,7 @@ export function listPluginInjectedPromptFiles(cwd: string): PromptCatalogItem[] 
 export const PROMPT_GROUP_LABELS: Record<PromptCategory, string> = {
   plugin_inject: '插件注入',
   agents_context: '项目上下文（AGENTS.md 等）',
-  pi_builtin: 'pi 内置 / SYSTEM',
+  pi_builtin: 'Pi 内置 / SYSTEM',
   prompt_template: '提示词模板（/name）',
 }
 

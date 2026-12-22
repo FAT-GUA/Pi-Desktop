@@ -59,8 +59,8 @@
     "deleted": "削除しました",
     "deleteFailed": "削除できませんでした",
     "deleteMissingFile": "セッションファイルのパスがないため、削除できません",
-    "deleteSessionConfirm": "セッション「{{name}}」を削除しますか？ 対応する pi セッションファイルが完全に削除されます。",
-    "deleteConfirm": "「{{name}}」を削除しますか？ ディレクトリと pi セッションが削除されます。",
+    "deleteSessionConfirm": "セッション「{{name}}」を削除しますか？ 対応する Pi セッションファイルが完全に削除されます。",
+    "deleteConfirm": "「{{name}}」を削除しますか？ ディレクトリと Pi セッションが削除されます。",
     "searchSessions": "セッションや最初のメッセージを検索",
     "thisProject": "このプロジェクト",
     "allProjects": "すべてのプロジェクト",
@@ -322,7 +322,7 @@
     "resize": "ターミナルのサイズを変更",
     "find": "検索…",
     "exited": "プロセスが終了しました（{{code}}）",
-    "default": "pi の既定値",
+    "default": "Pi の既定値",
     "noShell": "シェルが見つかりません",
     "failed": "ターミナルを起動できませんでした：{{error}}",
     "sendSelection": "選択した出力を入力欄に挿入",
@@ -338,7 +338,7 @@
     "restore": "元のサイズに戻す",
     "close": "閉じる",
     "closeWhileRunningTitle": "チャットを実行中です",
-    "closeWhileRunningMessage": "今閉じると、実行中のチャットが中断され、末尾の内容が失われます。完了まで待つとセッションがすべて保存され、後から pi の CLI などで続けられます。",
+    "closeWhileRunningMessage": "今閉じると、実行中のチャットが中断され、末尾の内容が失われます。完了まで待つとセッションがすべて保存され、後から Pi の CLI などで続けられます。",
     "waitThenClose": "完了を待って閉じる",
     "closeNow": "今すぐ閉じる",
     "waitingTitle": "チャットの完了を待機中…",
@@ -661,7 +661,7 @@
       "helperKeychain": "macOS キーチェーン",
       "helperNone": "未設定（push のたびにアカウントを聞かれることがあります）",
       "gitMissing": "Git が見つかりません。",
-      "note": "AI が git や gh を実行するときは、このコンピューターのこれらのサインインを使います。pi 自体は GitHub アカウントを保存しません。"
+      "note": "AI が git や gh を実行するときは、このコンピューターのこれらのサインインを使います。Pi 自体は GitHub アカウントを保存しません。"
     },
     "title": "プラグイン",
     "searchPlaceholder": "検索",
@@ -690,10 +690,10 @@
     "installed": "インストール済み",
     "emptyInstalled": "有効なプラグインやスキルはまだありません",
     "emptyMatch": "一致するプラグインが見つかりませんでした",
-    "npmSection": "npm の pi パッケージ",
-    "npmSectionHint": "pi.dev/packages と同じ一覧です。インストール先はすべてのプロジェクトです。",
+    "npmSection": "npm の Pi パッケージ",
+    "npmSectionHint": "Pi.dev/packages と同じ一覧です。インストール先はすべてのプロジェクトです。",
     "npmSearching": "npm を検索中…",
-    "npmEmpty": "npm にも一致する pi パッケージはありません",
+    "npmEmpty": "npm にも一致する Pi パッケージはありません",
     "showAllCount": "全 {{count}} 件を表示"
   }
 }
