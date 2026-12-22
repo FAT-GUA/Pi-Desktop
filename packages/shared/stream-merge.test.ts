@@ -21,8 +21,8 @@ describe('takeStreamUpdate', () => {
     })
   })
 
-  it('handles snapshot sources as before', () => {
+  it('handles snapshot growth and reset', () => {
     expect(takeStreamUpdate('abc', 'abcdef', 'snapshot')).toEqual({ chunk: 'def', cumulative: 'abcdef' })
-    expect(takeStreamUpdate('abcdef', 'abc', 'snapshot')).toEqual({ chunk: '', cumulative: 'abcdef' })
+    expect(takeStreamUpdate('abcdef', 'abc', 'snapshot')).toEqual({ chunk: 'abc', cumulative: 'abc', reset: true })
   })
 })

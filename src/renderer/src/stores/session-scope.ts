@@ -104,8 +104,8 @@ export function sessionStoreApi(key: string, nextItemId: () => string): StoreApi
       updateSession(key, (e) => ({ timelineItems: insertTimelineItemBefore(e.timelineItems, beforeId, item) })),
     updateTimelineItem: (id, patch) =>
       updateSession(key, (e) => ({ timelineItems: patchTimelineItem(e.timelineItems, id, patch) })),
-    appendDeltaToStreamingAssistant: (delta) => queueStreamDelta(get, set, 'text', delta),
-    appendThinkingDelta: (delta) => queueStreamDelta(get, set, 'thinking', delta),
+    appendDeltaToStreamingAssistant: (delta, reset) => queueStreamDelta(get, set, 'text', delta, reset),
+    appendThinkingDelta: (delta, reset) => queueStreamDelta(get, set, 'thinking', delta, reset),
     setStreamingAssistantFinalText: (text) => {
       flushStreamPendingSync(get, set)
       updateSession(key, (e) => {

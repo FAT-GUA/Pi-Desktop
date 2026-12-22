@@ -19,7 +19,7 @@ type StreamScope = {
  * store scope (the view store or one background session) it streams into, so sessions streaming
  * at the same time never flush into each other. A scope is identified by its `get` function.
  */
-const streamPending = new Map<string, { text: string; thinking: string; scope: StreamScope }>()
+const streamPending = new Map<string, { text: string; thinking: string; resetText?: boolean; resetThinking?: boolean; scope: StreamScope }>()
 
 let streamFlushScheduled = false
 let streamFlushFrame: number | null = null
@@ -42,9 +42,11 @@ function flushScope(scope: StreamScope): void {
     return
   }
   const pending = streamPending.get(sid)
-  if (!pending || pending.scope.get !== scope.get || (!pending.text && !pending.thinking)) return
+  if (!pending || pending.scope.get !== scope.get || (!pending.text && !pending.thinking && !pending.resetText && !pending.resetThinking)) return
   const textDelta = pending.text
   const thinkDelta = pending.thinking
+  const resetText = !!pending.resetText
+  const resetThinking = !!pending.resetThinking
   streamPending.delete(sid)
   scope.set((s) => {
     if (s.streamingAssistantId !== sid) return s
@@ -54,11 +56,17 @@ function flushScope(scope: StreamScope): void {
     let nextText = current.text || ''
     let nextThinking = current.thinkingText || ''
     let changed = false
-    if (textDelta) {
+    if (resetText) {
+      nextText = textDelta
+      changed = true
+    } else if (textDelta) {
       nextText += textDelta
       changed = true
     }
-    if (thinkDelta) {
+    if (resetThinking) {
+      nextThinking = thinkDelta
+      changed = true
+    } else if (thinkDelta) {
       nextThinking += thinkDelta
       changed = true
     }
@@ -104,16 +112,22 @@ export function queueStreamDelta<S extends StreamStore>(
   set: (fn: (s: S) => Partial<S> | S) => void,
   kind: StreamFlushKind,
   delta: string,
+  reset = false,
 ): void {
   const sid = get().streamingAssistantId
-  if (!sid || !delta) return
+  if (!sid || (!delta && !reset)) return
   let row = streamPending.get(sid)
   if (!row || row.scope.get !== get) {
     row = { text: '', thinking: '', scope: { get, set } as unknown as StreamScope }
     streamPending.set(sid, row)
   }
-  if (kind === 'text') row.text += delta
-  else row.thinking += delta
+  if (kind === 'text') {
+    if (reset) { row.text = delta; row.resetText = true }
+    else row.text += delta
+  } else {
+    if (reset) { row.thinking = delta; row.resetThinking = true }
+    else row.thinking += delta
+  }
   scheduleStreamFlush()
 }
 

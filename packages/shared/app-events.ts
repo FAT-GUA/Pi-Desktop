@@ -22,6 +22,8 @@ export interface MessageEvent extends AppEventBase {
   text?: string
   /** assistant 流：正文 vs 思维链 */
   contentKind?: 'text' | 'thinking'
+  /** Provider replaced the accumulated stream instead of appending. */
+  reset?: boolean
   /** pi JSONL entry id（跳转 /tree 用） */
   sessionEntryId?: string
 }

@@ -27,33 +27,38 @@ export function assistantStreamDeltaFromMessageUpdate(
   const out: AssistantStreamDelta = {}
   const ame = assistantMessageEvent
 
-  // Delta events are the provider's exact new text and are always append-only.
-  // Prefer them over partial-message snapshots, which some providers reformat
-  // mid-stream and would otherwise be appended as duplicate full snapshots.
-  if (ame?.type === 'text_delta' && typeof ame.delta === 'string' && ame.delta) {
-    out.text = ame.delta
-    out.textSource = 'delta'
-  } else if (ame?.type === 'text_end' && typeof ame.content === 'string' && ame.content) {
-    out.text = ame.content
-    out.textSource = 'snapshot'
-  } else if (message?.role === 'assistant') {
+  // Prefer the cumulative partial message snapshot (same model as vastsa):
+  // takeStreamUpdate compares it with the previous snapshot, emits only the
+  // suffix, and marks resets when a provider rewrites the stream. This avoids
+  // both cumulative-as-delta duplication and snapshot replacement corruption.
+  if (message?.role === 'assistant') {
     const text = extractTextFromPiMessage(message)
     if (text) {
       out.text = text
       out.textSource = 'snapshot'
     }
-  }
-
-  if (ame?.type === 'thinking_delta' && typeof ame.delta === 'string' && ame.delta) {
-    out.thinking = ame.delta
-    out.thinkingSource = 'delta'
-  } else if (ame?.type === 'thinking_end' && typeof ame.content === 'string' && ame.content) {
-    out.thinking = ame.content
-    out.thinkingSource = 'snapshot'
-  } else if (message?.role === 'assistant') {
     const thinking = extractThinkingFromPiMessage(message)
     if (thinking) {
       out.thinking = thinking
+      out.thinkingSource = 'snapshot'
+    }
+  }
+
+  if (!out.text) {
+    if (ame?.type === 'text_delta' && typeof ame.delta === 'string' && ame.delta) {
+      out.text = ame.delta
+      out.textSource = 'delta'
+    } else if (ame?.type === 'text_end' && typeof ame.content === 'string' && ame.content) {
+      out.text = ame.content
+      out.textSource = 'snapshot'
+    }
+  }
+  if (!out.thinking) {
+    if (ame?.type === 'thinking_delta' && typeof ame.delta === 'string' && ame.delta) {
+      out.thinking = ame.delta
+      out.thinkingSource = 'delta'
+    } else if (ame?.type === 'thinking_end' && typeof ame.content === 'string' && ame.content) {
+      out.thinking = ame.content
       out.thinkingSource = 'snapshot'
     }
   }

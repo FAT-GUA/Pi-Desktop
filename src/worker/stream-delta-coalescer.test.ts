@@ -42,6 +42,21 @@ describe('stream delta coalescer', () => {
     ])
   })
 
+  it('preserves reset semantics while coalescing', () => {
+    vi.useFakeTimers()
+    try {
+      const sent: AppEvent[] = []
+      const { emit } = createStreamDeltaCoalescer((event) => sent.push(event))
+      emit({ ...(delta('old') as object), reset: true } as AppEvent)
+      emit(delta(' more'))
+      vi.advanceTimersByTime(STREAM_COALESCE_MS)
+      expect(sent).toHaveLength(1)
+      expect(sent[0]).toMatchObject({ type: 'message', phase: 'delta', text: 'old more', reset: true })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('never merges text with thinking or across runs', () => {
     const sent: AppEvent[] = []
     const { emit, flush } = createStreamDeltaCoalescer((event) => sent.push(event))

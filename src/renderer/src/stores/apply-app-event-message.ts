@@ -183,8 +183,8 @@ export function handleMessage(event: MessageEvent, api: StoreApi): void {
     clearAgentTurnBootstrappingIfNeeded()
     ensureStreamingAssistant(event, api)
     // Route thinking vs prose by contentKind only — never put body into thinking.
-    if (event.contentKind === 'thinking') state.appendThinkingDelta(event.text)
-    else state.appendDeltaToStreamingAssistant(event.text)
+    if (event.contentKind === 'thinking') state.appendThinkingDelta(event.text, event.reset)
+    else state.appendDeltaToStreamingAssistant(event.text, event.reset)
   } else if (event.phase === 'end') {
     flushStreamPendingSync(api.get, api.set)
     clearAgentTurnBootstrappingIfNeeded()

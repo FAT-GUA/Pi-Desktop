@@ -61,7 +61,11 @@ export function createStreamDeltaCoalescer(
       return
     }
     if (pending && sameStream(pending, event)) {
-      pending = { ...pending, text: pending.text + event.text, timestamp: event.timestamp }
+      if (event.reset) {
+        pending = { ...event, reset: true }
+      } else {
+        pending = { ...pending, text: pending.text + event.text, timestamp: event.timestamp }
+      }
       return
     }
     flush()

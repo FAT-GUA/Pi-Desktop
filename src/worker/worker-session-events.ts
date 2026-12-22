@@ -234,6 +234,7 @@ export function handleSessionEvent(event: AgentSessionEvent, deps: SessionEventD
             phase: 'delta',
             text: nextText.chunk,
             contentKind: 'text',
+            ...(nextText.reset ? { reset: true } : {}),
           } as AppEvent)
         }
       }
@@ -252,6 +253,7 @@ export function handleSessionEvent(event: AgentSessionEvent, deps: SessionEventD
             phase: 'delta',
             text: nextThinking.chunk,
             contentKind: 'thinking',
+            ...(nextThinking.reset ? { reset: true } : {}),
           } as AppEvent)
         }
       }

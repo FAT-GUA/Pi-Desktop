@@ -198,8 +198,8 @@ export interface UIState {
   appendTimeline: (item: TimelineItem) => void
   insertTimelineBefore: (beforeId: string, item: TimelineItem) => void
   updateTimelineItem: (id: string, patch: Partial<TimelineItem>) => void
-  appendDeltaToStreamingAssistant: (delta: string) => void
-  appendThinkingDelta: (delta: string) => void
+  appendDeltaToStreamingAssistant: (delta: string, reset?: boolean) => void
+  appendThinkingDelta: (delta: string, reset?: boolean) => void
   setStreamingAssistantFinalText: (text: string) => void
   pruneEmptyAssistantBubbles: () => void
   clearTimeline: () => void

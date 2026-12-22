@@ -18,11 +18,20 @@ export type StreamUpdateSource = 'delta' | 'snapshot'
  * cumulative value needed to compare the next update. Providers can emit
  * either token deltas or a growing partial-message snapshot.
  */
+export function cumulativeDelta(
+  previous: string,
+  next: string,
+): { delta: string; reset: boolean } {
+  if (next === previous) return { delta: '', reset: false }
+  if (next.startsWith(previous)) return { delta: next.slice(previous.length), reset: false }
+  return { delta: next, reset: true }
+}
+
 export function takeStreamUpdate(
   previous: string,
   update: string,
   source: StreamUpdateSource,
-): { chunk: string; cumulative: string } {
+): { chunk: string; cumulative: string; reset?: boolean } {
   if (!update) return { chunk: '', cumulative: previous }
 
   if (source === 'delta') {
@@ -44,21 +53,6 @@ export function takeStreamUpdate(
     }
   }
 
-  if (!previous) return { chunk: update, cumulative: update }
-  if (update === previous) return { chunk: '', cumulative: previous }
-  if (update.startsWith(previous)) {
-    return {
-      chunk: update.slice(previous.length),
-      cumulative: update,
-    }
-  }
-  // A stale partial snapshot must not roll the known stream backward.
-  if (previous.startsWith(update)) return { chunk: '', cumulative: previous }
-
-  // Some providers replace rather than extend partial snapshots. Preserve the
-  // existing downstream merge semantics for that uncommon fallback.
-  return {
-    chunk: update,
-    cumulative: mergeStreamChunk(previous, update),
-  }
+  const next = cumulativeDelta(previous, update)
+  return { chunk: next.delta, cumulative: update, ...(next.reset ? { reset: true } : {}) }
 }
