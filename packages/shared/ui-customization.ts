@@ -12,12 +12,6 @@ export type ComposerPreset = (typeof COMPOSER_PRESETS)[number]
 export const COMPOSER_ACCESSORY_MODES = ['all', 'todo-only', 'activity-only', 'hidden'] as const
 export type ComposerAccessoryMode = (typeof COMPOSER_ACCESSORY_MODES)[number]
 
-export const COMPOSER_TOOLS_MODES = ['always', 'active-only', 'hidden'] as const
-export type ComposerToolsMode = (typeof COMPOSER_TOOLS_MODES)[number]
-
-export const COMPOSER_POLISH_MODES = ['icon', 'full', 'hidden'] as const
-export type ComposerPolishMode = (typeof COMPOSER_POLISH_MODES)[number]
-
 export const COMPOSER_MODEL_STRIP_MODES = ['full', 'compact', 'model-only', 'hidden'] as const
 export type ComposerModelStripMode = (typeof COMPOSER_MODEL_STRIP_MODES)[number]
 
@@ -38,8 +32,6 @@ export type ComposerBranchMode = (typeof COMPOSER_BRANCH_MODES)[number]
 
 export const COMPOSER_TOOLBAR_ITEMS = [
   'attach',
-  'tools',
-  'polish',
   'spacer',
   'model',
   'metrics',
@@ -74,10 +66,7 @@ export interface UiCustomization {
   composerToolbarOrder: ComposerToolbarItemId[]
   /** Show '+' add file button. */
   composerAttachVisible: boolean
-  /** Tools & cache warming button visibility mode. */
-  composerToolsMode: ComposerToolsMode
   /** Context-aware prompt polish button style & visibility mode. */
-  composerPolishMode: ComposerPolishMode
   /** Model & thinking strip display mode. */
   composerModelStripMode: ComposerModelStripMode
   /** Context window usage indicator style. */
@@ -142,8 +131,6 @@ export const DEFAULT_UI_CUSTOMIZATION: UiCustomization = {
   composerAccessoryMode: 'all',
   composerToolbarOrder: [...COMPOSER_TOOLBAR_ITEMS],
   composerAttachVisible: true,
-  composerToolsMode: 'always',
-  composerPolishMode: 'icon',
   composerModelStripMode: 'full',
   composerMetricsMode: 'ring',
   composerShowTps: true,
@@ -152,23 +139,23 @@ export const DEFAULT_UI_CUSTOMIZATION: UiCustomization = {
   composerContextSwapped: false,
   composerWorktreeMode: 'full',
   composerBranchMode: 'full',
-  shellActivityRailVisible: true,
+  shellActivityRailVisible: false,
   shellActivityRailStyle: 'default',
-  shellTopBarCompact: false,
-  shellChatHeaderVisible: true,
+  shellTopBarCompact: true,
+  shellChatHeaderVisible: false,
   shellChatHeaderShowTitle: true,
   shellChatHeaderShowBranch: true,
   shellChatHeaderShowDiff: true,
-  shellSidebarShowBrand: true,
-  shellSidebarShowNewChat: true,
-  shellRightTabStyle: 'underline',
-  shellLaunchpadShowSearch: true,
-  shellLaunchpadCompact: false,
-  shellCanvasHeaderMode: 'always',
-  shellStatusBarVisible: true,
+  shellSidebarShowBrand: false,
+  shellSidebarShowNewChat: false,
+  shellRightTabStyle: 'minimal',
+  shellLaunchpadShowSearch: false,
+  shellLaunchpadCompact: true,
+  shellCanvasHeaderMode: 'hidden',
+  shellStatusBarVisible: false,
   shellStatusBarCompact: false,
-  shellCornerRadius: 12,
-  shellShowHairlines: true,
+  shellCornerRadius: 0,
+  shellShowHairlines: false,
 }
 
 function pickEnum<T extends string>(raw: unknown, allowed: readonly T[], fallback: T): T {
@@ -196,16 +183,7 @@ export function normalizeComposerToolbarOrder(raw: unknown): ComposerToolbarItem
     }
   }
   for (const fallbackItem of COMPOSER_TOOLBAR_ITEMS) {
-    if (seen.has(fallbackItem)) continue
-    if (fallbackItem === 'polish') {
-      // Place newly introduced `polish` before `spacer` so existing persisted toolbar orders get
-      // the intended default position rather than trailing after `metrics`.
-      const spacerIdx = out.indexOf('spacer')
-      if (spacerIdx >= 0) out.splice(spacerIdx, 0, fallbackItem)
-      else out.push(fallbackItem)
-      continue
-    }
-    out.push(fallbackItem)
+    if (!seen.has(fallbackItem)) out.push(fallbackItem)
   }
   return out
 }
@@ -237,16 +215,6 @@ export function normalizeUiCustomization(raw: unknown): UiCustomization {
       typeof src.composerAttachVisible === 'boolean'
         ? src.composerAttachVisible
         : DEFAULT_UI_CUSTOMIZATION.composerAttachVisible,
-    composerToolsMode: pickEnum(
-      src.composerToolsMode,
-      COMPOSER_TOOLS_MODES,
-      DEFAULT_UI_CUSTOMIZATION.composerToolsMode,
-    ),
-    composerPolishMode: pickEnum(
-      src.composerPolishMode,
-      COMPOSER_POLISH_MODES,
-      DEFAULT_UI_CUSTOMIZATION.composerPolishMode,
-    ),
     composerModelStripMode: pickEnum(
       src.composerModelStripMode,
       COMPOSER_MODEL_STRIP_MODES,
@@ -365,8 +333,6 @@ export function isDefaultUiCustomization(value: UiCustomization): boolean {
     value.composerMaxHeight === d.composerMaxHeight &&
     value.composerAccessoryMode === d.composerAccessoryMode &&
     value.composerAttachVisible === d.composerAttachVisible &&
-    value.composerToolsMode === d.composerToolsMode &&
-    value.composerPolishMode === d.composerPolishMode &&
     value.composerModelStripMode === d.composerModelStripMode &&
     value.composerMetricsMode === d.composerMetricsMode &&
     value.composerShowTps === d.composerShowTps &&
@@ -426,8 +392,6 @@ export const PI_UI_SLOTS: readonly PiSlotDescriptor[] = [
   { slot: 'composer-input', category: 'composer', labelKey: 'composerInput', sampleCss: '[data-pi-slot="composer-input"] {\n  font-size: 14.5px;\n  min-height: 44px;\n}' },
   { slot: 'composer-toolbar', category: 'composer', labelKey: 'composerToolbar', sampleCss: '[data-pi-slot="composer-toolbar"] {\n  gap: 6px;\n}' },
   { slot: 'composer-attach-btn', category: 'composer', labelKey: 'composerAttachBtn', sampleCss: '[data-pi-slot="composer-attach-btn"] {\n  opacity: 0.7;\n}' },
-  { slot: 'composer-tools-btn', category: 'composer', labelKey: 'composerToolsBtn', sampleCss: '[data-pi-slot="composer-tools-btn"] {\n  border-radius: 6px;\n}' },
-  { slot: 'composer-polish-btn', category: 'composer', labelKey: 'composerPolishBtn', sampleCss: '[data-pi-slot="composer-polish-btn"] {\n  opacity: 0.8;\n}' },
   { slot: 'composer-model-strip', category: 'composer', labelKey: 'composerModelStrip', sampleCss: '[data-pi-slot="composer-model-strip"] {\n  gap: 4px;\n}' },
   { slot: 'composer-model-chip', category: 'composer', labelKey: 'composerModelChip', sampleCss: '[data-pi-slot="composer-model-chip"] {\n  font-weight: 500;\n}' },
   { slot: 'composer-thinking-chip', category: 'composer', labelKey: 'composerThinkingChip', sampleCss: '[data-pi-slot="composer-thinking-chip"] {\n  opacity: 0.85;\n}' },

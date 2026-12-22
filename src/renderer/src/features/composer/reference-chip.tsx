@@ -20,20 +20,6 @@ async function reveal(source: ReferenceSource, retained = false) {
   }
   if (ui.rightPanelPrefs[source.type] === false) return false
   if (source.type === 'files') return openWorkspaceRelativePath(source.rel)
-  if (source.type === 'browser') {
-    const { browserActions, useBrowserStore, visibleTabOrder } = await import('../browser/browser-store')
-    const state = useBrowserStore.getState()
-    if (!current()) return false
-    const tab = state.tabs[source.tabId]
-    if (tab?.url === source.url && visibleTabOrder(state, ui.historySessionFile).includes(tab.tabId)) {
-      await browserActions.focus(tab.tabId)
-    } else if (/^https?:\/\//i.test(source.url)) {
-      await browserActions.openTab(source.url)
-    } else return false
-    if (!current()) return false
-    showRightPanelTab('browser')
-    return true
-  }
   return false
 }
 
@@ -134,7 +120,6 @@ export function ReferenceChip({ item, remove, replace }: {
   const [open, setOpen] = useState(false)
   const source = item.reference.source
   const label = source.type === 'timeline' ? t('common:workbench.timeline')
-    : source.type === 'browser' ? t(source.capture === 'annotation' ? 'browser:composer.annotations' : 'browser:send.' + source.capture)
     : t('common:panel.' + source.type)
   return <span data-pi-slot="reference-chip" className="mx-0.5 inline-flex max-w-full select-none items-center gap-1 rounded-md border border-border/60 bg-[var(--bg-2)] px-2 align-middle text-[12px]">
     <button type="button" onClick={() => setOpen(true)} className="inline-flex h-7 min-w-0 items-center gap-1.5 hover:text-primary">

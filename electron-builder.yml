@@ -39,13 +39,6 @@ extraFiles:
   - from: build/icon.ico
     to: resources/build/icon.ico
 
-extraResources:
-  # pi Chrome extension (loaded unpacked by the user for "My Chrome")
-  - from: resources/chrome-extension
-    to: chrome-extension
-    filter:
-      - "**/*"
-
 win:
   target:
     - target: nsis

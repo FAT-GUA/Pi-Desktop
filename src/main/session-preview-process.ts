@@ -16,7 +16,6 @@ import type {
 } from '@shared/usage-summary'
 import type { SessionOnDiskRow } from './ipc/sdk-session'
 import type { DiskSessionMessages } from './session-messages-from-disk'
-import { dispatchPromptPolishChunk } from './prompt-polish-bus'
 
 type PreviewResponse = {
   requestId?: string
@@ -110,19 +109,6 @@ export class SessionPreviewProcess {
   }
 
   private onMessage(response: PreviewResponse): void {
-    if (response.streamType === 'prompt-polish' && typeof response.polishId === 'string') {
-      dispatchPromptPolishChunk({
-        polishId: response.polishId,
-        runner: 'preview',
-        phase: response.phase || 'error',
-        delta: response.delta,
-        text: response.text,
-        resolvedModel: response.resolvedModel,
-        code: response.code,
-        message: response.message,
-      })
-      return
-    }
     if (!response.requestId) return
     const pending = this.pending.get(response.requestId)
     if (!pending) return
@@ -179,8 +165,7 @@ export class SessionPreviewProcess {
       | 'fs.search'
       | 'usage.logs'
       | 'usage.requestDetail'
-      | 'prompt.polish.start'
-      | 'prompt.polish.cancel',
+,
     payload: Record<string, unknown>,
     /** Host-side work (e.g. extension probing over UNC paths) that must not go to the WSL runner. */
     opts?: { local?: boolean; timeoutMs?: number },
@@ -354,13 +339,6 @@ export class SessionPreviewProcess {
     return this.request('pi.settings.set', { patch, cwd })
   }
 
-  startPromptPolish(payload: Record<string, unknown>): Promise<{ ok: boolean }> {
-    return this.request('prompt.polish.start', payload)
-  }
-
-  cancelPromptPolish(polishId: string): Promise<{ ok: boolean }> {
-    return this.request('prompt.polish.cancel', { polishId }, { timeoutMs: 5_000 })
-  }
 
   inspectLifecycleForTest(): { process: boolean; pending: number } {
     return { process: this.process !== null, pending: this.pending.size }

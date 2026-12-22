@@ -8,7 +8,6 @@ import { useUIStore } from '@renderer/stores/ui-store'
 import { RightDock } from '@renderer/features/shell/right-dock'
 import { CORE_RIGHT_PANEL_CATALOG } from '@shared/right-panels'
 import { isSessionPinned, toggleSessionPinned } from '@renderer/lib/pinned-sessions'
-import { buildBrowserToolSummary } from '@renderer/features/timeline/browser-tool-preview'
 
 vi.mock('@renderer/lib/ipc-client', () => ({
   ipcClient: { invoke: vi.fn(async () => ({})) },
@@ -140,7 +139,7 @@ describe('Decoupled RightDock, Pinned Sessions & Browser Tool Summaries', () => 
   })
 
   it('shows Codex-style new-tab launchpad when opened with no active tabs and launches panels on click', () => {
-    useUIStore.setState({ rightPanelCollapsed: false, activePanel: 'files' })
+    useUIStore.setState({ rightPanelCollapsed: false, activePanel: 'files', uiCustomization: { ...useUIStore.getState().uiCustomization, shellLaunchpadShowSearch: true } })
     useRightDockStore.setState({ openTabIds: [], bottomTabIds: [], topActive: '', bottomActive: null })
 
     const panels = [
@@ -181,10 +180,4 @@ describe('Decoupled RightDock, Pinned Sessions & Browser Tool Summaries', () => 
     expect(isSessionPinned(useUIStore.getState().pinnedSessions, 'D:\\repo\\sess-1.jsonl')).toBe(false)
   })
 
-  it('formats crisp natural-language summaries for browser_* tools', () => {
-    expect(buildBrowserToolSummary('browser_navigate', { url: 'http://localhost:5173' })).toBe('http://localhost:5173')
-    expect(buildBrowserToolSummary('browser_click', { target: 'e14', doubleClick: true })).toBe('double-click e14')
-    expect(buildBrowserToolSummary('browser_type', { target: 'e5', text: 'hello world' })).toBe('"hello world" → e5')
-    expect(buildBrowserToolSummary('browser_batch', { steps: [{}, {}, {}] })).toBe('3 step(s)')
-  })
 })

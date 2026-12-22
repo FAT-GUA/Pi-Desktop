@@ -214,41 +214,6 @@ describe.skipIf(!process.env.PI_PERF)('timeline render cost', () => {
     expect(groups).toBeGreaterThan(0)
   }, 120_000)
 
-  it('S4 streaming a large pi-ui table block', async () => {
-    Element.prototype.scrollIntoView = vi.fn()
-    const base = history(200)
-    useUIStore.setState(baseState(base))
-    render(<Timeline />)
-    await settleLazyMarkdown()
-    await import('../ui-blocks/runtime')
-    const rows = Array.from({ length: 150 }, (_, index) => ({
-      name: `package-${index}`,
-      version: `1.${index % 7}.${index % 13}`,
-      size: +(index * 3.7).toFixed(1),
-      owner: index % 3 === 0 ? 'platform' : 'product',
-    }))
-    const block = JSON.stringify({ component: 'data-table', id: 'deps', props: { title: 'Dependencies', rows } }, null, 1)
-    const full = `Here is the dependency audit you asked for.\n\n\`\`\`pi-ui\n${block}\n\`\`\`\n\nThe largest packages are listed first once you sort by size.`
-    const step = Math.ceil(full.length / 200)
-    const samples: number[] = []
-    for (let end = step; end <= full.length + step; end += step) {
-      const text = full.slice(0, Math.min(end, full.length))
-      const started = performance.now()
-      act(() => {
-        useUIStore.setState({
-          timelineItems: [...base, { id: 'stream', type: 'assistant-message', text, timestamp: 999_999 } as TimelineItem],
-          streamingAssistantId: 'stream',
-        })
-      })
-      samples.push(performance.now() - started)
-    }
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-    const rendered = document.querySelectorAll('.uib-table tbody tr').length
-    console.log('[perf] S4 pi-ui streaming', JSON.stringify({ ...stats(samples), answerChars: full.length, renderedRows: rendered }))
-    expect(rendered).toBe(10)
-  }, 120_000)
 
   it('S2 first render of a 300-row session (switch)', async () => {
     Element.prototype.scrollIntoView = vi.fn()

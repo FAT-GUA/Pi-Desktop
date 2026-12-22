@@ -80,7 +80,6 @@ export function registerSettingsHandlers(): void {
     }
     configStore.set(key, req.value as StoreSchema[typeof key])
     if (key === 'language') resolveUiLanguage()
-    if (key === 'sessionCapabilities') remoteTap.settingsChanged('capabilities')
     return { key: req.key, value: req.value }
   })
 

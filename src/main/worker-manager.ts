@@ -1271,18 +1271,6 @@ export class WorkerManager {
     return null
   }
 
-  async startPromptPolishOnSlot(
-    slot: WorkerSlot,
-    payload: Record<string, unknown>,
-  ): Promise<{ ok: boolean }> {
-    const res = await slotRequest(slot, 'promptPolishStart', payload, { timeoutMs: 10_000 })
-    return { ok: res.ok !== false }
-  }
-
-  async cancelPromptPolishOnSlot(slot: WorkerSlot, polishId: string): Promise<void> {
-    if (slot.stopping) return
-    await slotRequest(slot, 'promptPolishCancel', { polishId }, { timeoutMs: 5_000 }).catch(() => undefined)
-  }
 
   respondExtensionUI(response: {
     id: string

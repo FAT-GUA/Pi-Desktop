@@ -12,8 +12,6 @@ import {
   WINDOW_MATERIALS,
 } from '../../../packages/shared/custom-theme.ts'
 import { ICON_THEMES } from '../../../packages/shared/icon-theme.ts'
-import { BROWSER_SEARCH_ENGINE_IDS, type BrowserSearchEngine } from '../../../packages/shared/browser-types.ts'
-import { CAPABILITY_IDS } from '../../../packages/shared/capabilities.ts'
 import { TIMELINE_USER_MESSAGE_STYLES } from '../../../packages/shared/timeline-settings.ts'
 import { normalizeUiCustomization } from '../../../packages/shared/ui-customization.ts'
 import { normalizeSessionAutoArchiveDays, SESSION_AUTO_ARCHIVE_DAYS } from '../../../packages/shared/session-archive.ts'
@@ -171,8 +169,6 @@ export const promptTextSchema = z.object({
   text: z.string(),
   references: referenceSpansSchema.optional(),
   sessionFile: z.string().optional(),
-  /** Session capabilities switched on in the composer; omitted = leave the worker's set unchanged. */
-  capabilities: z.array(z.enum(CAPABILITY_IDS)).max(8).optional(),
 })
 
 const CLIPBOARD_IMAGE_MAX_BYTES = 64 * 1024 * 1024
@@ -378,19 +374,6 @@ const settingsValueSchemas: Record<string, z.ZodTypeAny> = {
   windowBounds: z
     .object({ width: z.number(), height: z.number(), x: z.number().optional(), y: z.number().optional() })
     .nullable(),
-  sessionCapabilities: z.record(z.array(z.enum(CAPABILITY_IDS)).max(8)),
-  promptPolish: z
-    .object({
-      model: z.string().trim().min(1).max(200),
-      defaultStyle: z.enum(['concise', 'structured', 'clarify', 'deep']),
-      includeContext: z.boolean(),
-    })
-    .strict(),
-  browserSearchEngine: z.enum(BROWSER_SEARCH_ENGINE_IDS as [BrowserSearchEngine, ...BrowserSearchEngine[]]),
-  browserDownloader: z.enum(['auto', 'electron']),
-  browserAria2Path: z.string().max(4096),
-  browserAgentCdp: z.enum(['auto', 'off']),
-  browserDownloadConnections: z.number().int().min(1).max(16),
   agentRuntime: z
     .object({
       mode: z.enum(['host', 'wsl']),
@@ -480,38 +463,3 @@ export const packageUpdateSchema = z.object({
 
 export const packageSearchSchema = z.object({ query: z.string().max(200) }).strict()
 
-export const promptPolishStartSchema = z
-  .object({
-    polishId: z.string().trim().min(1).max(120),
-    draftContextKey: z.string().trim().min(1).max(2048),
-    encodedDraft: z.string().min(1).max(40_000),
-    anchorLegend: z.array(z.string().max(500)).max(64),
-    stagedImageNames: z.array(z.string().max(260)).max(24),
-    language: z.enum(['zh', 'en', 'ru', 'ja']),
-    style: z.enum(['concise', 'structured', 'clarify', 'deep']),
-    modelOverride: z.string().max(200).optional(),
-    sessionModel: z.string().max(200).nullable().optional(),
-    sessionFile: z.string().max(2048).nullable().optional(),
-    workspaceId: z.string().max(2048).nullable().optional(),
-    recentMessages: z
-      .array(
-        z
-          .object({
-            role: z.enum(['user', 'assistant', 'summary']),
-            text: z.string().max(1_500),
-            tools: z.array(z.string().max(200)).max(16).optional(),
-          })
-          .strict(),
-      )
-      .max(20)
-      .optional(),
-    includeContext: z.boolean().optional(),
-    proseChars: z.number().int().min(0).max(50_000).optional(),
-  })
-  .strict()
-
-export const promptPolishCancelSchema = z
-  .object({
-    polishId: z.string().trim().min(1).max(120),
-  })
-  .strict()

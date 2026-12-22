@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Activity, ChevronDown, Columns2, ExternalLink, MessageSquarePlus, Plus, Square, Terminal as TerminalIcon, X } from '@renderer/components/icons'
-import { sendToComposer } from '@renderer/features/browser/browser-composer'
+import { sendToComposer } from '@renderer/lib/send-to-composer'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { cn } from '@renderer/lib/utils'
 import { useUIStore } from '@renderer/stores/ui-store'

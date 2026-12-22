@@ -9,7 +9,6 @@ import zhRun from './zh/run.json'
 import zhExtension from './zh/extension.json'
 import zhFiles from './zh/files.json'
 import zhUpdate from './zh/update.json'
-import zhBrowser from './zh/browser.json'
 import zhSsh from './zh/ssh.json'
 
 export const zhResources = {
@@ -24,6 +23,5 @@ export const zhResources = {
   extension: zhExtension,
   files: zhFiles,
   update: zhUpdate,
-  browser: zhBrowser,
   ssh: zhSsh,
 }

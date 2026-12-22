@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Send, Square, Upload, Plus, Sparkles, Loader2 } from '@renderer/components/icons'
+import { Send, Square, Upload, Plus } from '@renderer/components/icons'
 import { COMPOSER_TOOLBAR_ITEMS } from '@shared/ui-customization'
 import { formatShortcut, readShortcutBindings } from '@renderer/lib/shortcut-bindings'
 import { useUIStore } from '@renderer/stores/ui-store'
@@ -20,9 +20,6 @@ import { ImageLightbox } from '@renderer/components/ui/image-lightbox'
 import { rememberImagePreviewDataUrl } from '@renderer/features/timeline/clipboard-image-chip'
 import type { StagedImage } from './attachments'
 import { ComposerModelStrip } from './composer-model-strip'
-import { ComposerPolishPreview, ComposerPolishUndoBanner } from './composer-polish-preview'
-import { usePromptPolish } from './use-prompt-polish'
-import { ComposerToolsMenu } from './composer-tools-menu'
 import { ComposerMetricsInline } from './composer-metrics-inline'
 import { ComposerPendingQueue } from './composer-pending-queue'
 import { restoreQueuedToComposer } from '@renderer/lib/composer-queue-restore'
@@ -135,9 +132,8 @@ export function Composer() {
   const showComposerStop = sessionChrome.canStop
   const model = useUIStore((s) => s.runState.model)
   const thinkingLevel = useUIStore((s) => s.runState.thinkingLevel)
-  const modelPickerOpen = useUIStore((s) => s.modelPickerOpen)
+  const modelPickerOpen = useUIStore((s) => s.modelPickerOpen || s.thinkingPickerOpen)
   const setModelPickerOpen = useUIStore((s) => s.setModelPickerOpen)
-  const thinkingPickerOpen = useUIStore((s) => s.thinkingPickerOpen)
   const setThinkingPickerOpen = useUIStore((s) => s.setThinkingPickerOpen)
   const [composerFocused, setComposerFocused] = useState(false)
   const [editorRevision, setEditorRevision] = useState(0)
@@ -221,11 +217,8 @@ export function Composer() {
     hideAllDelayedTooltips()
     setStagedImages([])
     rememberTransientComposerImages(draftContextKey, [])
-    polishOnSentOrClearedRef.current?.()
     updateFromEditor()
   }, [draftContextKey, updateFromEditor])
-
-  const polishOnSentOrClearedRef = useRef<(() => void) | null>(null)
 
   const inputHistory = useComposerInputHistory(currentWorkspace, currentSessionId, setContent)
 
@@ -251,19 +244,6 @@ export function Composer() {
     editorRef.current?.focus()
   }, [])
 
-  const promptPolish = usePromptPolish({
-    draftContextKey,
-    editorRevision,
-    canSendMessages,
-    sessionModel: model || null,
-    sessionFile: historySessionFile || null,
-    workspaceId: currentWorkspace || null,
-    stagedImages,
-    getCurrentSegments: currentSegments,
-    applySegments: applySegmentsChange,
-    focusEditor,
-  })
-  polishOnSentOrClearedRef.current = promptPolish.handleSentOrCleared
 
   const slash = useComposerSlash(
     text,
@@ -428,16 +408,6 @@ export function Composer() {
     sendCurrent,
     handleSend,
     runComposerAbort,
-    promptPolish: {
-      isOverlayOpen: promptPolish.isOverlayOpen,
-      isBusy: promptPolish.isBusy,
-      status: promptPolish.status,
-      trigger: () => promptPolish.triggerPolish(),
-      cancel: promptPolish.cancelPolish,
-      dismiss: promptPolish.dismissPreview,
-      accept: promptPolish.acceptPolished,
-      tryInterceptUndoRedo: promptPolish.tryInterceptUndoRedo,
-    },
   })
 
   const toolbarOrder = useUIStore((s) => s.uiCustomization?.composerToolbarOrder ?? COMPOSER_TOOLBAR_ITEMS)
@@ -530,29 +500,6 @@ export function Composer() {
             <span className="text-[12px] font-medium">{t('composer:dropOverlay')}</span>
           </div>
         </div>
-        <ComposerPolishPreview
-          status={promptPolish.status}
-          style={promptPolish.style}
-          resolvedModel={promptPolish.resolvedModel}
-          previewText={promptPolish.previewText}
-          analysisText={promptPolish.analysisText}
-          diffTokens={promptPolish.diffTokens}
-          showDiff={promptPolish.showDiff}
-          recoveredCount={promptPolish.recoveredAnchors.length}
-          errorMessage={promptPolish.errorMessage}
-          onToggleDiff={() => promptPolish.setShowDiff((v) => !v)}
-          onSelectStyle={(nextStyle) => void promptPolish.retryWithStyle(nextStyle)}
-          onAccept={promptPolish.acceptPolished}
-          onCancel={promptPolish.cancelPolish}
-          onDismiss={promptPolish.dismissPreview}
-          onRetry={() => void promptPolish.retryWithStyle(promptPolish.style)}
-        />
-        <ComposerPolishUndoBanner
-          visible={promptPolish.canUndoApplied && !promptPolish.isOverlayOpen}
-          onUndo={() => {
-            promptPolish.undoApplied()
-          }}
-        />
         {attachments.map((a, index) => a.reference && (
           <InlineReferenceChip key={attachmentChipKey(a, index)} item={{ ...a, reference: a.reference }}
             editor={editorRef} remove={() => attachmentHandlers.removeAttachment(a)} onChange={updateFromEditor} />
@@ -596,7 +543,6 @@ export function Composer() {
             }}
             onInput={() => {
               inputHistory.onUserEdit()
-              promptPolish.handleUserTypedInEditor()
               updateFromEditor()
             }}
             placeholder={
@@ -627,43 +573,6 @@ export function Composer() {
                       <Plus className="h-[15px] w-[15px]" strokeWidth={2} />
                     </button>
                   )
-                case 'tools':
-                  return canSendMessages ? <ComposerToolsMenu key="tools" running={isRunning} /> : null
-                case 'polish': {
-                  const polishShortcut = formatShortcut(readShortcutBindings().promptPolish)
-                  const polishDisabled = !canSendMessages || (!text.trim() && !hasAttachments && !promptPolish.isBusy)
-                  return canSendMessages ? (
-                    <span key="polish" data-pi-slot="composer-polish-wrap" className="inline-flex shrink-0 items-center">
-                      <button
-                        type="button"
-                        data-pi-slot="composer-polish-btn"
-                        data-polish-trigger=""
-                        aria-busy={promptPolish.isBusy}
-                        aria-pressed={promptPolish.isOverlayOpen}
-                        disabled={polishDisabled}
-                        onClick={() => {
-                          if (promptPolish.isBusy) promptPolish.cancelPolish()
-                          else void promptPolish.triggerPolish()
-                        }}
-                        title={`${t('composer:polish.buttonTitle')} (${polishShortcut})`}
-                        aria-label={t('composer:polish.buttonTitle')}
-                        className={cn(
-                          'composer-toolbar-btn flex h-7 shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-[11.5px] text-foreground-secondary/75 disabled:opacity-30',
-                          promptPolish.isOverlayOpen && 'bg-[var(--bg-hover)] text-foreground',
-                        )}
-                      >
-                        {promptPolish.isBusy ? (
-                          <Loader2 className="h-[14px] w-[14px] shrink-0 animate-spin" />
-                        ) : (
-                          <Sparkles className="h-[14px] w-[14px] shrink-0" strokeWidth={1.9} />
-                        )}
-                        <span data-pi-slot="composer-polish-label" className="whitespace-nowrap">
-                          {t('composer:polish.buttonShort')}
-                        </span>
-                      </button>
-                    </span>
-                  ) : null
-                }
                 case 'spacer':
                   return <div key="spacer" data-pi-slot="composer-spacer" className="min-w-1 flex-1" />
                 case 'model':
@@ -672,15 +581,10 @@ export function Composer() {
                       key="model"
                       model={model}
                       thinkingLevel={thinkingLevel}
-                      modelPickerOpen={modelPickerOpen}
-                      thinkingPickerOpen={thinkingPickerOpen}
-                      onModelClick={() => {
+                      open={modelPickerOpen}
+                      onClick={() => {
                         setThinkingPickerOpen(false)
                         setModelPickerOpen(!modelPickerOpen)
-                      }}
-                      onThinkingClick={() => {
-                        setModelPickerOpen(false)
-                        setThinkingPickerOpen(!thinkingPickerOpen)
                       }}
                     />
                   ) : null

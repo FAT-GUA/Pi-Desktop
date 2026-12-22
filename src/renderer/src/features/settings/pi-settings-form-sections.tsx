@@ -183,19 +183,6 @@ export function PiSettingsFormSections({
             onCommit={(n) => queuePatch({ websocketConnectTimeoutMs: n })}
           />
         </SettingRow>
-        <SettingRow
-          label={t('settings:pi.cacheWarming')}
-          description={t('settings:pi.cacheWarmingDesc')}
-          settingKey="cacheWarming"
-          badge={needs('0.86.0')}
-        >
-          <Seg
-            value={String(ui?.cacheWarming || 'streaming')}
-            disabled={!ui}
-            options={[{ id: 'streaming', label: t('settings:pi.cacheWarmingStreaming') }, { id: 'idle', label: t('settings:pi.cacheWarmingIdle') }, { id: 'off', label: t('settings:pi.cacheWarmingOff') }]}
-            onChange={(v) => queuePatch({ cacheWarming: v })}
-          />
-        </SettingRow>
       </SettingsSection>
       ) : null}
 

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@renderer/lib/utils'
 import { useContextMenuPosition } from '@renderer/features/workspace/context-menu-shared'
-import { sendToComposer } from '@renderer/features/browser/browser-composer'
+import { sendToComposer } from '@renderer/lib/send-to-composer'
 import { getTerminalInstance } from './terminal-instances'
 
 const isMac = () => window.piDesktop?.platform === 'darwin'

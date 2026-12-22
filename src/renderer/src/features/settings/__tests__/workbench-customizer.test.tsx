@@ -44,17 +44,12 @@ describe('ui-customization schema & DOM applier', () => {
   it('normalizes partial toolbar order without losing or duplicating slots', () => {
     expect(normalizeComposerToolbarOrder(['model', 'spacer', 'model', 'invalid'])).toEqual([
       'model',
-      'polish',
       'spacer',
       'attach',
-      'tools',
       'metrics',
     ])
-    // Existing saved orders without `polish` get `polish` inserted before `spacer`.
     expect(normalizeComposerToolbarOrder(['attach', 'tools', 'spacer', 'model', 'metrics'])).toEqual([
       'attach',
-      'tools',
-      'polish',
       'spacer',
       'model',
       'metrics',
@@ -95,10 +90,10 @@ describe('ui-customization schema & DOM applier', () => {
 
   it('spotlights matching [data-pi-slot] elements on hover and clears cleanly', () => {
     const dummy = document.createElement('button')
-    dummy.setAttribute('data-pi-slot', 'composer-polish-btn')
+    dummy.setAttribute('data-pi-slot', 'composer-model-strip')
     document.body.appendChild(dummy)
 
-    highlightPiSlot('composer-polish-btn')
+    highlightPiSlot('composer-model-strip')
     expect(dummy.getAttribute('data-pi-slot-highlight')).toBe('true')
 
     highlightPiSlot(null)
@@ -109,12 +104,10 @@ describe('ui-customization schema & DOM applier', () => {
 
 describe('Interactive Workbench Controls', () => {
   it('reorders composer toolbar items via move buttons and drag-drop helper, and switches mid-prose style', () => {
-    expect(reorderToolbarItems(['attach', 'tools', 'spacer', 'model', 'polish', 'metrics'], 3, 0)).toEqual([
+    expect(reorderToolbarItems(['attach', 'spacer', 'model', 'metrics'], 2, 0)).toEqual([
       'model',
       'attach',
-      'tools',
       'spacer',
-      'polish',
       'metrics',
     ])
 
@@ -160,21 +153,6 @@ describe('Interactive Workbench Controls', () => {
       latest.composerToolbarOrder.indexOf('spacer'),
     )
 
-    // Move 'polish' left of 'spacer' and hide it
-    const movePolishLeft = screen.getByRole('button', {
-      name: 'settings:appearance.workbench.moveUp: polish',
-    })
-    fireEvent.click(movePolishLeft)
-    expect(latest.composerToolbarOrder.indexOf('polish')).toBeLessThan(
-      latest.composerToolbarOrder.indexOf('spacer'),
-    )
-    const polishRow = document.querySelector('[data-toolbar-item="polish"]')!
-    const hidePolishBtn = Array.from(polishRow.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('settings:appearance.workbench.modes.hidden'),
-    )
-    expect(hidePolishBtn).toBeTruthy()
-    fireEvent.click(hidePolishBtn!)
-    expect(latest.composerPolishMode).toBe('hidden')
   })
 
   it('inserts CSS recipes and [data-pi-slot] selectors on click', () => {
@@ -192,11 +170,11 @@ describe('Interactive Workbench Controls', () => {
     expect(cssState.enabled).toBe(true)
     expect(cssState.css).toContain('[data-pi-slot="composer-send-btn"]')
 
-    fireEvent.click(screen.getByText('composer-polish-btn'))
-    expect(cssState.css).toContain('[data-pi-slot="composer-polish-btn"]')
+    fireEvent.click(screen.getByText('composer-model-strip'))
+    expect(cssState.css).toContain('[data-pi-slot="composer-model-strip"]')
   })
 
-  it('toggles shell visibility options and applies quick shell layout presets', () => {
+  it('uses the immersive shell defaults and toggles shell visibility options', () => {
     let latest: UiCustomization = DEFAULT_UI_CUSTOMIZATION
     function ShellHarness() {
       const [ui, setUi] = useState<UiCustomization>(DEFAULT_UI_CUSTOMIZATION)
@@ -211,31 +189,14 @@ describe('Interactive Workbench Controls', () => {
         />
       )
     }
-
     render(<ShellHarness />)
-
-    // Apply Zen preset -> hides far-left activity rail, main chat header, status bar & sets 0px radius
-    fireEvent.click(screen.getByRole('button', { name: /settings:appearance\.workbench\.shellPresets\.zen/ }))
     expect(latest.shellActivityRailVisible).toBe(false)
     expect(latest.shellChatHeaderVisible).toBe(false)
     expect(latest.shellStatusBarVisible).toBe(false)
     expect(latest.shellCanvasHeaderMode).toBe('hidden')
     expect(latest.shellCornerRadius).toBe(0)
     expect(latest.shellShowHairlines).toBe(false)
-
-    applyUiCustomizationToDocument(latest)
-    expect(document.documentElement.getAttribute('data-shell-activity-rail')).toBe('hidden')
-    expect(document.documentElement.getAttribute('data-shell-chat-header')).toBe('hidden')
-    expect(document.documentElement.getAttribute('data-shell-status-bar')).toBe('hidden')
-    expect(document.documentElement.getAttribute('data-shell-hairlines')).toBe('hidden')
-    const css = document.getElementById('pi-ui-customization-vars')?.textContent ?? ''
-    expect(css).toContain('--shell-corner-radius: 0px;')
-    expect(css).toContain('--shell-hairline: transparent;')
-
-    // Restore standard preset
-    fireEvent.click(screen.getByRole('button', { name: /settings:appearance\.workbench\.shellPresets\.standard/ }))
+    fireEvent.click(screen.getByRole('switch', { name: 'settings:appearance.workbench.shellActivityRailVisible' }))
     expect(latest.shellActivityRailVisible).toBe(true)
-    expect(latest.shellChatHeaderVisible).toBe(true)
-    expect(latest.shellStatusBarVisible).toBe(true)
   })
 })

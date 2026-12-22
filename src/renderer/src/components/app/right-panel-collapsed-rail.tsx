@@ -6,7 +6,6 @@ import { useUIStore } from '@renderer/stores/ui-store'
 import { useRightDockStore } from '@renderer/stores/right-dock-store'
 import { buildAllRightPanelTabs } from '@renderer/lib/right-panel-catalog'
 import { useRightPanelHidden } from '@renderer/lib/use-right-panel-hidden'
-import { useBrowserStore } from '@renderer/features/browser/browser-store'
 import { useTranslation } from 'react-i18next'
 
 export function RightPanelCollapsedRail() {
@@ -20,8 +19,6 @@ export function RightPanelCollapsedRail() {
   const openTabIds = useRightDockStore((s) => s.openTabIds)
   const activatePanelSmart = useRightDockStore((s) => s.activatePanelSmart)
   const closeTab = useRightDockStore((s) => s.closeTab)
-  const browserTabCount = useBrowserStore((s) => s.order.length)
-  const browserAgentBusy = useBrowserStore((s) => Boolean(s.agentAction))
 
   const attentionAlert = Object.values(attention).some(
     (value) => value === 'needs-you' || value === 'done',
@@ -56,11 +53,7 @@ export function RightPanelCollapsedRail() {
     const Icon = panel.icon
     const isOpen = openIdSet.has(panel.key)
     const dot =
-      panel.key === 'browser' && (browserTabCount > 0 || browserAgentBusy)
-        ? browserAgentBusy
-          ? 'bg-[var(--brand)] animate-pulse'
-          : 'bg-[var(--brand)]'
-        : attentionAlert && panel.key === 'run'
+      attentionAlert && panel.key === 'run'
             ? 'bg-[color-mix(in_srgb,#c9a227_88%,white)]'
             : null
 

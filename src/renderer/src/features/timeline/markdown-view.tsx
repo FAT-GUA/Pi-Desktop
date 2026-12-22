@@ -12,7 +12,6 @@ import { sanitizeHtml } from '@renderer/lib/sanitize'
 import { highlightCodeToHtml } from '@renderer/lib/shiki-highlighter'
 import { useCodeHighlightRevision } from '@renderer/lib/theme/use-code-highlight-revision'
 import { preprocessMarkdownMath } from '@renderer/features/timeline/markdown-math-preprocess'
-import { splitOpenUIFence } from '@renderer/features/timeline/markdown-stream-split'
 import {
   advanceMarkdownBlocks,
   EMPTY_MARKDOWN_BLOCK_CACHE,
@@ -26,8 +25,6 @@ import { detectLocalFilePath } from '@renderer/features/timeline/file-kind'
 import { mayContainMath, useKatexRuntime } from '@renderer/features/timeline/markdown-katex-runtime'
 import { MermaidBlock } from '@renderer/features/timeline/mermaid-block'
 import { Check, ChevronDown, Copy } from '@renderer/components/icons'
-import { uiBlockLanguageFromClassName } from '@renderer/features/ui-blocks/protocol'
-import { UIBlockHost } from '@renderer/features/ui-blocks/host'
 import { localFilePathFromHref } from '@renderer/lib/open-workspace-path'
 import { anchorViewportBeforeCollapse } from './collapse-scroll-anchor'
 
@@ -262,9 +259,6 @@ function MarkdownCode({ className: cn2, children: ch, ...rest }: ComponentPropsW
   if (katex && (lang === 'math' || lang === 'latex' || lang === 'tex')) {
     return <katex.FencedMathBlock code={raw} />
   }
-  if (uiBlockLanguageFromClassName(cn2)) {
-    return <UIBlockHost raw={raw} streaming={streaming} />
-  }
   if (lang === 'mermaid') {
     return <MermaidBlock code={raw} streaming={streaming} />
   }
@@ -401,16 +395,13 @@ const MarkdownView = memo(function MarkdownView({
   const { remarkPlugins, rehypePlugins } = useMarkdownPlugins(useBlockStreamTree ? '' : children)
 
   if (useBlockStreamTree) {
-    // An unclosed pi-ui fence bypasses Markdown: its body feeds the block host directly.
-    const openUIFence = streaming ? splitOpenUIFence(children) : null
-    const markdownSource = openUIFence ? openUIFence.before : children
+    const markdownSource = children
     return (
       <MarkdownRenderContext.Provider value={renderEnv}>
         <div className={cn('prose-chat', streaming && 'prose-chat-streaming', className)}>
           {markdownSource ? (
             <StreamingMarkdownBlocks source={markdownSource} streaming={!!streaming} />
           ) : null}
-          {openUIFence ? <UIBlockHost raw={openUIFence.raw} streaming /> : null}
         </div>
       </MarkdownRenderContext.Provider>
     )

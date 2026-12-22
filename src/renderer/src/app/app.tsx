@@ -30,7 +30,6 @@ import { refreshComposerRunDisplay } from '@renderer/lib/composer-run-display'
 import { useExtensionUIStore } from '@renderer/stores/extension-ui-store'
 import { useTranslation } from 'react-i18next'
 import { reloadCurrentSessionData } from '@renderer/lib/reload-current-session-data'
-import { toggleBrowserPanelFromShortcut } from '@renderer/stores/panel-intent-store'
 import { buildAllRightPanelTabs } from '@renderer/lib/right-panel-catalog'
 import { useRightPanelHidden } from '@renderer/lib/use-right-panel-hidden'
 import { RightDock } from '@renderer/features/shell/right-dock'
@@ -81,8 +80,6 @@ import {
 } from '@renderer/lib/ui-zoom'
 import { matchShortcut, readShortcutBindings } from '@renderer/lib/shortcut-bindings'
 import { TerminalDrawer, useTerminalShortcut } from '@renderer/features/terminal/terminal-drawer'
-import { useBrowserHelpAttention } from '@renderer/features/browser/use-help-attention'
-import { HelpBar } from '@renderer/features/browser/help-bar'
 import { useTerminalStore } from '@renderer/features/terminal/terminal-store'
 import type { ForkSource } from '@renderer/lib/session-fork'
 
@@ -109,9 +106,6 @@ const SettingsPage = lazy(() =>
 
 const ModelPicker = lazy(() =>
   import('@renderer/features/composer/model-picker').then((m) => ({ default: m.ModelPicker })),
-)
-const ThinkingPicker = lazy(() =>
-  import('@renderer/features/composer/thinking-picker').then((m) => ({ default: m.ThinkingPicker })),
 )
 const SessionTreeOverlay = lazy(() =>
   import('@renderer/features/rewind/session-tree-overlay').then((m) => ({ default: m.SessionTreeOverlay })),
@@ -152,30 +146,11 @@ export default function App() {
   const [studioOpen, setStudioOpen] = useState(false)
   const [studioSeedTheme, setStudioSeedTheme] = useState<import('@shared/custom-theme').CustomTheme | undefined>(undefined)
   const rightPanelHidden = useRightPanelHidden()
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const mod = window.piDesktop?.platform === 'darwin' ? e.metaKey : e.ctrlKey
-      if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
-        e.preventDefault()
-        toggleBrowserPanelFromShortcut()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
   const modelPickerOpen = useUIStore((s) => s.modelPickerOpen)
   const thinkingPickerOpen = useUIStore((s) => s.thinkingPickerOpen)
   const rightPanelPrefs = useUIStore((s) => s.rightPanelPrefs)
   const rightPanelOrder = useUIStore((s) => s.rightPanelOrder)
   const applyRightPanelRuntime = useUIStore((s) => s.applyRightPanelRuntime)
-  const browserPanelEnabled = !!rightPanelPrefs.browser
-  useBrowserHelpAttention(browserPanelEnabled)
-  const browserWasEnabled = useRef(browserPanelEnabled)
-  useEffect(() => {
-    // Turning the experimental browser panel off releases every tab in Main.
-    if (browserWasEnabled.current && !browserPanelEnabled) void ipcClient.invoke('browser.shutdown').catch(logFailure('browser.shutdown'))
-    browserWasEnabled.current = browserPanelEnabled
-  }, [browserPanelEnabled])
   const rightPanelCatalog = useUIStore((s) => s.rightPanelCatalog)
   const setWorkspace = useUIStore((s) => s.setWorkspace)
   const pendingExtensionConfig = useUIStore((s) => s.pendingExtensionConfig)
@@ -323,7 +298,6 @@ export default function App() {
       // The composer menus open from a chip click; load their code ahead so the first open is instant.
       window.setTimeout(() => {
         void import('@renderer/features/composer/model-picker')
-        void import('@renderer/features/composer/thinking-picker')
       }, 1500)
     })
     return () => cancelAnimationFrame(frame)
@@ -369,7 +343,6 @@ export default function App() {
         return
       }
       if (event.type === 'remote-settings-changed') {
-        if (event.key === 'capabilities') void import('@renderer/lib/session-capabilities').then((m) => m.reloadSessionCapabilities())
         if (event.key === 'rewound' && event.sessionFile) {
           // A phone rewound a session: if it is on screen, rebuild it from disk on the new branch.
           const rewound = event.sessionFile
@@ -633,8 +606,6 @@ export default function App() {
                         <Timeline />
                       )}
                       <ComposerDock heroMode={showHome}>
-                        {/* The agent waiting on the user in their Chrome: answerable right above the composer. */}
-                        <HelpBar activeTabId={null} where="chrome" className="mb-2 rounded-lg border" />
                         <Composer />
                       </ComposerDock>
                       {!showHome ? <TimelineScrubber /> : null}
@@ -669,8 +640,7 @@ export default function App() {
       <CliDialogs />
       {paletteAndShortcuts}
       <Suspense fallback={null}>
-        {modelPickerOpen && <ModelPicker />}
-        {thinkingPickerOpen && <ThinkingPicker />}
+        {(modelPickerOpen || thinkingPickerOpen) && <ModelPicker />}
         {treeOpen && <SessionTreeOverlay open={treeOpen} onClose={() => setTreeOpen(false)} />}
         {forkOpen && (
           <SessionForkOverlay

@@ -27,9 +27,7 @@ import {
   COMPOSER_METRICS_MODES,
   COMPOSER_MODEL_STRIP_MODES,
   COMPOSER_PRESETS,
-  COMPOSER_POLISH_MODES,
   COMPOSER_TOOLBAR_ITEMS,
-  COMPOSER_TOOLS_MODES,
   COMPOSER_WORKTREE_MODES,
   DEFAULT_UI_CUSTOMIZATION,
   MID_TURN_PROSE_STYLES,
@@ -45,9 +43,7 @@ import {
   type ComposerMetricsMode,
   type ComposerModelStripMode,
   type ComposerPreset,
-  type ComposerPolishMode,
   type ComposerToolbarItemId,
-  type ComposerToolsMode,
   type ComposerWorktreeMode,
   type MidTurnProseStyle,
   type PiSlotCategory,
@@ -59,8 +55,6 @@ import {
 
 const SLOT_BY_TOOLBAR_ITEM: Record<ComposerToolbarItemId, string | null> = {
   attach: 'composer-attach-btn',
-  tools: 'composer-tools-btn',
-  polish: 'composer-polish-btn',
   spacer: null,
   model: 'composer-model-strip',
   metrics: 'composer-metrics',
@@ -93,10 +87,6 @@ export function toolbarItemModeSpec(
   switch (id) {
     case 'attach':
       return { value: ui.composerAttachVisible ? 'visible' : 'hidden', options: modes(['visible', 'hidden']), patch: (v) => ({ composerAttachVisible: v === 'visible' }) }
-    case 'tools':
-      return { value: ui.composerToolsMode, options: modes(COMPOSER_TOOLS_MODES), patch: (v) => ({ composerToolsMode: v as ComposerToolsMode }) }
-    case 'polish':
-      return { value: ui.composerPolishMode, options: modes(COMPOSER_POLISH_MODES), patch: (v) => ({ composerPolishMode: v as ComposerPolishMode }) }
     case 'model':
       return { value: ui.composerModelStripMode, options: modes(COMPOSER_MODEL_STRIP_MODES), patch: (v) => ({ composerModelStripMode: v as ComposerModelStripMode }) }
     case 'metrics':
@@ -115,10 +105,6 @@ export function ToolbarItemIcon({ id }: { id: ComposerToolbarItemId }) {
   switch (id) {
     case 'attach':
       return <Plus className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-    case 'tools':
-      return <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-    case 'polish':
-      return <Sparkles className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
     case 'spacer':
       return <Columns2 className="h-3.5 w-3.5 shrink-0 text-[var(--brand)]" />
     case 'model':
@@ -500,9 +486,7 @@ export function WorkbenchComposerControls({
                 className="inline-flex items-center gap-1 rounded border border-border/65 bg-background px-1.5 py-0.5 text-foreground-secondary shadow-2xs"
               >
                 {renderItemIcon(id)}
-                {!(id === 'polish' && ui.composerPolishMode === 'icon') && (
-                  <span className="max-w-[76px] truncate">{shortName}</span>
-                )}
+                <span className="max-w-[76px] truncate">{shortName}</span>
               </span>
             )
           })}
@@ -780,76 +764,19 @@ function ToggleCard({
   )
 }
 
-export const SHELL_LAYOUT_PRESETS: ReadonlyArray<{
-  id: 'standard' | 'focus' | 'zen'
-  patch: Partial<UiCustomization>
-}> = [
-  {
-    id: 'standard',
-    patch: {
-      shellActivityRailVisible: true,
-      shellActivityRailStyle: 'default',
-      shellTopBarCompact: false,
-      shellChatHeaderVisible: true,
-      shellChatHeaderShowTitle: true,
-      shellChatHeaderShowBranch: true,
-      shellChatHeaderShowDiff: true,
-      shellSidebarShowBrand: true,
-      shellSidebarShowNewChat: true,
-      shellRightTabStyle: 'codex',
-      shellLaunchpadShowSearch: true,
-      shellLaunchpadCompact: false,
-      shellCanvasHeaderMode: 'always',
-      shellStatusBarVisible: true,
-      shellStatusBarCompact: false,
-      shellCornerRadius: 12,
-      shellShowHairlines: true,
-    },
-  },
-  {
-    id: 'focus',
-    patch: {
-      shellActivityRailVisible: false,
-      shellTopBarCompact: true,
-      shellChatHeaderVisible: true,
-      shellChatHeaderShowTitle: true,
-      shellChatHeaderShowBranch: false,
-      shellChatHeaderShowDiff: false,
-      shellSidebarShowBrand: true,
-      shellSidebarShowNewChat: true,
-      shellRightTabStyle: 'minimal',
-      shellLaunchpadShowSearch: true,
-      shellLaunchpadCompact: true,
-      shellCanvasHeaderMode: 'multi-only',
-      shellStatusBarVisible: false,
-      shellCornerRadius: 10,
-      shellShowHairlines: true,
-    },
-  },
-  {
-    id: 'zen',
-    patch: {
-      shellActivityRailVisible: false,
-      shellTopBarCompact: true,
-      shellChatHeaderVisible: false,
-      shellSidebarShowBrand: false,
-      shellSidebarShowNewChat: false,
-      shellRightTabStyle: 'minimal',
-      shellLaunchpadShowSearch: false,
-      shellLaunchpadCompact: true,
-      shellCanvasHeaderMode: 'hidden',
-      shellStatusBarVisible: false,
-      shellCornerRadius: 0,
-      shellShowHairlines: false,
-    },
-  },
-]
-
-export function isShellPresetActive(
-  ui: UiCustomization,
-  patch: Partial<UiCustomization>,
-): boolean {
-  return (Object.keys(patch) as Array<keyof UiCustomization>).every((k) => ui[k] === patch[k])
+export const DEFAULT_SHELL_LAYOUT_PATCH: Partial<UiCustomization> = {
+  shellActivityRailVisible: false,
+  shellTopBarCompact: true,
+  shellChatHeaderVisible: false,
+  shellSidebarShowBrand: false,
+  shellSidebarShowNewChat: false,
+  shellRightTabStyle: 'minimal',
+  shellLaunchpadShowSearch: false,
+  shellLaunchpadCompact: true,
+  shellCanvasHeaderMode: 'hidden',
+  shellStatusBarVisible: false,
+  shellCornerRadius: 0,
+  shellShowHairlines: false,
 }
 
 export function WorkbenchShellControls({
@@ -872,42 +799,7 @@ export function WorkbenchShellControls({
 
   return (
     <div className={cn('flex flex-col', compact ? 'gap-3.5' : 'gap-5')}>
-      {/* 1. One-click Workbench Shell Presets */}
-      <div className="flex flex-col gap-1.5">
-        <div className={cn('font-medium text-foreground', compact ? 'text-[11.5px]' : 'text-[13px]')}>
-          {t('settings:appearance.workbench.shellPresetsTitle')}
-        </div>
-        <div className={cn('grid gap-2', compact ? 'grid-cols-3' : 'grid-cols-1 sm:grid-cols-3')}>
-          {SHELL_LAYOUT_PRESETS.map((preset) => {
-            const active = isShellPresetActive(ui, preset.patch)
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onUiChange(preset.patch)}
-                className={cn(
-                  'flex flex-col items-start rounded-lg border p-2.5 text-left transition-all',
-                  active
-                    ? 'border-[var(--brand)] bg-[var(--brand)]/10 text-foreground'
-                    : 'border-border/75 bg-background/60 text-muted-foreground hover:border-border hover:text-foreground',
-                )}
-              >
-                <span className="text-[12px] font-medium text-foreground">
-                  {t(`settings:appearance.workbench.shellPresets.${preset.id}`)}
-                </span>
-                {!compact ? (
-                  <span className="mt-0.5 text-[11px] leading-snug text-foreground-secondary/80">
-                    {t(`settings:appearance.workbench.shellPresets.${preset.id}Hint`)}
-                  </span>
-                ) : null}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* 2. Left Activity Rail & Frame Chrome */}
+      {/* Left Activity Rail & Frame Chrome */}
       <div className="flex flex-col gap-2">
         <div className={sectionTitleCls}>{t('settings:appearance.workbench.shellGroupChrome')}</div>
         <div className={cn('grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2')}>

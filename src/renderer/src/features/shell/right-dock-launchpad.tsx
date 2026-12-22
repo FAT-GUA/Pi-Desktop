@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Folder, Globe, Search, Terminal } from '@renderer/components/icons'
-import { normalizeAddressInput } from '@shared/browser-types'
+import { Folder, Search, Terminal } from '@renderer/components/icons'
 import type { WorkspaceFsSearchEntry } from '@shared/ipc-contract'
-import { browserActions } from '@renderer/features/browser/browser-store'
 import { terminalActions } from '@renderer/features/terminal/terminal-store'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { openWorkspaceRelativePath } from '@renderer/lib/open-workspace-path'
@@ -76,11 +74,6 @@ export function RightDockLaunchpad({ allAvailableTabs, onOpenPanel, onDismiss, o
   if (!value || (terminal + ' terminal').toLowerCase().includes(value.toLowerCase())) {
     items.push({ key: 'terminal', label: terminal, icon: Terminal, run: () => { onDismiss(); terminalActions.setOpen(true) } })
   }
-  if ((explicit || domain) && can('browser')) items.push({ key: 'url', icon: Globe,
-    label: t('common:panel.launchpadOpenUrl', { url: value }), run: () => {
-      onOpenPanel('browser')
-      void browserActions.openTab(normalizeAddressInput(value, '')).catch(() => {})
-    } })
   const selected = Math.min(cursor, items.length - 1)
   const selectedItem = items[selected]
   useEffect(() => {

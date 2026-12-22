@@ -25,10 +25,9 @@ import { Seg, SettingRow, SettingsSection } from './settings-page-shared'
 export { Seg }
 import { btnCompact } from './settings-controls'
 import {
-  SHELL_LAYOUT_PRESETS,
+  DEFAULT_SHELL_LAYOUT_PATCH,
   SLOT_BY_TOOLBAR_ITEM,
   ToolbarItemIcon,
-  isShellPresetActive,
   isToolbarItemHidden,
   reorderToolbarItems,
   toolbarItemModeSpec,
@@ -99,36 +98,20 @@ const W = 'settings:appearance.workbench'
 
 export function AppearanceLayoutSections({ ui, onUiChange }: UiProps) {
   const { t } = useTranslation()
-  const activePreset = SHELL_LAYOUT_PRESETS.find((p) => isShellPresetActive(ui, p.patch))
   return (
     <>
       <SettingsSection
         title={t(`${W}.shellSectionTitle`)}
         description={t(`${W}.shellSectionDesc`)}
         action={
-          <button type="button" className={btnCompact} onClick={() => onUiChange(SHELL_LAYOUT_PRESETS[0].patch)}>
+          <button type="button" className={btnCompact} onClick={() => onUiChange(DEFAULT_SHELL_LAYOUT_PATCH)}>
             <RotateCcw className="h-3 w-3" />
             {t(`${W}.resetDefault`)}
           </button>
         }
       >
-        <SettingRow
-          label={t(`${W}.shellPresetsTitle`)}
-          description={activePreset ? t(`${W}.shellPresets.${activePreset.id}Hint`) : t('settings:appearance.layoutCustom')}
-        >
-          <Seg
-            label={t(`${W}.shellPresetsTitle`)}
-            value={activePreset?.id ?? ('' as string)}
-            onChange={(id) => {
-              const p = SHELL_LAYOUT_PRESETS.find((x) => x.id === id)
-              if (p) onUiChange(p.patch)
-            }}
-            options={SHELL_LAYOUT_PRESETS.map((p) => ({
-              id: p.id as string,
-              label: t(`${W}.shellPresets.${p.id}`),
-              title: t(`${W}.shellPresets.${p.id}Hint`),
-            }))}
-          />
+        <SettingRow label={t(`${W}.shellPresetsTitle`)}>
+          <span className="text-[12px] text-foreground-secondary">{t(`${W}.shellPresets.zen`)}</span>
         </SettingRow>
       </SettingsSection>
 
@@ -293,7 +276,6 @@ function ToolbarOrder({ ui, onUiChange }: UiProps) {
           ) : isToolbarItemHidden(id, ui) ? null : (
             <span key={id} className="inline-flex items-center gap-1 rounded-md border border-border/65 bg-background px-1.5 py-0.5 text-foreground-secondary">
               <ToolbarItemIcon id={id} />
-              {!(id === 'polish' && ui.composerPolishMode === 'icon') ? <span className="max-w-[90px] truncate">{shortName(id)}</span> : null}
             </span>
           ),
         )}

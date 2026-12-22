@@ -1,13 +1,11 @@
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { useUIStore } from '@renderer/stores/ui-store'
-import { currentSessionCapabilities } from '@renderer/lib/session-capabilities'
 import { waitForPendingSessionConfig } from '@renderer/lib/session-config-barrier'
 import { getDisplayMetaGeneration } from '@renderer/lib/session-display-meta'
 
 export async function sendComposerPrompt(text: string): Promise<boolean> {
   const trimmed = text.trim()
   if (!trimmed) return false
-  const capabilities = currentSessionCapabilities()
   const store = useUIStore.getState()
   const isFirstTurnOfNewChat = !store.historySessionFile &&
     (store.pendingNewSessionPlaceholder || (!store.currentSessionId && store.timelineItems.length === 0))
@@ -25,7 +23,6 @@ export async function sendComposerPrompt(text: string): Promise<boolean> {
       sessionId,
       sessionFile,
       text: trimmed,
-      capabilities,
     })
     const { afterPromptSent } = await import('@renderer/lib/after-prompt-sent')
     await afterPromptSent(bind, { sessionFile, expectedGeneration })

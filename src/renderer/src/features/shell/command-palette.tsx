@@ -373,7 +373,6 @@ export function ShortcutsHelpSheet({
     { keys: formatShortcut(bindings.commandPalette), label: t('common:shortcuts.commandPalette') },
     { keys: formatShortcut(bindings.shortcuts), label: t('common:shortcuts.thisSheet') },
     { keys: formatShortcut(bindings.completionNotification), label: t('common:shortcuts.completionNotification') },
-    { keys: formatShortcut(bindings.promptPolish), label: t('common:shortcuts.promptPolish') },
     { keys: `${modKey}+ / ${modKey}- / ${modKey}0`, label: t('common:shortcuts.windowZoom') },
     { keys: 'Esc Esc', label: t('common:shortcuts.sessionTree') },
     { keys: 'Alt ↑', label: t('common:shortcuts.restoreQueue') },

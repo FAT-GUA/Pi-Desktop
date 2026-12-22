@@ -20,6 +20,7 @@ import { sessionFilesEqual } from '@renderer/lib/session-file-key'
 import { commitSessionDisplayMeta } from '@renderer/lib/session-display-meta'
 import { trackPendingSessionConfig } from '@renderer/lib/session-config-barrier'
 import { boundThinkingLevelFor, loadModelThinkingBindings } from '@renderer/lib/model-thinking-bindings'
+import { ThinkingLevelControls } from './thinking-picker'
 
 type ModelRow = { id: string; provider: string; providerName?: string; name?: string; available?: boolean }
 
@@ -53,8 +54,12 @@ function groupByProvider(models: ModelRow[]): { provider: string; providerName?:
 
 export function ModelPicker() {
   const { t } = useTranslation()
-  const open = useUIStore((s) => s.modelPickerOpen)
-  const setOpen = useUIStore((s) => s.setModelPickerOpen)
+  const modelOpen = useUIStore((s) => s.modelPickerOpen)
+  const thinkingOpen = useUIStore((s) => s.thinkingPickerOpen)
+  const open = modelOpen || thinkingOpen
+  const setOpen = (next: boolean) => {
+    useUIStore.setState({ modelPickerOpen: next, thinkingPickerOpen: false })
+  }
   const currentModel = useUIStore((s) => s.runState.model)
   const sessionFile = useUIStore((s) => s.historySessionFile)
   const [models, setModels] = useState<ModelRow[]>(() => peekAvailableModels())
@@ -326,6 +331,10 @@ export function ModelPicker() {
             </div>
           )
         })}
+      </div>
+
+      <div className="border-t border-border/50 bg-[var(--bg-1)]/40">
+        <ThinkingLevelControls />
       </div>
 
       <div className="border-t border-border/50 px-3 py-1.5 text-right text-[10px] text-muted-foreground/55">

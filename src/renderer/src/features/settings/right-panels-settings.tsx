@@ -8,9 +8,7 @@ import type { RightPanelCatalogItem } from '@shared/right-panels'
 import { SettingsPageHeader } from '@renderer/features/settings/settings-shell'
 import { SettingRow, SettingsSection, Toggle } from '@renderer/features/settings/settings-page-shared'
 import { btnOutline } from '@renderer/features/settings/settings-controls'
-import { BrowserSettingsSection } from '@renderer/features/browser/browser-settings-section'
 import { useUIStore } from '@renderer/stores/ui-store'
-import { isStageRightPanelId } from '@shared/right-panels'
 
 export function RightPanelsSettings() {
   const { t } = useTranslation()
@@ -94,7 +92,6 @@ export function RightPanelsSettings() {
             const lastOne = on && enabledCount <= 1
             const isDragging = dragId === item.id
             const showLineBefore = overIndex === index && dragId !== item.id
-            const isStage = isStageRightPanelId(item.id)
 
             return (
               <li key={item.id} className="relative list-none">
@@ -148,11 +145,6 @@ export function RightPanelsSettings() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <div className="text-[13.5px] font-medium text-foreground">{label}</div>
-                      {isStage ? (
-                        <span className="rounded-md bg-[var(--brand)]/10 px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--brand)]">
-                          {t('common:panel.stageGroup')}
-                        </span>
-                      ) : null}
                       {item.source === 'adapter' && (
                         <span className="rounded-md bg-foreground/[0.06] px-1.5 py-0.5 text-[10.5px] text-foreground-secondary">
                           {t('adapters:title')}
@@ -197,7 +189,6 @@ export function RightPanelsSettings() {
         </ul>
       </SettingsSection>
 
-      {prefs.browser ? <BrowserSettingsSection /> : null}
     </div>
   )
 }

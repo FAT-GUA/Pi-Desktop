@@ -9,7 +9,6 @@ import ruRun from './ru/run.json'
 import ruExtension from './ru/extension.json'
 import ruFiles from './ru/files.json'
 import ruUpdate from './ru/update.json'
-import ruBrowser from './ru/browser.json'
 import ruSsh from './ru/ssh.json'
 
 export const ruResources = {
@@ -24,6 +23,5 @@ export const ruResources = {
   extension: ruExtension,
   files: ruFiles,
   update: ruUpdate,
-  browser: ruBrowser,
   ssh: ruSsh,
 }

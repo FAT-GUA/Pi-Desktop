@@ -2,8 +2,6 @@ import { contextBridge, ipcRenderer, sharedTexture, webUtils } from 'electron'
 import type { AppEvent } from '@shared/app-events'
 import { CUSTOM_THEME_DISABLED_RENDERER_ARGUMENT } from '@shared/custom-theme'
 import { isAllowedIpcChannel } from '@shared/ipc-channels'
-import { BROWSER_EVENT_CHANNEL, type BrowserEvent } from '@shared/browser-types'
-import type { PromptPolishStreamEvent } from '@shared/prompt-polish-types'
 
 const EVENTS_CHANNEL = 'ipc:events'
 const WORKER_EXIT_CHANNEL = 'ipc:worker-exit'
@@ -11,7 +9,6 @@ const EXT_UI_CHANNEL = 'ipc:extension-ui-request'
 const EXT_UI_DISMISS_CHANNEL = 'ipc:extension-ui-dismiss'
 const APP_UPDATE_CHANNEL = 'ipc:app-update-available'
 const APP_UPDATE_DOWNLOAD_PROGRESS_CHANNEL = 'ipc:app-update-download-progress'
-const PROMPT_POLISH_EVENT_CHANNEL = 'ipc:prompt-polish-event'
 
 // The sandbox consumes GPU frames directly. No handles, pixel buffers or Electron
 // objects cross the context bridge; an unmounted target simply drops late frames.
@@ -123,17 +120,7 @@ const api = {
     return () => ipcRenderer.off(APP_UPDATE_DOWNLOAD_PROGRESS_CHANNEL, handler)
   },
 
-  onBrowserEvent(callback: (event: BrowserEvent) => void): () => void {
-    const handler = (_event: unknown, data: BrowserEvent): void => callback(data)
-    ipcRenderer.on(BROWSER_EVENT_CHANNEL, handler)
-    return () => ipcRenderer.off(BROWSER_EVENT_CHANNEL, handler)
-  },
 
-  onPromptPolishEvent(callback: (event: PromptPolishStreamEvent) => void): () => void {
-    const handler = (_event: unknown, data: PromptPolishStreamEvent): void => callback(data)
-    ipcRenderer.on(PROMPT_POLISH_EVENT_CHANNEL, handler)
-    return () => ipcRenderer.off(PROMPT_POLISH_EVENT_CHANNEL, handler)
-  },
 
   onGitWorkspaceChanged(callback: (payload: { cwd: string }) => void): () => void {
     const handler = (_event: unknown, data: { cwd: string }): void => callback(data)

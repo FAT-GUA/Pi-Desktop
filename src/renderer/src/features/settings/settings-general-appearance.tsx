@@ -10,10 +10,9 @@ import { useSettingsDraft } from '@renderer/features/settings/settings-draft-con
 import { isSandboxPath } from '@renderer/features/workspace/project-sidebar-types'
 import { PiSettingsPanel } from '@renderer/features/settings/pi-settings-panel'
 import { RuntimeSettingsPanel } from '@renderer/features/settings/runtime-settings-panel'
-import { PromptPolishSettingsSection } from '@renderer/features/settings/prompt-polish-settings-section'
 import { SessionWorkersSection } from '@renderer/features/settings/session-workers-section'
 import { SettingsPageHeader } from '@renderer/features/settings/settings-shell'
-import { SettingRow, SettingsSection } from '@renderer/features/settings/settings-page-shared'
+import { Seg, SettingRow, SettingsSection } from '@renderer/features/settings/settings-page-shared'
 import { btnOutline, numberInputCls } from '@renderer/features/settings/settings-controls'
 import { Switch } from '@renderer/components/ui/switch'
 import { Folder, Sparkles } from '@renderer/components/icons'
@@ -28,7 +27,7 @@ function ShortcutBindingsRow() {
   const { t } = useTranslation()
   const [bindings, setBindings] = useState(readShortcutBindings)
   const [listen, setListen] = useState<ShortcutId | null>(null)
-  const ids: ShortcutId[] = ['commandPalette', 'shortcuts', 'completionNotification', 'promptPolish']
+  const ids: ShortcutId[] = ['commandPalette', 'shortcuts', 'completionNotification']
   return (
     <div className="space-y-2">
       {ids.map((id) => (
@@ -70,6 +69,51 @@ function ShortcutBindingsRow() {
         </SettingRow>
       ))}
     </div>
+  )
+}
+
+
+function CacheWarmingSetting() {
+  const { t } = useTranslation()
+  const [mode, setMode] = useState<'off' | 'streaming' | 'idle'>('streaming')
+  useEffect(() => {
+    let alive = true
+    void ipcClient
+      .invoke('pi.settings.get')
+      .then((res: { settings?: { cacheWarming?: string } | null }) => {
+        if (!alive) return
+        const v = res?.settings?.cacheWarming
+        setMode(v === 'off' || v === 'idle' || v === 'streaming' ? v : 'streaming')
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+  const choose = (next: 'off' | 'streaming' | 'idle') => {
+    const prev = mode
+    setMode(next)
+    void ipcClient
+      .invoke('pi.settings.set', { patch: { cacheWarming: next } })
+      .then((res: { ok?: boolean }) => {
+        if (res?.ok === false) setMode(prev)
+      })
+      .catch(() => setMode(prev))
+  }
+  return (
+    <SettingsSection title={t('settings:pi.cacheWarming')} description={t('settings:pi.cacheWarmingDesc')}>
+      <SettingRow label={t('settings:pi.cacheWarming')}>
+        <Seg
+          value={mode}
+          onChange={(v) => choose(v as 'off' | 'streaming' | 'idle')}
+          options={[
+            { id: 'streaming', label: t('settings:pi.cacheWarmingStreaming') },
+            { id: 'idle', label: t('settings:pi.cacheWarmingIdle') },
+            { id: 'off', label: t('settings:pi.cacheWarmingOff') },
+          ]}
+        />
+      </SettingRow>
+    </SettingsSection>
   )
 }
 
@@ -419,6 +463,8 @@ export function GeneralSettings() {
 
       <SessionWorkersSection />
 
+      <CacheWarmingSetting />
+
       <SettingsSection title={t('settings:general.language')}>
         <SettingRow label={t('settings:general.language')} description={t('settings:general.languageDesc')}>
           <div className="flex flex-wrap gap-1.5">
@@ -450,7 +496,6 @@ export function GeneralSettings() {
         <ShortcutBindingsRow />
       </SettingsSection>
 
-      <PromptPolishSettingsSection />
 
       <RuntimeSettingsPanel />
 

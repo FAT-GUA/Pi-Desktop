@@ -59,7 +59,10 @@ describe('ModelPicker runtime confirmation', () => {
     invoke.mockResolvedValueOnce({ models: [{ provider: 'openai', id: 'cached', available: true }] })
     await refreshAvailableModels()
     let resolveRefresh: ((value: { models: Array<{ provider: string; id: string; available: boolean }> }) => void) | undefined
-    invoke.mockImplementation(() => new Promise((resolve) => { resolveRefresh = resolve }))
+    invoke.mockImplementation((method: string) => {
+      if (method === 'model.list') return new Promise((resolve) => { resolveRefresh = resolve })
+      return Promise.resolve({})
+    })
 
     render(<ModelPicker />)
 

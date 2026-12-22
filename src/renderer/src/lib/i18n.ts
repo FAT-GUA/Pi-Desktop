@@ -11,7 +11,6 @@ import enRun from '../locales/en/run.json'
 import enExtension from '../locales/en/extension.json'
 import enFiles from '../locales/en/files.json'
 import enUpdate from '../locales/en/update.json'
-import enBrowser from '../locales/en/browser.json'
 import enSsh from '../locales/en/ssh.json'
 import { ipcClient } from './ipc-client'
 
@@ -52,7 +51,6 @@ const enResources = {
   extension: enExtension,
   files: enFiles,
   update: enUpdate,
-  browser: enBrowser,
   ssh: enSsh,
 }
 

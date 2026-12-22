@@ -302,8 +302,6 @@ export const IPC_INVOKE_CHANNELS = [
   'ipc:snippets.patch',
   'ipc:snippets.delete',
   'ipc:window.setMaterial',
-  'ipc:prompt.polish.start',
-  'ipc:prompt.polish.cancel',
 ] as const
 
 export type IpcInvokeChannel = (typeof IPC_INVOKE_CHANNELS)[number]

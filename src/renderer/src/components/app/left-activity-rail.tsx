@@ -17,7 +17,6 @@ import { usePanelIntentStore } from '@renderer/stores/panel-intent-store'
 import { isPanelVisibleInRightDock, useRightDockStore } from '@renderer/stores/right-dock-store'
 import { useRightPanelHidden } from '@renderer/lib/use-right-panel-hidden'
 import { showChatPage } from '@renderer/lib/show-chat-page'
-import { useBrowserStore } from '@renderer/features/browser/browser-store'
 import { terminalActions, useTerminalStore } from '@renderer/features/terminal/terminal-store'
 import { openTerminalTab } from '@renderer/features/terminal/terminal-drawer'
 
@@ -49,7 +48,6 @@ export function LeftActivityRail({
   const activePanel = useUIStore((s) => s.activePanel)
   const terminalOpen = useTerminalStore((s) => s.open)
   const terminalTabs = useTerminalStore((s) => s.tabs.length)
-  const browserAgentBusy = useBrowserStore((s) => Boolean(s.agentAction))
   const railVisible = useUIStore((s) => s.uiCustomization.shellActivityRailVisible)
   const railStyle = useUIStore((s) => s.uiCustomization.shellActivityRailStyle)
 
@@ -60,7 +58,7 @@ export function LeftActivityRail({
     void activePanel
     if (rightHidden || launchpadOpen) return new Set<string>()
     const set = new Set<string>()
-    for (const id of ['files', 'review', 'browser', 'worktrees']) {
+    for (const id of ['files', 'review', 'worktrees']) {
       if (isPanelVisibleInRightDock(id)) set.add(id)
     }
     return set
@@ -164,24 +162,6 @@ export function LeftActivityRail({
               </button>
             ) : null}
 
-            {enabled.browser !== false && (
-              <button
-                type="button"
-                onClick={() => openOrTogglePanel('browser')}
-                aria-pressed={visiblePanels.has('browser')}
-                title={t('common:topbar.stageBrowser')}
-                aria-label={t('common:topbar.stageBrowser')}
-                className={railBtn(visiblePanels.has('browser'))}
-              >
-                <Globe className={iconCls} strokeWidth={1.6} />
-                {browserAgentBusy ? (
-                  <span
-                    className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[var(--brand)] animate-pulse"
-                    aria-hidden
-                  />
-                ) : null}
-              </button>
-            )}
 
             <div className="h-1" aria-hidden />
 

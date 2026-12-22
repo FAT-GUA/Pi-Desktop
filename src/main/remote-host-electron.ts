@@ -6,10 +6,8 @@ import { hostname } from 'node:os'
 import type { CacheWarming, FileReadResult, UiResponse, UsageSummaryResult } from '@shared/remote'
 import type { UsageSummary } from '@shared/usage-summary'
 import { normalizeSessionFileKey } from '@shared/session-file-key'
-import { normalizeCapabilities } from '@shared/capabilities'
 import { wslPathToWindows } from '@shared/wsl-path'
 import { findAdapterByTool } from '../extension-compat/adapter-loader'
-import { capabilityCatalog, capabilitySectionMap, capabilityToolFamilies } from './capabilities/catalog'
 import { readRemoteAttachment, writeRemoteAttachment } from './clipboard-temp-images'
 import { configStore } from './config-store'
 import { renamePiSessionOnDisk } from './rename-pi-session'
@@ -41,7 +39,6 @@ import { sessionUsage } from './usage-scan'
 import { getMainWindow } from './window'
 import { workerManager } from './worker-manager'
 import { getAgentRuntimeConfig } from './wsl/runtime-config'
-import { noteBrowserTarget } from './browser/targets'
 
 /**
  * Electron implementation of the remote gateway's port. Reads go through the same registered
@@ -169,16 +166,8 @@ export function createElectronRemoteHost(): RemoteHostPort {
       capabilities: string[],
       projectId: string,
     ): Promise<void> {
-      // Same sequence as the prompt handlers, minus the pending-bind bookkeeping that belongs
-      // to the desktop UI: bind this session's worker (no foreground change), apply capabilities, send.
       registerRemoteAuthorizedProject(projectId)
       if (!workerManager.hasLiveSessionWorker(sessionFile)) await workerManager.loadSession(sessionFile, { cwd: projectId })
-      noteBrowserTarget(sessionFile, capabilities)
-      await workerManager.setCapabilities(
-        capabilitySectionMap(capabilities),
-        capabilityToolFamilies(capabilities),
-        sessionFile,
-      )
       if (mode === 'steer') await workerManager.steer(text, sessionFile)
       else if (mode === 'followUp') await workerManager.followUp(text, sessionFile)
       else await workerManager.sendPrompt(text, sessionFile)
@@ -436,16 +425,9 @@ export function createElectronRemoteHost(): RemoteHostPort {
       }
     },
 
-    capabilityCatalog,
-    sessionCapabilities: (sessionFile) => normalizeCapabilities(configStore.get('sessionCapabilities')?.[normalizeSessionFileKey(sessionFile)]),
-    setSessionCapabilities(sessionFile: string, ids: string[]): void {
-      const key = normalizeSessionFileKey(sessionFile)
-      const all = { ...(configStore.get('sessionCapabilities') || {}) }
-      const caps = normalizeCapabilities(ids)
-      delete all[key]
-      if (caps.length) all[key] = caps
-      configStore.set('sessionCapabilities', Object.fromEntries(Object.entries(all).slice(-MAX_REMEMBERED_CAPABILITIES)))
-    },
+    capabilityCatalog: () => [],
+    sessionCapabilities: () => [],
+    setSessionCapabilities(): void {},
 
     async getCacheWarming(): Promise<CacheWarming> {
       const r = await invokeHandler<{ settings?: { cacheWarming?: string } | null }>('ipc:pi.settings.get')

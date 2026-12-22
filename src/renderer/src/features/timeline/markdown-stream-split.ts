@@ -48,27 +48,4 @@ function outsideOpenFence(text: string, cut: number): number {
   return open ? open.index : cut
 }
 
-const UI_FENCE_INFO = /^(pi-ui|deeix-ui)\b/i
 
-/**
- * When the live tail ends inside a still-open pi-ui fence, return the Markdown before it and the
- * fence body so far. The body goes straight to the UI block host (a skeleton until the JSON
- * closes) instead of re-parsing an ever-growing code block as Markdown on every frame.
- */
-export function splitOpenUIFence(tail: string): { before: string; raw: string } | null {
-  if (!tail.includes('```') && !tail.includes('~~~')) return null
-  let open: { index: number; marker: string; info: string; bodyStart: number } | null = null
-  for (const match of tail.matchAll(FENCE_LINE)) {
-    const marker = match[1]
-    const info = match[2].trim()
-    const index = match.index ?? 0
-    if (!open) {
-      const lineEnd = tail.indexOf('\n', index)
-      open = { index, marker, info, bodyStart: lineEnd === -1 ? -1 : lineEnd + 1 }
-    } else if (marker[0] === open.marker[0] && marker.length >= open.marker.length && !info) {
-      open = null
-    }
-  }
-  if (!open || open.bodyStart < 0 || !UI_FENCE_INFO.test(open.info)) return null
-  return { before: tail.slice(0, open.index), raw: tail.slice(open.bodyStart) }
-}

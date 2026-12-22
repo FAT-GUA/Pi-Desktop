@@ -8,7 +8,6 @@ import { toast } from 'sonner'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { cn } from '@renderer/lib/utils'
 import { Switch } from '@renderer/components/ui/switch'
-import { ComposerPopover } from './composer-popover'
 import { formatThinkingChip, normalizeThinkingLevel } from '@renderer/lib/format-run-display'
 import {
   boundThinkingLevelFor,
@@ -22,10 +21,8 @@ import { nearestUsableStop, stepUsableStop } from './thinking-slider-math'
 
 export { THINKING_LEVELS }
 
-export function ThinkingPicker() {
+export function ThinkingLevelControls() {
   const { t } = useTranslation()
-  const open = useUIStore((s) => s.thinkingPickerOpen)
-  const setOpen = useUIStore((s) => s.setThinkingPickerOpen)
   const current = normalizeThinkingLevel(useUIStore((s) => s.runState.thinkingLevel)) ?? 'medium'
   const available = useUIStore((s) => s.runState.availableThinkingLevels)
   const model = useUIStore((s) => s.runState.model) || ''
@@ -38,20 +35,10 @@ export function ThinkingPicker() {
   const dragging = useRef(false)
 
   useEffect(() => {
-    if (!open) return
     setBound(boundThinkingLevelFor(model))
     void loadModelThinkingBindings(true).then(() => setBound(boundThinkingLevelFor(model)))
     return subscribeModelThinkingBindings(() => setBound(boundThinkingLevelFor(model)))
-  }, [open, model])
-
-  useEffect(() => {
-    if (!open) return
-    // Keyboard lands on the slider: ←/→ change the level right away.
-    const frame = requestAnimationFrame(() => sliderRef.current?.focus())
-    return () => cancelAnimationFrame(frame)
-  }, [open])
-
-  if (!open) return null
+  }, [model])
 
   const supported = (level: string) => !available || available.length === 0 || available.includes(level)
   const usable = THINKING_LEVELS.map((level) => supported(level))
@@ -98,7 +85,6 @@ export function ThinkingPicker() {
     else if (e.key === 'End') next = usable.lastIndexOf(true)
     else if (e.key === 'Enter') {
       e.preventDefault()
-      setOpen(false)
       return
     } else return
     e.preventDefault()
@@ -124,13 +110,7 @@ export function ThinkingPicker() {
   }
 
   return (
-    <ComposerPopover
-      anchorSelector="[data-composer-thinking-chip]"
-      width={232}
-      label={t('composer:thinkingPicker.title')}
-      onClose={() => setOpen(false)}
-      className="thinking-picker"
-    >
+    <div className="thinking-picker">
         <div className="px-3 pt-2.5">
           <div className="flex items-baseline justify-between">
             <span className="text-[11px] text-muted-foreground/70">{t('composer:thinkingPicker.title')}</span>
@@ -206,6 +186,6 @@ export function ThinkingPicker() {
             className="origin-right scale-75"
           />
         </div>
-    </ComposerPopover>
+    </div>
   )
 }

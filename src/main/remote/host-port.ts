@@ -1,6 +1,5 @@
 import type { TreeRow } from './branches'
 import type { AppEvent } from '@shared/app-events'
-import type { CapabilityInfo } from '@shared/capabilities'
 import type {
   CacheWarming,
   CommandInfo,
@@ -148,7 +147,7 @@ export interface RemoteHostPort {
     { ok: true; value: FileReadResult } | { ok: false; code: 'not_found' | 'forbidden' | 'bad_request'; message: string }
   >
   usageSummary?(days: number): Promise<UsageSummaryResult>
-  capabilityCatalog(): CapabilityInfo[]
+  capabilityCatalog(): Array<{ id: string; available: boolean; promptTokens: number; tools: number; coreTools?: number; reason?: string }>
   sessionCapabilities(sessionFile: string): string[]
   setSessionCapabilities(sessionFile: string, ids: string[]): void
   getCacheWarming(): Promise<CacheWarming>

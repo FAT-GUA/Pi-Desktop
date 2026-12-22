@@ -19,7 +19,6 @@ import { queryUsageLogs, refreshUsageAsync, summarizeUsage } from '../main/usage
 import { readUsageRequestDetailFromFile } from '../main/usage-request-detail'
 import type { UsageLogSortField, UsageStopStatus } from '@shared/usage-summary'
 import { runPackageOp, type PackageOpRequest } from './package-ops'
-import { cancelPreviewPolish, startPreviewPolish } from './prompt-polish-ops'
 
 if (!process.parentPort) throw new Error('preview worker requires parentPort')
 
@@ -41,8 +40,6 @@ type PreviewRequest = {
     | 'usage.summary'
     | 'usage.logs'
     | 'usage.requestDetail'
-    | 'prompt.polish.start'
-    | 'prompt.polish.cancel'
   payload: Record<string, unknown>
   userDataDir: string
   activeSdkPath?: string | null
@@ -214,22 +211,6 @@ process.parentPort.on('message', async (event: { data?: PreviewRequest } | Previ
         String(message.payload.entryId || ''),
         message.activeSdkPath ?? null,
       )
-    } else if (message.type === 'prompt.polish.start') {
-      const sdk = message.activeSdkPath
-        ? await import(pathToFileURL(message.activeSdkPath).href)
-        : await import('@earendil-works/pi-coding-agent')
-      startPreviewPolish(
-        sdk,
-        message.activeSdkPath || 'builtin',
-        message.payload,
-        (chunk) => {
-          process.parentPort!.postMessage({ streamType: 'prompt-polish', ...chunk })
-        },
-      )
-      result = { ok: true }
-    } else if (message.type === 'prompt.polish.cancel') {
-      cancelPreviewPolish(String(message.payload.polishId || ''))
-      result = { ok: true }
     } else if (message.type === 'system.prompt') {
       const sdk = message.activeSdkPath
         ? await import(pathToFileURL(message.activeSdkPath).href)

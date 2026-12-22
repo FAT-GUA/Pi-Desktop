@@ -1,6 +1,5 @@
 import type { TreeRow } from '../branches'
 import type { AppEvent } from '@shared/app-events'
-import type { CapabilityInfo } from '@shared/capabilities'
 import type {
   CacheWarming,
   CommandInfo,
@@ -503,11 +502,8 @@ export class FakeHost implements RemoteHostPort {
       byDay: [{ day: '2026-10-08', calls: 14, tokens: 410_000, cost: 1.12 }],
     }
   }
-  capabilityCatalog(): CapabilityInfo[] {
-    return [
-      { id: 'pi-ui', available: true, promptTokens: 2410, tools: 0 },
-      { id: 'browser', available: false, reason: 'browser-panel-off', promptTokens: 3100, tools: 24 },
-    ]
+  capabilityCatalog(): Array<{ id: string; available: boolean; promptTokens: number; tools: number; coreTools?: number; reason?: string }> {
+    return []
   }
   sessionCapabilities(sessionFile: string): string[] {
     return this.capabilities[sessionFile] ?? []

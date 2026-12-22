@@ -23,7 +23,6 @@ import { registerPiSdkHandlers } from './ipc/handlers/pi-sdk'
 import { registerWslHandlers } from './ipc/handlers/wsl'
 import { registerSshHandlers } from './ipc/handlers/ssh'
 import { registerDesktopChromeHandlers } from './ipc/handlers/desktop-chrome'
-import { registerBrowserHandlers } from './ipc/handlers/browser'
 import { registerMcpHandlers } from './ipc/handlers/mcp'
 import { registerRemoteHandlers } from './ipc/handlers/remote'
 import { registerLinkHandlers } from './ipc/handlers/links'
@@ -31,7 +30,6 @@ import { registerGoogleAiPlanHandlers } from './ipc/handlers/google-ai-plan'
 import { registerSessionCliHandlers } from './ipc/handlers/session-cli'
 import { registerProviderAuthHandlers } from './ipc/handlers/provider-auth'
 import { registerPackageHandlers } from './ipc/handlers/packages'
-import { registerPromptPolishHandlers } from './ipc/handlers/prompt-polish'
 
 export { registerHandler, sendEvent } from './ipc/registry'
 
@@ -62,12 +60,10 @@ export function registerAllHandlers(): void {
   registerWslHandlers()
   registerSshHandlers()
   registerDesktopChromeHandlers()
-  registerBrowserHandlers()
   registerRemoteHandlers()
   registerLinkHandlers()
   registerGoogleAiPlanHandlers()
   registerSessionCliHandlers()
   registerProviderAuthHandlers()
   registerPackageHandlers()
-  registerPromptPolishHandlers()
 }

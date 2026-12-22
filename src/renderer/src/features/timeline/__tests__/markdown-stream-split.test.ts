@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { splitOpenUIFence, splitStreamingMarkdown } from '../markdown-stream-split'
+import { splitStreamingMarkdown } from '../markdown-stream-split'
 
 describe('splitStreamingMarkdown', () => {
   it('keeps short stream as single tail', () => {
@@ -36,12 +36,6 @@ describe('splitStreamingMarkdown', () => {
     expect(out.committed).toBe('```json\n{"a": 1}\n```\n\n')
   })
 
-  it('hands an open pi-ui fence body to the block host', () => {
-    expect(splitOpenUIFence('Intro\n```pi-ui\n{"component":')).toEqual({ before: 'Intro\n', raw: '{"component":' })
-    expect(splitOpenUIFence('```pi-ui\n{}\n```\nafter')).toBeNull()
-    expect(splitOpenUIFence('```json\n{"a":')).toBeNull()
-    expect(splitOpenUIFence('```pi-ui')).toBeNull()
-  })
 
   it('keeps an open fence at the start entirely in the tail', () => {
     const text = '```ts\nconst a = 1\n\nconst bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb = 2'

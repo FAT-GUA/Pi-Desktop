@@ -74,7 +74,6 @@ vi.mock('@renderer/features/settings/settings-draft-context', () => ({
 vi.mock('@renderer/features/settings/pi-settings-panel', () => ({ PiSettingsPanel: () => null }))
 vi.mock('@renderer/features/settings/appearance-theme-editor', () => ({ AppearanceThemeEditor: () => null }))
 vi.mock('@renderer/features/settings/runtime-settings-panel', () => ({ RuntimeSettingsPanel: () => null }))
-vi.mock('@renderer/features/settings/prompt-polish-settings-section', () => ({ PromptPolishSettingsSection: () => null }))
 
 function deferred<T>(): Deferred<T> {
   let resolve!: (value: T) => void
@@ -220,6 +219,7 @@ describe('GeneralSettings manual update feedback', () => {
     let checkCount = 0
     mocks.invoke.mockImplementation((method: string) => {
       if (method === 'settings.get') return Promise.resolve({ settings: {} })
+      if (method === 'pi.settings.get') return Promise.resolve({ settings: {} })
       if (method === 'desktop.appName') return Promise.resolve({ name: 'pi Desktop', version: '0.0.0' })
       checkCount += 1
       return checkCount === 1 ? first.promise : second.promise

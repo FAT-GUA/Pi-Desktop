@@ -9,7 +9,6 @@ import jaRun from './ja/run.json'
 import jaExtension from './ja/extension.json'
 import jaFiles from './ja/files.json'
 import jaUpdate from './ja/update.json'
-import jaBrowser from './ja/browser.json'
 import jaSsh from './ja/ssh.json'
 
 export const jaResources = {
@@ -24,6 +23,5 @@ export const jaResources = {
   extension: jaExtension,
   files: jaFiles,
   update: jaUpdate,
-  browser: jaBrowser,
   ssh: jaSsh,
 }

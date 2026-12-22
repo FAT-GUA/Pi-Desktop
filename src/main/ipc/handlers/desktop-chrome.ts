@@ -25,7 +25,6 @@ import {
 } from '../../completion-notification'
 import { execFileSync } from 'child_process'
 import { summarizeAppMemory } from '../../app-memory'
-import { peekBrowserHost } from '../../browser/browser-host'
 let sleepBlocker: number | null = null
 
 export function registerDesktopChromeHandlers(): void {
@@ -46,8 +45,7 @@ export function registerDesktopChromeHandlers(): void {
       ? process.getSystemMemoryInfo().total * 1024
       : 0
     const runtime = workerManager.listSessionRuntime()
-    const browserPids = new Set(peekBrowserHost()?.pageProcessIds() ?? [])
-    const appMemory = summarizeAppMemory(app.getAppMetrics(), browserPids)
+    const appMemory = summarizeAppMemory(app.getAppMetrics(), new Set<number>())
     return {
       rss,
       total,

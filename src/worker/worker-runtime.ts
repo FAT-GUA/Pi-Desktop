@@ -27,8 +27,6 @@ import { removeWindowsReservedDeviceFiles } from '@shared/windows-reserved-files
 import { sendToMain } from './worker-transport.js'
 import { translateEventPaths } from './worker-path-bridge.js'
 import { prepareAdapterCatalog, installAdapterCatalog } from '../extension-compat/adapter-loader.js'
-import { capabilitiesExtension } from './worker-capabilities.js'
-import { browserToolsExtension } from './worker-browser-tools.js'
 import { codemodeStatsExtension } from './worker-codemode-stats.js'
 import { usageMetricsExtension } from './worker-usage-metrics.js'
 import { loadLlamaBuiltinExtension } from './worker-llama-extension.js'
@@ -275,7 +273,7 @@ function buildRuntimeFactory(): CreateAgentSessionRuntimeFactory {
       agentDir,
       resourceLoaderOptions: {
         eventBus: st.sharedEventBus!,
-        extensionFactories: [...piBuiltinExtensions(sdk), ...llamaExt, modelSelectSyncExtension, codemodeStatsExtension, capabilitiesExtension, browserToolsExtension, usageMetricsExtension],
+        extensionFactories: [...piBuiltinExtensions(sdk), ...llamaExt, modelSelectSyncExtension, codemodeStatsExtension, usageMetricsExtension],
         extensionsOverride: (result) => decorateQuestionnaireTools(result, cwd, () => st.uiBridge),
         skillsOverride: applySkillsOverride as never,
       },

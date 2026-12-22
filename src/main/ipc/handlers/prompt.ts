@@ -4,10 +4,8 @@ import { ensureWorkerSessionBound } from '../../session-bind-state'
 import { normalizeSessionKey } from '../../worker-session-key'
 import { registerHandler, registerHandlerWithSchema } from '../registry'
 import { readRemoteAttachment, writeClipboardTempImage } from '../../clipboard-temp-images'
-import { capabilityCatalog, capabilitySectionMap, capabilityToolFamilies } from '../../capabilities/catalog'
 import { clipboardReadTempImageSchema, clipboardWriteTempImageSchema, promptTextSchema } from '../schemas'
 import { bumpPromptAbortEpoch, getPromptAbortEpoch } from '../../prompt-abort-epoch'
-import { noteBrowserTarget } from '../../browser/targets'
 
 /** Matches the composer's paste limit, so a re-read can never return more than was written. */
 const CLIPBOARD_READ_IMAGE_MAX_BYTES = 64 * 1024 * 1024
@@ -38,22 +36,6 @@ export function registerPromptHandlers(): void {
     return got === want
   }
 
-  // Enabled capabilities travel with each message so drafts and restarted workers stay in sync
-  // without ever leaking across sessions.
-  const applyCapabilities = async (req: { capabilities?: string[]; sessionFile?: string }) => {
-    if (req.capabilities === undefined) return
-    // Tabs are browsing state, not consent. Keep an explicit [] authoritative on every dispatch.
-    const caps = req.capabilities ?? []
-    noteBrowserTarget(req.sessionFile, caps)
-    await workerManager.setCapabilities(
-      capabilitySectionMap(caps),
-      capabilityToolFamilies(caps),
-      req.sessionFile,
-    )
-  }
-
-  registerHandler('ipc:capabilities.catalog', async () => ({ capabilities: capabilityCatalog() }))
-
   registerHandlerWithSchema('ipc:prompt.send', promptTextSchema, async (req) => {
     const abortEpochAtEntry = getPromptAbortEpoch(req.sessionFile)
     const isCancelledBeforeDispatch = () =>
@@ -68,7 +50,6 @@ export function registerPromptHandlers(): void {
         modelFallbackMessage: bind?.modelFallbackMessage,
       }
     }
-    await applyCapabilities(req)
     if (isCancelledBeforeDispatch()) {
       return {
         messageId: '',
@@ -131,7 +112,6 @@ export function registerPromptHandlers(): void {
         modelFallbackMessage: bind?.modelFallbackMessage,
       }
     }
-    await applyCapabilities(req)
     await workbenchReferences.dispatch(req, () => workerManager.steer(req.text, req.sessionFile))
     return {
       steered: true,
@@ -153,7 +133,6 @@ export function registerPromptHandlers(): void {
         modelFallbackMessage: bind?.modelFallbackMessage,
       }
     }
-    await applyCapabilities(req)
     await workbenchReferences.dispatch(req, () => workerManager.followUp(req.text, req.sessionFile))
     return {
       messageId: `msg-${Date.now()}`,

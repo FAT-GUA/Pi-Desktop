@@ -14,7 +14,6 @@ import { abortAgentTurn, isComposerAbortCooldown } from '@renderer/lib/composer-
 import { clearAbortQueueIgnore, clearAbortUiHold } from '@renderer/lib/abort-ui-hold'
 import { extensionUiBlocksComposer, useExtensionUIStore } from '@renderer/stores/extension-ui-store'
 import type { useComposerInputHistory } from './use-composer-input-history'
-import { currentSessionCapabilities } from '@renderer/lib/session-capabilities'
 import {
   slugifyWorktreeBranchFromPrompt,
   useDraftWorktreeStore,
@@ -97,9 +96,6 @@ export function useComposerSend(opts: {
       sendingRef.current = true
       const sendGen = ++sendGenRef.current
       const isCancelled = () => cancelledSendGenRef.current >= sendGen
-      // Snapshot the switches the user sees now: sending a new chat creates its session file
-      // before the prompt goes out, and the draft's switches move to it.
-      const capabilities = currentSessionCapabilities()
       let sendCtx: NonNullable<typeof activeSendContextRef.current> | null = null
       try {
         if (extensionUiBlocksComposer()) {
@@ -197,7 +193,6 @@ export function useComposerSend(opts: {
           sessionFile,
           text: promptText,
           ...(references.length ? { references } : {}),
-          capabilities,
         })
         let promptAccepted = false
         const restoreUnsentDraft = (silent = false) => {
