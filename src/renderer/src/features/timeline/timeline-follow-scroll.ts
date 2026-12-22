@@ -16,6 +16,10 @@ export const TIMELINE_STREAM_TAIL_PAD_PX = 72
 
 /** Near top of the scrollport: auto-load / reveal older history early before hitting top ceiling */
 export const TIMELINE_LOAD_OLDER_SCROLL_TOP_PX = 560
+/** Movement under this many pixels is not a user scroll (fractional DPR noise). */
+export const TIMELINE_SCROLL_ROUNDING_TOLERANCE_PX = 1
+/** A real user gesture precedes its scroll events by at most this long. */
+export const TIMELINE_SCROLL_GESTURE_WINDOW_MS = 200
 
 export function isTimelineNearBottom(el: HTMLElement, thresholdPx = TIMELINE_NEAR_BOTTOM_PX): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= thresholdPx
@@ -77,18 +81,38 @@ export function useTimelineLiveFollow(
   followLiveRef: MutableRefObject<boolean>
   syncFollowFromScroll: () => void
   onUserScrollIntent: (deltaY: number) => void
+  noteUserScroll: () => void
 } {
   const followLiveRef = useRef(true)
+  const lastTopRef = useRef(0)
+  const lastGestureAtRef = useRef(-Infinity)
+
+  const noteUserScroll = useCallback(() => {
+    lastGestureAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now()
+  }, [])
 
   const syncFollowFromScroll = useCallback(() => {
     const el = scrollRef.current
     if (!el) return
+    const top = el.scrollTop
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    const gestureRecent = now - lastGestureAtRef.current <= TIMELINE_SCROLL_GESTURE_WINDOW_MS
+    const movedUp = top < lastTopRef.current - TIMELINE_SCROLL_ROUNDING_TOLERANCE_PX
+    lastTopRef.current = top
+    // A real user scroll-up always leaves follow, even inside the near-bottom band.
+    // Layout-driven scroll events (no recent input) keep the near-bottom rule so a
+    // collapsing composer or reflow clamp never drags the reader out of follow.
+    if (gestureRecent && movedUp && distanceFromBottom(el) > 0) {
+      followLiveRef.current = false
+      return
+    }
     followLiveRef.current = isTimelineNearBottom(el)
   }, [scrollRef])
 
   /** Immediate detach on upward gesture; downward re-evaluates near-bottom. */
   const onUserScrollIntent = useCallback(
     (deltaY: number) => {
+      noteUserScroll()
       if (deltaY < 0) {
         followLiveRef.current = false
         return
@@ -98,7 +122,7 @@ export function useTimelineLiveFollow(
         if (el) followLiveRef.current = isTimelineNearBottom(el)
       }
     },
-    [scrollRef],
+    [noteUserScroll, scrollRef],
   )
 
   const pinIfFollowing = useCallback(() => {
@@ -145,5 +169,5 @@ export function useTimelineLiveFollow(
   // Keep opts.streamingTailLen in the type for call-site compat; intentionally unused for effects.
   void opts.streamingTailLen
 
-  return { followLiveRef, syncFollowFromScroll, onUserScrollIntent }
+  return { followLiveRef, syncFollowFromScroll, onUserScrollIntent, noteUserScroll }
 }

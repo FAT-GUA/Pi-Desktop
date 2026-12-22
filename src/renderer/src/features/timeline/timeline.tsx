@@ -13,6 +13,7 @@ import { ipcClient } from '@renderer/lib/ipc-client'
 import { SessionOpenLoadingView } from './session-open-loading'
 import { ThinkingChainBlock } from './thinking-chain-block'
 import { ReplyPlaceholder } from './reply-placeholder'
+import { useSmoothText } from '@renderer/hooks/useSmoothText'
 import { ToolCallRow } from './tool-call-row'
 import { ToolGroupSummary } from './tool-group-summary'
 import { TimelineShellRow } from './timeline-shell-row'
@@ -73,6 +74,7 @@ import {
 import { pickAutoExpandedToolIds } from './timeline-tool-expand-policy'
 import { groupDisplayBlocksByTurn } from './timeline-turn-groups'
 import { TurnActivityBlock } from './turn-activity-block'
+import { findSettledTurnPromptId, scrollTimelinePromptIntoView } from './timeline-turn-completion'
 import { shouldShowTimelineHonestyBanner } from '@renderer/lib/timeline-honesty'
 import { reloadCurrentSessionData } from '@renderer/lib/reload-current-session-data'
 import { EmptyState } from '@renderer/components/ui/empty-state'
@@ -82,6 +84,39 @@ import { UserMessageBubble } from './user-message-content'
 import { TimelineSelectionToolbar } from './timeline-selection-toolbar'
 
 const MarkdownView = lazy(() => import('./markdown-view'))
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false,
+  )
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onChange = () => setReduced(media.matches)
+    media.addEventListener?.('change', onChange)
+    return () => media.removeEventListener?.('change', onChange)
+  }, [])
+  return reduced
+}
+
+/** Streaming assistant prose: adaptive frame-based reveal, then immediate full text. */
+const SmoothAssistantMarkdown = memo(function SmoothAssistantMarkdown({
+  text,
+  streaming,
+}: {
+  text: string
+  streaming: boolean
+}) {
+  const reduced = usePrefersReducedMotion()
+  const displayText = useSmoothText(text, streaming, !reduced)
+  return (
+    <Suspense fallback={<p className="whitespace-pre-wrap break-words">{displayText}</p>}>
+      <MarkdownView streaming={streaming}>{displayText}</MarkdownView>
+    </Suspense>
+  )
+})
 
 // Scrolling every ancestor also shifts the entire app frame by a pixel at fractional zoom.
 const VIEW_JUMP_SCROLL = { block: 'center', container: 'nearest' } as const
@@ -357,9 +392,7 @@ const TimelineItemBase = memo(function TimelineItem({
               streaming && 'assistant-stream-live',
             )}
           >
-            <Suspense fallback={<p className="whitespace-pre-wrap break-words">{String(item.text ?? '')}</p>}>
-              <MarkdownView streaming={streaming}>{String(item.text ?? '')}</MarkdownView>
-            </Suspense>
+            <SmoothAssistantMarkdown text={String(item.text ?? '')} streaming={streaming} />
           </div>
         ) : isInterrupted && !hasText ? (
           <div className="text-[12px] timeline-text-quiet">
@@ -646,7 +679,7 @@ export function Timeline() {
   const lastTailId = items[items.length - 1]?.id
   // contentEpoch intentionally ignores raw stream text length — height growth is observed.
   const contentEpoch = `${lastTailId ?? ''}:${renderCount}:${historySessionFile ?? ''}`
-  const { followLiveRef, syncFollowFromScroll, onUserScrollIntent } = useTimelineLiveFollow(
+  const { followLiveRef, syncFollowFromScroll, onUserScrollIntent, noteUserScroll } = useTimelineLiveFollow(
     scrollRef,
     contentRef,
     {
@@ -658,6 +691,36 @@ export function Timeline() {
     },
   )
   useTimelineBottomAnchorController(scrollRef, followLiveRef, historySessionFile)
+
+  // Turn-completion reading position: when a reply the reader was following
+  // finishes, bring its prompt to the top so the answer reads from the start.
+  const wasTurnLiveRef = useRef(false)
+  const wasFollowingAtLiveRef = useRef(false)
+  useEffect(() => {
+    if (isSessionTurnLive) {
+      wasTurnLiveRef.current = true
+      wasFollowingAtLiveRef.current = followLiveRef.current
+      return
+    }
+    if (!wasTurnLiveRef.current) return
+    wasTurnLiveRef.current = false
+    const wasFollowing = followLiveRef.current || wasFollowingAtLiveRef.current
+    if (!wasFollowing || readOnlySubagentPreview) return
+    const promptId = findSettledTurnPromptId(items)
+    if (!promptId) return
+    const frame = requestAnimationFrame(() => {
+      if (isSessionTurnLive || !followLiveRef.current) return
+      const el = scrollRef.current
+      const content = contentRef.current
+      if (!el || !content) return
+      const behavior: ScrollBehavior = typeof window !== 'undefined' && typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+      if (scrollTimelinePromptIntoView(el, content, promptId, behavior)) {
+        followLiveRef.current = false
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [isSessionTurnLive, items, readOnlySubagentPreview, followLiveRef])
 
   // When a session skeleton finishes loading (cold open / switch-back), the
   // session-enter anchor above may have run while scrollRef was still null
@@ -821,6 +884,11 @@ export function Timeline() {
       }
     }
     el.addEventListener('wheel', onWheel, { passive: true })
+    const onGesture = () => noteUserScroll()
+    el.addEventListener('touchstart', onGesture, { passive: true })
+    el.addEventListener('touchmove', onGesture, { passive: true })
+    el.addEventListener('pointerdown', onGesture, { passive: true })
+    el.addEventListener('keydown', onGesture)
     const ro = new ResizeObserver(notify)
     ro.observe(el)
     notify()
@@ -829,9 +897,13 @@ export function Timeline() {
       registerTimelineScrollEl(null)
       el.removeEventListener('scroll', notify)
       el.removeEventListener('wheel', onWheel)
+      el.removeEventListener('touchstart', onGesture)
+      el.removeEventListener('touchmove', onGesture)
+      el.removeEventListener('pointerdown', onGesture)
+      el.removeEventListener('keydown', onGesture)
       ro.disconnect()
     }
-  }, [hasWorkspace, onUserScrollIntent, historySessionFile, scrollNode])
+  }, [hasWorkspace, onUserScrollIntent, noteUserScroll, historySessionFile, scrollNode])
   const pendingAnchorRef = useRef<ViewportScrollAnchor | null>(null)
   const settleGuardCleanupRef = useRef<(() => void) | null>(null)
   const renderCountRef = useRef(renderCount)
