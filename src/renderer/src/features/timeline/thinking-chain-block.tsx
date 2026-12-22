@@ -44,18 +44,11 @@ export function ThinkingChainBlock({
   const rootRef = useRef<HTMLDivElement>(null)
   const [userOpen, setUserOpen] = useState(false)
   const open = userOpen && !placeholder
-  const [frozenBody, setFrozenBody] = useState(text.trim())
   const startedAtRef = useRef<number | null>(startedAt ?? null)
   const [elapsedMs, setElapsedMs] = useState(0)
   const body = text.trim()
+  const lineCount = body ? body.split(/\r?\n/).length : 0
   const isLive = !!streaming || placeholder
-  // While expanded during live streaming, keep the text snapshot fixed so huge
-  // reasoning updates don't force a full layout on every token. Sync again when done.
-  useEffect(() => {
-    if (!isLive) setFrozenBody(body)
-  }, [body, isLive])
-  const renderedBody = isLive && open ? frozenBody : body
-  const lineCount = renderedBody ? renderedBody.split(/\r?\n/).length : 0
   const livePreview = useMemo(() => {
     if (!isLive || placeholder || !body) return ''
     const lines = body
@@ -124,10 +117,7 @@ export function ThinkingChainBlock({
         onClick={() => {
           if (placeholder || !body) return
           if (open) handleCollapse()
-          else {
-            setFrozenBody(body)
-            setUserOpen(true)
-          }
+          else setUserOpen(true)
         }}
         className={cn(
           'timeline-activity-row',
@@ -168,7 +158,7 @@ export function ThinkingChainBlock({
             data-independent-scroll
             className="thinking-chain-body max-h-96 overflow-y-auto overscroll-contain border-l border-border/35 pl-2.5 text-[13px] leading-[1.62] whitespace-pre-wrap break-words"
           >
-            {renderedBody}
+            {body}
           </div>
           {lineCount >= 8 && (
             <button
