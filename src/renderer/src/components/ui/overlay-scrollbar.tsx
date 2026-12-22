@@ -10,6 +10,9 @@ import {
 } from 'react'
 import { cn } from '@renderer/lib/utils'
 
+/** Quiet time after the last scroll event before the custom thumb hides again. */
+export const SCROLLBAR_REVEAL_HOLD_MS = 300
+
 function useScrollThumb(targetRef: RefObject<HTMLElement | null>) {
   const [thumb, setThumb] = useState({ topPct: 0, heightPct: 100, scrollable: false })
 
@@ -80,15 +83,31 @@ export function OverlayScrollbarRail({
   const railRef = useRef<HTMLDivElement>(null)
   const [railHover, setRailHover] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [scrolling, setScrolling] = useState(false)
+  const scrollHoldRef = useRef<number | null>(null)
   const dragRef = useRef<{ startY: number; startScrollTop: number } | null>(null)
   const { thumb, update } = useScrollThumb(targetRef)
 
   useEffect(() => {
     const el = targetRef.current
     if (!el) return
-    const onScroll = () => update()
+    const onScroll = () => {
+      update()
+      setScrolling(true)
+      if (scrollHoldRef.current != null) window.clearTimeout(scrollHoldRef.current)
+      scrollHoldRef.current = window.setTimeout(() => {
+        scrollHoldRef.current = null
+        setScrolling(false)
+      }, SCROLLBAR_REVEAL_HOLD_MS)
+    }
     el.addEventListener('scroll', onScroll, { passive: true })
-    return () => el.removeEventListener('scroll', onScroll)
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      if (scrollHoldRef.current != null) {
+        window.clearTimeout(scrollHoldRef.current)
+        scrollHoldRef.current = null
+      }
+    }
   }, [targetRef, update])
 
   useEffect(() => {
@@ -150,7 +169,7 @@ export function OverlayScrollbarRail({
     update()
   }
 
-  const show = (hostHover || railHover || dragging) && thumb.scrollable
+  const show = (hostHover || railHover || dragging || scrolling) && thumb.scrollable
 
   return (
     <div
@@ -238,15 +257,31 @@ export function OverlayScrollbarRailH({
   const railRef = useRef<HTMLDivElement>(null)
   const [railHover, setRailHover] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [scrolling, setScrolling] = useState(false)
+  const scrollHoldRef = useRef<number | null>(null)
   const dragRef = useRef<{ startX: number; startScrollLeft: number } | null>(null)
   const { thumb, update } = useScrollThumbH(targetRef)
 
   useEffect(() => {
     const el = targetRef.current
     if (!el) return
-    const onScroll = () => update()
+    const onScroll = () => {
+      update()
+      setScrolling(true)
+      if (scrollHoldRef.current != null) window.clearTimeout(scrollHoldRef.current)
+      scrollHoldRef.current = window.setTimeout(() => {
+        scrollHoldRef.current = null
+        setScrolling(false)
+      }, SCROLLBAR_REVEAL_HOLD_MS)
+    }
     el.addEventListener('scroll', onScroll, { passive: true })
-    return () => el.removeEventListener('scroll', onScroll)
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      if (scrollHoldRef.current != null) {
+        window.clearTimeout(scrollHoldRef.current)
+        scrollHoldRef.current = null
+      }
+    }
   }, [targetRef, update])
 
   useEffect(() => {
@@ -310,7 +345,7 @@ export function OverlayScrollbarRailH({
 
   const show = visualOnly
     ? !!hostHover && thumb.scrollable
-    : (hostHover || railHover || dragging) && thumb.scrollable
+    : (hostHover || railHover || dragging || scrolling) && thumb.scrollable
 
   return (
     <div

@@ -2197,7 +2197,8 @@
   .prose-chat-streaming > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
   .prose-chat-streaming > :is(ul, ol):last-child > li:last-child:not(:has(> p))::after,
   .prose-chat-streaming > :is(ul, ol):last-child > li:last-child > p:last-child::after,
-  .prose-chat-streaming > blockquote:last-child > p:last-child::after {
+  .prose-chat-streaming > blockquote:last-child > p:last-child::after,
+  .prose-chat-streaming > pre:last-child > code::after {
     content: '';
     display: inline-block;
     width: 1.5px;
@@ -2212,7 +2213,8 @@
     .prose-chat-streaming > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
     .prose-chat-streaming > :is(ul, ol):last-child > li:last-child:not(:has(> p))::after,
     .prose-chat-streaming > :is(ul, ol):last-child > li:last-child > p:last-child::after,
-    .prose-chat-streaming > blockquote:last-child > p:last-child::after {
+    .prose-chat-streaming > blockquote:last-child > p:last-child::after,
+    .prose-chat-streaming > pre:last-child > code::after {
       animation: none;
     }
   }
