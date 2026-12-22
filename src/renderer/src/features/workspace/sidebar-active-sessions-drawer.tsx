@@ -83,7 +83,7 @@ export function SidebarActiveSessionsDrawer() {
     const requestedWorkspaces = new Set<string>()
 
     const ensureWorkspaceLoaded = (workspace: string | null | undefined) => {
-      if (cancelled || !workspace || workspacePathsEqual(workspace, currentWorkspace)) return
+      if (cancelled || !workspace) return
       const key = workspacePathKey(workspace)
       if (!key || requestedWorkspaces.has(key) || sessionsByWorkspace[key]) return
       requestedWorkspaces.add(key)
@@ -223,9 +223,7 @@ export function SidebarActiveSessionsDrawer() {
             </span>
           ) : null}
           {liveCount === 0 && entries.length > 0 ? (
-            <span className="inline-flex items-center gap-1">
-              <span>{entries.length}</span>
-            </span>
+            <span className="text-[10px] text-foreground-secondary/60">{entries.length}</span>
           ) : null}
         </div>
       </button>
@@ -236,7 +234,7 @@ export function SidebarActiveSessionsDrawer() {
             {t('common:sidebar.activeDrawer.empty')}
           </div>
         ) : (
-          <div className="scrollbar-overlay max-h-[216px] space-y-0.5 overflow-y-auto px-1.5 pb-1.5 pt-0.5">
+          <div className="scrollbar-overlay max-h-[216px] min-w-0 space-y-0.5 overflow-x-hidden overflow-y-auto px-1.5 pb-1.5 pt-0.5">
             {entries.map((entry) => {
               const match = findSession(entry.sessionFile)
               const key = normalizeSessionFileKey(entry.sessionFile) || entry.sessionFile
@@ -277,6 +275,8 @@ export function SidebarActiveSessionsDrawer() {
                   key={entry.sessionFile}
                   data-drawer-session={entry.sessionFile}
                   data-attention={entry.attention}
+                  role="button"
+                  tabIndex={0}
                   onContextMenu={(e) => {
                     if (!workspacePath) return
                     sessionMenu.open(e, {
@@ -286,47 +286,47 @@ export function SidebarActiveSessionsDrawer() {
                       workspacePath,
                     })
                   }}
+                  onClick={() => void handleSelectSession(entry)}
+                  onKeyDown={(e) => e.key === 'Enter' && void handleSelectSession(entry)}
                   className={cn(
-                    'nav-row group relative flex min-h-[30px] items-center gap-2 rounded-lg px-2 py-1 text-[12.5px]',
+                    'nav-row group relative flex h-[32px] w-full min-w-0 items-center gap-2 rounded-lg px-2 text-[12.5px]',
                     isCurrent
                       ? 'nav-row-active text-foreground'
                       : 'text-foreground-secondary/90 hover:bg-[var(--bg-hover)] hover:text-foreground',
                   )}
+                  title={projectName ? `${rawTitle} · ${projectName}` : rawTitle}
                 >
-                  <button
-                    type="button"
-                    onClick={() => void handleSelectSession(entry)}
-                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                    title={projectName ? `${rawTitle} · ${projectName}` : rawTitle}
+                  <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+                    {entry.attention !== 'idle' ? (
+                      <SessionAttentionDot attention={entry.attention} />
+                    ) : (
+                      <span className="h-1.5 w-1.5 rounded-full bg-foreground-secondary/35" aria-hidden />
+                    )}
+                  </span>
+                  <span
+                    className={cn(
+                      'min-w-0 flex-1 truncate',
+                      isUnreadDone && 'font-semibold text-foreground',
+                      isCurrent && 'font-medium text-foreground',
+                    )}
                   >
-                    <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
-                      {entry.attention !== 'idle' ? (
-                        <SessionAttentionDot attention={entry.attention} />
-                      ) : (
-                        <span
-                          className="h-1.5 w-1.5 rounded-full bg-foreground-secondary/35"
-                          aria-hidden
-                        />
-                      )}
+                    {rawTitle}
+                  </span>
+                  {projectName ? (
+                    <span className="max-w-[72px] shrink-0 truncate text-[10.5px] text-foreground-secondary/50 group-hover:hidden">
+                      {projectName}
                     </span>
-                    <span
-                      className={cn(
-                        'min-w-0 flex-1 truncate',
-                        isUnreadDone && 'font-semibold text-foreground',
-                        isCurrent && 'font-medium text-foreground',
-                      )}
-                    >
-                      {rawTitle}
-                    </span>
+                  ) : null}
+                  {statusText ? (
                     <span
                       className={cn(
                         'shrink-0 text-[10.5px] tabular-nums text-foreground-secondary/65 transition-opacity',
                         canDismiss && 'group-hover:opacity-0',
                       )}
                     >
-                      {[projectName, statusText].filter(Boolean).join(' · ')}
+                      {statusText}
                     </span>
-                  </button>
+                  ) : null}
                   {canDismiss ? (
                     <button
                       type="button"

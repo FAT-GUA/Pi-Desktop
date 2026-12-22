@@ -24,14 +24,14 @@ describe('ThinkingChainBlock', () => {
     expect(body).not.toHaveClass('font-mono', 'timeline-text-placeholder')
   })
 
-  it('renders a bottom collapse button when expanded thinking exceeds 8 lines and keeps reasoning hidden while collapsed', () => {
+  it('renders a bottom collapse button when expanded thinking exceeds 8 lines and shows live snippet while streaming', () => {
     const multiLine = Array.from({ length: 10 }, (_, i) => `Step ${i + 1}: analyze layout`).join('\n')
     const { rerender } = render(<ThinkingChainBlock text={multiLine} streaming />)
 
-    // Collapsed live state shows only the status label; reasoning text is not streamed into the header.
-    expect(screen.queryByText(/Step 10: analyze layout/)).toBeNull()
+    // Collapsed live state previews the latest reasoning line
+    expect(screen.getByText('Step 10: analyze layout')).toBeInTheDocument()
 
-    // Expand -> reasoning body and bottom collapse button appear alongside header button
+    // Expand -> bottom collapse button appears alongside header button
     fireEvent.click(screen.getByRole('button'))
     const buttons = screen.getAllByRole('button')
     expect(buttons.length).toBe(2)
@@ -51,6 +51,6 @@ describe('ThinkingChainBlock live label', () => {
     expect(row).toHaveTextContent(/Thinking · 5s/)
     expect(row).not.toHaveTextContent(/Briefly|Working|Reasoning/i)
     // The live preview follows the label instead of floating to the far edge.
-    expect(screen.getByText('Thinking · 5s')).not.toHaveClass('timeline-activity-label--hug')
+    expect(screen.getByText('Thinking · 5s')).toHaveClass('timeline-activity-label--hug')
   })
 })

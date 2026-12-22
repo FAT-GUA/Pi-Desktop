@@ -1,64 +1,8 @@
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from '@renderer/components/icons'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@renderer/lib/utils'
 import { anchorViewportBeforeCollapse } from './collapse-scroll-anchor'
-
-const THINKING_BODY_THROTTLE_MS = 120
-
-/** Throttle heavy reasoning text updates while streaming; always sync immediately when idle. */
-function useThrottledThinkingText(text: string, active: boolean): string {
-  const [shown, setShown] = useState(text)
-  const latestRef = useRef(text)
-  const lastUpdateRef = useRef(0)
-  const timerRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    latestRef.current = text
-    if (!active) {
-      if (timerRef.current != null) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
-      return
-    }
-    const now = performance.now()
-    const remaining = THINKING_BODY_THROTTLE_MS - (now - lastUpdateRef.current)
-    const update = () => {
-      timerRef.current = null
-      lastUpdateRef.current = performance.now()
-      setShown(latestRef.current)
-    }
-    if (remaining <= 0) {
-      update()
-    } else if (timerRef.current == null) {
-      timerRef.current = window.setTimeout(update, remaining)
-    }
-  }, [text, active])
-
-  useEffect(() => () => {
-    if (timerRef.current != null) window.clearTimeout(timerRef.current)
-  }, [])
-
-  return active ? shown : text
-}
-
-const ThinkingBody = memo(function ThinkingBody({
-  text,
-  nested,
-}: {
-  text: string
-  nested: boolean
-}) {
-  return (
-    <div
-      data-independent-scroll
-      className="thinking-chain-body max-h-96 overflow-y-auto overscroll-contain border-l border-border/35 pl-2.5 text-[13px] leading-[1.62] whitespace-pre-wrap break-words"
-    >
-      {text}
-    </div>
-  )
-})
 
 function formatThoughtDuration(ms: number): { seconds: number; labelKey: string } {
   const seconds = Math.max(1, Math.round(ms / 1000))
@@ -102,19 +46,18 @@ export function ThinkingChainBlock({
   const open = userOpen && !placeholder
   const startedAtRef = useRef<number | null>(startedAt ?? null)
   const [elapsedMs, setElapsedMs] = useState(0)
-  const body = useMemo(() => text.trim(), [text])
+  const body = text.trim()
+  const lineCount = body ? body.split(/\r?\n/).length : 0
   const isLive = !!streaming || placeholder
-  const shownBody = useThrottledThinkingText(body, isLive && open)
-  const lineCount = useMemo(() => {
-    if (!body || !open) return 0
-    let count = 1
-    for (let i = 0; i < body.length; i++) {
-      if (body.charCodeAt(i) === 10) count++
-    }
-    return count
-  }, [body, open])
-  // Thinking content stays collapsed; do not stream its preview into the row header.
-  const livePreview = ''
+  const livePreview = useMemo(() => {
+    if (!isLive || placeholder || !body) return ''
+    const lines = body
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^[#*>-]+\s*/, '').replace(/\*\*/g, '').trim())
+      .filter(Boolean)
+    const tail = lines.at(-1) ?? ''
+    return tail.length > 72 ? `${tail.slice(0, 72)}…` : tail
+  }, [body, isLive, placeholder])
 
   useEffect(() => {
     if (startedAt != null && startedAtRef.current == null) {
@@ -211,7 +154,12 @@ export function ThinkingChainBlock({
       </button>
       {!placeholder && body && open ? (
         <div className={cn(nested ? 'ml-3' : 'ml-3.5')}>
-          <ThinkingBody text={shownBody} nested={nested} />
+          <div
+            data-independent-scroll
+            className="thinking-chain-body max-h-96 overflow-y-auto overscroll-contain border-l border-border/35 pl-2.5 text-[13px] leading-[1.62] whitespace-pre-wrap break-words"
+          >
+            {body}
+          </div>
           {lineCount >= 8 && (
             <button
               type="button"
