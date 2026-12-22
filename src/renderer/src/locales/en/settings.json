@@ -22,7 +22,8 @@
     "adapters": "Adapters",
     "mobile": "Mobile",
     "ssh": "SSH remote",
-    "usage": "Usage"
+    "usage": "Usage",
+    "archive": "Archive"
   },
   "general": {
     "appAndRightPanels": "App & Right Panels",
@@ -1790,5 +1791,40 @@
       "results": "Search results ({{count}})"
     },
     "installedHeading": "Installed ({{count}})"
+  },
+  "archive": {
+    "title": "Session archive",
+    "description": "Manage archived sessions, or automatically archive inactive conversations after a set number of days.",
+    "autoTitle": "Auto-archive",
+    "autoDescription": "Idle sessions older than the selected number of days are archived automatically; pinned and running sessions are skipped.",
+    "autoLabel": "Auto-archive inactive sessions",
+    "autoHint": "Only sessions with messages and no recent activity are archived.",
+    "autoOff": "Off",
+    "autoDays": "{{days}} days",
+    "listTitle": "Archived sessions ({{count}})",
+    "listDescription": "Search, restore, or permanently delete archived sessions. Restored sessions return to their project list.",
+    "restoreSelected": "Restore selected ({{count}})",
+    "deleteSelected": "Delete selected ({{count}})",
+    "searchPlaceholder": "Search title, path, or project…",
+    "refresh": "Refresh",
+    "loading": "Loading archived sessions…",
+    "empty": "No archived sessions yet",
+    "noSearchResults": "No matching archived sessions",
+    "selectAll": "Select all",
+    "selectSession": "Select session {{title}}",
+    "autoBadge": "Auto-archived",
+    "missingBadge": "File missing",
+    "archivedAt": "Archived {{date}}",
+    "messages": "{{count}} messages",
+    "restore": "Restore",
+    "delete": "Delete",
+    "deleteConfirmTitle": "Permanently delete archived sessions",
+    "deleteConfirmMessage": "Permanently delete {{count}} archived session files? This cannot be undone.",
+    "deleted": "Deleted {{count}} archived sessions",
+    "deleteFailed": "Delete failed",
+    "restored": "Restored {{count}} sessions",
+    "restoreFailed": "Restore failed",
+    "saved": "Auto-archive setting saved",
+    "saveFailed": "Save failed"
   }
 }

@@ -8,6 +8,7 @@ import type { SubagentSessionGroup } from '@renderer/lib/subagent-session-types'
 import type { SessionState } from '@renderer/stores/session-state'
 import type { TimelineUserMessageStyle } from '@shared/timeline-settings'
 import type { UiCustomization } from '@shared/ui-customization'
+import type { ArchivedSessionMeta } from '@shared/session-archive'
 
 export interface PinnedSessionRecord {
   sessionFile: string
@@ -306,6 +307,11 @@ export interface UIState {
     sessionFile: string,
     meta?: Partial<Omit<PinnedSessionRecord, 'sessionFile' | 'pinnedAt'>>,
   ) => boolean
+  archivedSessions: string[]
+  archivedSessionMeta: Record<string, ArchivedSessionMeta>
+  setArchivedSessions: (files: string[], meta?: Record<string, ArchivedSessionMeta>) => void
+  archiveSessionLocal: (sessionFile: string, meta: ArchivedSessionMeta) => void
+  restoreSessionLocal: (sessionFile: string) => void
   rightPanelCollapsed: boolean
   /** Keep a column of panel icons while the right panel is collapsed (default: off, nothing shows). */
   rightPanelRailIcons: boolean

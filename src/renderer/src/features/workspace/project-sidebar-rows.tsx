@@ -20,6 +20,7 @@ import type { SubagentSessionChild } from '@renderer/lib/subagent-session-types'
 import { useToolCardCatalogReady } from '@renderer/features/timeline/tool-card-registry'
 import { SessionAttentionDot } from './session-attention-dot'
 import { SessionPinGlyph, isSessionPinned, toggleSessionPinned } from '@renderer/lib/pinned-sessions'
+import { normalizeSessionFileKey } from '@renderer/lib/session-file-key'
 
 export function formatCompactSessionAge(ts: number): string {
   if (!ts || !Number.isFinite(ts)) return ''
@@ -99,6 +100,14 @@ export function ProjectSessionTree({
     isCurrentProject ? selectActiveSubagentSessionChildren(st.timelineItems, catalogReady ? 1 : 0) : NO_CHILDREN,
   )
 
+  const pinnedSessions = useUIStore((st) => st.pinnedSessions)
+  const archivedSessions = useUIStore((st) => st.archivedSessions)
+  const visibleProjectSessions = useMemo(() => {
+    const archived = new Set(archivedSessions.map((f) => normalizeSessionFileKey(f)).filter(Boolean))
+    if (archived.size === 0) return projectSessions
+    return projectSessions.filter((s) => !archived.has(normalizeSessionFileKey(s.sessionFile)))
+  }, [projectSessions, archivedSessions])
+
   const tree = useMemo(() => {
     const groups: SessionChildGroup[] = []
     if (workspacePathsEqual(currentWorkspace, workspacePath) && historySessionFile) {
@@ -108,16 +117,15 @@ export function ProjectSessionTree({
       && workspacePathKey(subagentSessionGroup.parentSessionFile) !== workspacePathKey(historySessionFile)) {
       groups.push(subagentSessionGroup)
     }
-    const built = buildSessionTree(projectSessions, groups)
+    const built = buildSessionTree(visibleProjectSessions, groups)
     return { ...built, roots: orderByRank(built.roots, (node) => node.key, (node) => node.session.updatedAt, ranks) }
-  }, [currentWorkspace, historySessionFile, liveChildren, projectSessions, subagentSessionGroup, workspacePath, ranks])
-  const pinnedSessions = useUIStore((st) => st.pinnedSessions)
+  }, [currentWorkspace, historySessionFile, liveChildren, visibleProjectSessions, subagentSessionGroup, workspacePath, ranks])
   // Keep pinned sessions visible inside their project folder so pinning never removes them from context.
   const visibleRoots = useMemo(() => filterSessionTree(tree.roots, searchQuery), [tree, searchQuery])
   const { sessionsByFile, forksBySource } = useMemo(() => {
     const byFile = new Map<string, SessionItem>()
     const forks = new Map<string, SessionMenuFork[]>()
-    for (const session of projectSessions) {
+    for (const session of visibleProjectSessions) {
       const key = workspacePathKey(session.sessionFile)
       if (key) byFile.set(key, session)
       const sourceKey = workspacePathKey(session.forkedFromSessionFile)
@@ -127,7 +135,7 @@ export function ProjectSessionTree({
       forks.set(sourceKey, list)
     }
     return { sessionsByFile: byFile, forksBySource: forks }
-  }, [projectSessions])
+  }, [visibleProjectSessions])
   const revealedSelection = useRef('')
   const selectedKey = workspacePathsEqual(currentWorkspace, workspacePath) ? workspacePathKey(historySessionFile) : ''
   let selectedRoot = selectedKey ? tree.byKey.get(selectedKey) || [...tree.byKey.values()].find(

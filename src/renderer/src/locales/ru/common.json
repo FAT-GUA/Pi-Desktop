@@ -96,7 +96,10 @@
     "pinned": "Диалог закреплён",
     "unpinned": "Диалог откреплён",
     "pinnedSection": "Закреплённые",
-    "openInTerminal": "Открыть в терминале"
+    "openInTerminal": "Открыть в терминале",
+    "archiveSession": "Архивировать диалог",
+    "archived": "Диалог архивирован",
+    "archiveFailed": "Не удалось архивировать"
   },
   "attention": {
     "needsYou": "Нужна ваша помощь",

@@ -96,7 +96,10 @@
     "pinned": "Session pinned",
     "unpinned": "Session unpinned",
     "pinnedSection": "Pinned",
-    "openInTerminal": "Open in terminal"
+    "openInTerminal": "Open in terminal",
+    "archiveSession": "Archive session",
+    "archived": "Session archived",
+    "archiveFailed": "Archive failed"
   },
   "attention": {
     "needsYou": "Needs you",

@@ -22,7 +22,8 @@
     "mobile": "モバイル",
     "usage": "使用量",
     "groupConnect": "接続",
-    "ssh": "SSH リモート"
+    "ssh": "SSH リモート",
+    "archive": "アーカイブ"
   },
   "general": {
     "appAndRightPanels": "アプリと右パネル",
@@ -1786,5 +1787,40 @@
       "results": "検索結果（{{count}} 件）"
     },
     "installedHeading": "インストール済み（{{count}} 件）"
+  },
+  "archive": {
+    "title": "セッションのアーカイブ",
+    "description": "アーカイブ済みセッションを管理し、未使用セッションの自動アーカイブ日数を設定します。",
+    "autoTitle": "自動アーカイブ",
+    "autoDescription": "指定した日数より長く更新されていないアイドルセッションを自動アーカイブします。固定中と実行中のセッションは対象外です。",
+    "autoLabel": "未使用セッションを自動アーカイブ",
+    "autoHint": "メッセージがあり、しばらく更新されていないセッションのみアーカイブします。",
+    "autoOff": "オフ",
+    "autoDays": "{{days}} 日",
+    "listTitle": "アーカイブ済みセッション（{{count}}）",
+    "listDescription": "アーカイブ済みセッションを検索・復元・一括削除できます。復元すると元のプロジェクト一覧に戻ります。",
+    "restoreSelected": "選択を復元（{{count}}）",
+    "deleteSelected": "選択を削除（{{count}}）",
+    "searchPlaceholder": "タイトル・パス・プロジェクトを検索…",
+    "refresh": "更新",
+    "loading": "アーカイブ済みセッションを読み込み中…",
+    "empty": "アーカイブ済みセッションはありません",
+    "noSearchResults": "一致するアーカイブ済みセッションはありません",
+    "selectAll": "すべて選択",
+    "selectSession": "セッション {{title}} を選択",
+    "autoBadge": "自動アーカイブ",
+    "missingBadge": "ファイルなし",
+    "archivedAt": "{{date}} にアーカイブ",
+    "messages": "{{count}} 件のメッセージ",
+    "restore": "復元",
+    "delete": "削除",
+    "deleteConfirmTitle": "アーカイブ済みセッションを完全削除",
+    "deleteConfirmMessage": "アーカイブ済みセッション {{count}} 件を完全に削除しますか？元に戻せません。",
+    "deleted": "アーカイブ済みセッションを {{count}} 件削除しました",
+    "deleteFailed": "削除できませんでした",
+    "restored": "{{count}} 件のセッションを復元しました",
+    "restoreFailed": "復元できませんでした",
+    "saved": "自動アーカイブ設定を保存しました",
+    "saveFailed": "保存できませんでした"
   }
 }

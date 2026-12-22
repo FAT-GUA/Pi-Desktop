@@ -38,6 +38,7 @@ import {
 import { matchesSessionQuery } from './project-session-tree'
 import { projectFolderOrder } from './project-folder-order'
 import { ProjectDiskRow, ProjectSessionTree, SandboxDialogRow, type SidebarDragProps } from './project-sidebar-rows'
+import { loadArchivedState, scanAutoArchive } from '@renderer/lib/session-archive'
 import { arrangeRecentProjects, dropEdgeAt, getSidebarDrag, moveItem, setSidebarDrag, type DropEdge } from './sidebar-manual-order'
 import { setDragLabel } from '@renderer/features/split/split-dnd'
 import { groupSidebarProjects } from './project-worktree-groups'
@@ -86,6 +87,7 @@ export function ProjectSidebar({
   const timelineEmpty = useUIStore((s) => s.timelineItems.length === 0)
   const historyLoading = useUIStore((s) => s.historyLoading)
   const pinnedSessions = useUIStore((s) => s.pinnedSessions)
+  const archivedSessions = useUIStore((s) => s.archivedSessions)
   const pinnedSessionMeta = useUIStore((s) => s.pinnedSessionMeta)
   const sessionAttention = useUIStore((s) => s.sessionAttention)
   const [pinnedOpen, setPinnedOpen] = useState(true)
@@ -287,12 +289,26 @@ export function ProjectSidebar({
     })
   }, [])
 
+  useEffect(() => {
+    void loadArchivedState()
+  }, [])
+
+  // Auto-archive inactive sessions on startup and periodically (7 / 14 / 30 days setting).
+  useEffect(() => {
+    const run = () => { void scanAutoArchive().then((count) => { if (count > 0) window.dispatchEvent(new CustomEvent('pi-desktop:sidebar-reload')) }) }
+    run()
+    const timer = window.setInterval(run, 10 * 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
   // Backfill legacy pinnedSessions that lack metadata snapshots using session.prepare + display names
   const backfilledPinsRef = useRef<Set<string>>(new Set())
   useEffect(() => {
     if (!pinnedSessions.length) return
     let cancelled = false
+    const archivedKeys = new Set(archivedSessions.map((f) => workspacePathKey(f)))
     for (const pinnedFile of pinnedSessions) {
+      if (archivedKeys.has(workspacePathKey(pinnedFile))) continue
       const k = pinnedSessionKey(pinnedFile)
       if (!k || backfilledPinsRef.current.has(k)) continue
       const existing = pinnedSessionMeta[k]
@@ -691,7 +707,9 @@ export function ProjectSidebar({
       sandboxBox?: SandboxEntry
     }> = []
 
+    const archivedKeys = new Set(archivedSessions.map((f) => workspacePathKey(f)))
     for (const pinnedFile of pinnedSessions) {
+      if (archivedKeys.has(workspacePathKey(pinnedFile))) continue
       const k = pinnedSessionKey(pinnedFile)
       const snap = pinnedSessionMeta[k] ?? pinnedSessionMeta[k.toLowerCase()] ?? pinnedSessionMeta[k.toLowerCase()]
 
@@ -753,7 +771,7 @@ export function ProjectSidebar({
       })
     }
     return out
-  }, [pinnedSessions, pinnedSessionMeta, sandboxes, diskPaths, currentWorkspace, sessions, sessionsByWorkspace, projectDisplayNames, t])
+  }, [pinnedSessions, pinnedSessionMeta, archivedSessions, sandboxes, diskPaths, currentWorkspace, sessions, sessionsByWorkspace, projectDisplayNames, t])
 
   const isPluginsActive = activeMainPage === 'plugins'
   const isNewChatActive = !isPluginsActive && !historySessionFile && timelineEmpty && !historyLoading

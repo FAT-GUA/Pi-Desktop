@@ -96,7 +96,10 @@
     "pinned": "セッションを固定しました",
     "unpinned": "セッションの固定を解除しました",
     "pinnedSection": "固定済み",
-    "openInTerminal": "ターミナルで開く"
+    "openInTerminal": "ターミナルで開く",
+    "archiveSession": "セッションをアーカイブ",
+    "archived": "セッションをアーカイブしました",
+    "archiveFailed": "アーカイブできませんでした"
   },
   "attention": {
     "needsYou": "要対応",

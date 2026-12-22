@@ -16,6 +16,7 @@ import {
   normalizeUiCustomization,
 } from '@shared/ui-customization'
 import { normalizeSessionFileKey } from '@renderer/lib/session-file-key'
+import type { ArchivedSessionMeta } from '@shared/session-archive'
 import {
   currentWindowWidth,
   isRightPanelHidden,
@@ -71,6 +72,11 @@ type ShellSlice = Pick<
   | 'setPinnedSessions'
   | 'upsertPinnedSessionMeta'
   | 'togglePinSession'
+  | 'archivedSessions'
+  | 'archivedSessionMeta'
+  | 'setArchivedSessions'
+  | 'archiveSessionLocal'
+  | 'restoreSessionLocal'
   | 'rightPanelCollapsed'
   | 'rightPanelRailIcons'
   | 'setRightPanelRailIcons'
@@ -238,6 +244,43 @@ export function createShellSlice(set: StoreSet, get: StoreGet): ShellSlice {
         pinnedSessionMeta: nextMeta,
       })
       return true
+    },
+    archivedSessions: [],
+    archivedSessionMeta: {},
+    setArchivedSessions: (files, meta) =>
+      set((s) => ({
+        archivedSessions: [...new Set(files.filter(Boolean))],
+        ...(meta ? { archivedSessionMeta: { ...s.archivedSessionMeta, ...meta } } : {}),
+      })),
+    archiveSessionLocal: (sessionFile, meta) => {
+      const key = normalizeSessionFileKey(sessionFile)
+      if (!key) return
+      set((s) => {
+        const exists = s.archivedSessions.some((f) => normalizeSessionFileKey(f) === key)
+        const nextPins = s.pinnedSessions.filter((f) => normalizeSessionFileKey(f) !== key)
+        const nextPinMeta = { ...s.pinnedSessionMeta }
+        for (const k of Object.keys(nextPinMeta)) {
+          if (normalizeSessionFileKey(k) === key || normalizeSessionFileKey(nextPinMeta[k]?.sessionFile) === key) delete nextPinMeta[k]
+        }
+        return {
+          archivedSessions: exists ? s.archivedSessions : [...s.archivedSessions, sessionFile],
+          archivedSessionMeta: { ...s.archivedSessionMeta, [key]: meta },
+          pinnedSessions: nextPins,
+          pinnedSessionMeta: nextPinMeta,
+        }
+      })
+    },
+    restoreSessionLocal: (sessionFile) => {
+      const key = normalizeSessionFileKey(sessionFile)
+      if (!key) return
+      set((s) => {
+        const nextMeta = { ...s.archivedSessionMeta }
+        delete nextMeta[key]
+        return {
+          archivedSessions: s.archivedSessions.filter((f) => normalizeSessionFileKey(f) !== key),
+          archivedSessionMeta: nextMeta,
+        }
+      })
     },
     // Default to right pane open (showing Codex-style New Tab Launchpad when empty) and edge icon rail off.
     rightPanelCollapsed: false,

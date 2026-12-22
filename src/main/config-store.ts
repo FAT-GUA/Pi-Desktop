@@ -18,6 +18,7 @@ import { sshDistroHost } from '@shared/wsl-path'
 import { bindSshPersistence } from './ssh/ssh-config'
 import { nextRecentProjects, workspaceRealPathsEqual } from './recent-projects'
 import { defaultAppLanguage } from './default-language'
+import type { ArchivedSessionMeta, SessionAutoArchiveDays } from '@shared/session-archive'
 
 export interface StoreSchema {
   recentProjects: string[]
@@ -100,6 +101,12 @@ export interface StoreSchema {
       pinnedAt: number
     }
   >
+  /** 已归档会话文件列表 */
+  archivedSessions: string[]
+  /** 归档会话元数据快照（支持跨项目查看、搜索、恢复和清理） */
+  archivedSessionMeta: Record<string, ArchivedSessionMeta>
+  /** 自动归档阈值（天）；0 = 关闭 */
+  sessionAutoArchiveDays: SessionAutoArchiveDays
   /** 从侧栏列表中移除/隐藏的 Git worktree 路径 */
   hiddenWorktrees: string[]
   /** Agent 运行时：host = Windows 宿主，wsl = 在 WSL 发行版内运行 */
@@ -183,6 +190,9 @@ const store = new Store<StoreSchema>({
     projectDisplayNames: {},
     pinnedSessions: [],
     pinnedSessionMeta: {},
+    archivedSessions: [],
+    archivedSessionMeta: {},
+    sessionAutoArchiveDays: 0,
     hiddenWorktrees: [],
     agentRuntime: { mode: 'host', distro: null },
     browserSearchEngine: 'bing',

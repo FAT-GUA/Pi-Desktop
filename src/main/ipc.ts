@@ -2,6 +2,7 @@ import { registerDialogHandlers } from './ipc/handlers/dialog'
 import { registerWorkspaceFsHandlers } from './ipc/handlers/workspace-fs'
 import { registerWorkspaceHandlers } from './ipc/handlers/workspace'
 import { registerSessionHandlers } from './ipc/handlers/session'
+import { registerSessionArchiveHandlers } from './ipc/handlers/session-archive'
 import { registerPromptHandlers } from './ipc/handlers/prompt'
 import { registerSettingsHandlers } from './ipc/handlers/settings'
 import { registerWindowControlHandlers } from './ipc/handlers/window-controls'
@@ -39,6 +40,7 @@ export function registerAllHandlers(): void {
   registerWorkspaceFsHandlers()
   registerWorkspaceHandlers()
   registerSessionHandlers()
+  registerSessionArchiveHandlers()
   registerPromptHandlers()
   registerSettingsHandlers()
   registerWindowControlHandlers()

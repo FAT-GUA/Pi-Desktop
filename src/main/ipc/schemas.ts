@@ -16,6 +16,7 @@ import { BROWSER_SEARCH_ENGINE_IDS, type BrowserSearchEngine } from '../../../pa
 import { CAPABILITY_IDS } from '../../../packages/shared/capabilities.ts'
 import { TIMELINE_USER_MESSAGE_STYLES } from '../../../packages/shared/timeline-settings.ts'
 import { normalizeUiCustomization } from '../../../packages/shared/ui-customization.ts'
+import { normalizeSessionAutoArchiveDays, SESSION_AUTO_ARCHIVE_DAYS } from '../../../packages/shared/session-archive.ts'
 
 export const shellOpenPathSchema = z.object({
   path: z.string(),
@@ -101,6 +102,32 @@ export const sessionGetMessagesSchema = z
 
 export const sessionNewSchema = z.object({
   workspaceId: z.string().min(1),
+})
+
+export const sessionArchiveSchema = z.object({
+  sessionFile: z.string().min(1),
+  sessionId: z.string().optional(),
+  workspacePath: z.string().optional(),
+  title: z.string().optional(),
+  kind: z.enum(['project', 'sandbox']).optional(),
+  autoArchived: z.boolean().optional(),
+})
+
+export const sessionRestoreSchema = z.object({
+  sessionFile: z.string().min(1),
+})
+
+export const sessionArchivedListSchema = z.object({
+  query: z.string().optional(),
+})
+
+export const sessionArchivedDeleteSchema = z.object({
+  sessionFiles: z.array(z.string().min(1)).min(1).max(2000),
+})
+
+export const sessionArchivedScanSchema = z.object({
+  activeSessionFile: z.string().optional(),
+  runningSessionFiles: z.array(z.string()).optional(),
 })
 
 export const sessionDeleteSchema = z
@@ -320,6 +347,26 @@ const settingsValueSchemas: Record<string, z.ZodTypeAny> = {
       pinnedAt: z.number(),
     }),
   ),
+  archivedSessions: z.array(z.string().max(2048)).max(2000),
+  archivedSessionMeta: z.record(
+    z.object({
+      sessionFile: z.string().max(2048),
+      sessionId: z.string().max(256),
+      workspacePath: z.string().max(2048),
+      title: z.string().max(500),
+      kind: z.enum(['project', 'sandbox']),
+      archivedAt: z.number(),
+      updatedAt: z.number().optional(),
+      messageCount: z.number().optional(),
+      autoArchived: z.boolean().optional(),
+    }),
+  ),
+  sessionAutoArchiveDays: z.union([
+    z.literal(0),
+    z.literal(7),
+    z.literal(14),
+    z.literal(30),
+  ]).transform((v) => normalizeSessionAutoArchiveDays(v)),
   hiddenWorktrees: z.array(z.string()),
   extensionOverrides: z.record(z.boolean()),
   skillOverrides: z.record(z.boolean()),

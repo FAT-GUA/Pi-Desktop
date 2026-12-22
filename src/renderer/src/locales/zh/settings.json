@@ -22,7 +22,8 @@
     "adapters": "适配器",
     "mobile": "手机连接",
     "ssh": "SSH 远程",
-    "usage": "用量"
+    "usage": "用量",
+    "archive": "归档"
   },
   "general": {
     "appAndRightPanels": "应用与右侧面板",
@@ -1785,5 +1786,40 @@
       "results": "搜索结果（{{count}}）"
     },
     "installedHeading": "已安装（{{count}}）"
+  },
+  "archive": {
+    "title": "会话归档",
+    "description": "管理已归档的会话，或设置自动归档未活跃会话的天数。",
+    "autoTitle": "自动归档",
+    "autoDescription": "超过设定天数未更新的空闲会话会自动归档；置顶和正在运行的会话不会被自动归档。",
+    "autoLabel": "自动归档未活跃会话",
+    "autoHint": "只归档已有消息且长期未更新的会话。",
+    "autoOff": "关闭",
+    "autoDays": "{{days}} 天",
+    "listTitle": "已归档会话（{{count}}）",
+    "listDescription": "可搜索、恢复或批量删除归档会话；恢复后会话会回到原项目列表。",
+    "restoreSelected": "恢复所选（{{count}}）",
+    "deleteSelected": "删除所选（{{count}}）",
+    "searchPlaceholder": "搜索标题、路径或项目…",
+    "refresh": "刷新",
+    "loading": "正在加载归档会话…",
+    "empty": "还没有归档会话",
+    "noSearchResults": "没有匹配的归档会话",
+    "selectAll": "全选",
+    "selectSession": "选择会话 {{title}}",
+    "autoBadge": "自动归档",
+    "missingBadge": "文件不存在",
+    "archivedAt": "归档于 {{date}}",
+    "messages": "{{count}} 条消息",
+    "restore": "恢复",
+    "delete": "删除",
+    "deleteConfirmTitle": "永久删除归档会话",
+    "deleteConfirmMessage": "将永久删除 {{count}} 个归档会话文件，此操作无法撤销。",
+    "deleted": "已删除 {{count}} 个归档会话",
+    "deleteFailed": "删除失败",
+    "restored": "已恢复 {{count}} 个会话",
+    "restoreFailed": "恢复失败",
+    "saved": "自动归档设置已保存",
+    "saveFailed": "保存失败"
   }
 }

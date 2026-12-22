@@ -5,7 +5,7 @@ import { useUIStore } from '@renderer/stores/ui-store'
 import { ExtensionConfigSubpage } from '@renderer/features/extension-ui/extension-config-subpage'
 import { ModelsSettingsPanel } from '@renderer/features/settings/models-settings-panel'
 import { SlidersHorizontal, Palette, Cpu, Puzzle, Zap, MessageSquareText,
-  Bot, ChevronLeft, LayoutPanelLeft, Boxes, Search, X, Plug, Network, Smartphone, Terminal, type AppIconComponent, Activity } from '@renderer/components/icons'
+  Bot, ChevronLeft, LayoutPanelLeft, Boxes, Search, X, Plug, Network, Smartphone, Terminal, type AppIconComponent, Activity, Archive } from '@renderer/components/icons'
 import { SkillsSettingsPanel } from '@renderer/features/settings/skills-settings-panel'
 import { McpSettingsPanel } from '@renderer/features/settings/mcp-settings-panel'
 import { PromptsSettingsPanel } from '@renderer/features/settings/prompts-settings-panel'
@@ -27,8 +27,9 @@ import { ExtensionsSettings } from '@renderer/features/settings/settings-extensi
 import { consumePendingSettingsPage } from '@renderer/lib/settings-navigation'
 import { SettingsSearchContext } from './settings-page-shared'
 import { AdaptersSettings } from '@renderer/features/settings/settings-adapters-panel'
+import { ArchiveSettingsPanel } from '@renderer/features/settings/archive-settings-panel'
 
-type SettingsPage = 'general' | 'appearance' | 'rightPanels' | 'pi' | 'models' | 'skills' | 'prompts' | 'extensions' | 'mcp' | 'adapters' | 'mobile' | 'ssh' | 'usage'
+type SettingsPage = 'general' | 'appearance' | 'rightPanels' | 'archive' | 'pi' | 'models' | 'skills' | 'prompts' | 'extensions' | 'mcp' | 'adapters' | 'mobile' | 'ssh' | 'usage'
 
 type NavGroup = { key: string; labelKey: string; pages: { key: SettingsPage; icon: AppIconComponent }[] }
 
@@ -40,6 +41,7 @@ const NAV_GROUPS: NavGroup[] = [
       { key: 'general', icon: SlidersHorizontal },
       { key: 'appearance', icon: Palette },
       { key: 'rightPanels', icon: LayoutPanelLeft },
+      { key: 'archive', icon: Archive },
       { key: 'usage', icon: Activity },
     ],
   },
@@ -82,7 +84,7 @@ function AdapterDiagnostics() {
   </details>
 }
 
-const WIDE_PAGES: SettingsPage[] = ['appearance', 'rightPanels', 'pi', 'models', 'skills', 'prompts', 'extensions', 'mcp', 'adapters', 'usage']
+const WIDE_PAGES: SettingsPage[] = ['appearance', 'rightPanels', 'archive', 'pi', 'models', 'skills', 'prompts', 'extensions', 'mcp', 'adapters', 'usage']
 
 export function SettingsPage() {
   const { t } = useTranslation()
@@ -189,6 +191,7 @@ export function SettingsPage() {
             {page === 'general' && <GeneralSettings />}
             {page === 'appearance' && <AppearanceSettings />}
             {page === 'rightPanels' && <RightPanelsSettings />}
+            {page === 'archive' && <ArchiveSettingsPanel />}
             {page === 'pi' && <PiSettings />}
             {page === 'models' && <ModelsSettingsPanel />}
             {page === 'skills' && <SkillsSettingsPanel />}
