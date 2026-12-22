@@ -4,16 +4,12 @@ import type { RightPanelCatalogItem } from '@shared/right-panels'
 import { GenericAdapterSidePanel } from './generic-adapter-side-panel'
 import { WorkspaceTasksSidePanel } from './workspace-tasks-side-panel'
 
-const ReviewPanel = lazy(() => import('@renderer/features/review/review-panel').then((m) => ({ default: m.ReviewPanel })))
 const RunPanel = lazy(() => import('@renderer/features/run/run-panel').then((m) => ({ default: m.RunPanel })))
 const ContextPanel = lazy(() => import('@renderer/features/context/context-panel').then((m) => ({ default: m.ContextPanel })))
 const TreePanel = lazy(() => import('@renderer/features/rewind/tree-panel').then((m) => ({ default: m.TreePanel })))
 const WorkspaceFilesPanel = lazy(() =>
   import('@renderer/features/workspace-files/workspace-files-panel').then((m) => ({ default: m.WorkspaceFilesPanel })),
 )
-const WorktreesPanel = lazy(() => import('@renderer/features/worktrees/worktrees-panel').then((m) => ({ default: m.WorktreesPanel })))
-const GitHubPanel = lazy(() => import('@renderer/features/github/github-panel').then((m) => ({ default: m.GitHubPanel })))
-const SshPanel = lazy(() => import('@renderer/features/ssh/ssh-panel').then((m) => ({ default: m.SshPanel })))
 
 const ADAPTER_PANEL_COMPONENTS: Record<string, React.ComponentType<import('./side-panel-registry').SidePanelComponentProps>> = {
   'workspace-tasks': WorkspaceTasksSidePanel,
@@ -38,14 +34,10 @@ export function SidePanelHost({ item }: { item: RightPanelCatalogItem | undefine
     )
   }
 
-  if (item.id === 'review') return wrap(<ReviewPanel />)
   if (item.id === 'run') return wrap(<RunPanel />)
   if (item.id === 'context') return wrap(<ContextPanel />)
   if (item.id === 'tree') return wrap(<TreePanel />)
   if (item.id === 'files') return wrap(<WorkspaceFilesPanel />)
-  if (item.id === 'worktrees') return wrap(<WorktreesPanel />)
-  if (item.id === 'github') return wrap(<GitHubPanel />)
-  if (item.id === 'ssh') return wrap(<SshPanel />)
 
   return <div className="p-4 text-[12px] text-muted-foreground">{t('common:panel.unregistered', { id: item.id })}</div>
 }

@@ -7,25 +7,19 @@ import {
 } from './right-panels'
 
 describe('defaultCoreRightPanelPrefs', () => {
-  it('enables files, run and browser by default', () => {
+  it('enables files, run, context and tree by default', () => {
     const prefs = defaultCoreRightPanelPrefs()
     expect(prefs.files).toBe(true)
     expect(prefs.run).toBe(true)
-    expect(prefs.browser).toBe(true)
-    expect(prefs.review).toBe(false)
-    expect(prefs.context).toBe(false)
-    expect(prefs.tree).toBe(false)
-    expect(prefs.worktrees).toBe(false)
-    expect(prefs.github).toBe(false)
+    expect(prefs.context).toBe(true)
+    expect(prefs.tree).toBe(true)
   })
 })
 
-describe('CORE_RIGHT_PANEL_CATALOG tree icon', () => {
-  it('uses ListTree for tree and GitBranch for review', () => {
-    const tree = CORE_RIGHT_PANEL_CATALOG.find((item) => item.id === 'tree')
-    const review = CORE_RIGHT_PANEL_CATALOG.find((item) => item.id === 'review')
-    expect(tree?.icon).toBe('ListTree')
-    expect(review?.icon).toBe('FileDiff')
+describe('CORE_RIGHT_PANEL_CATALOG', () => {
+  it('keeps only run, context, tree and files', () => {
+    expect(CORE_RIGHT_PANEL_CATALOG.map((item) => item.id)).toEqual(['run', 'context', 'tree', 'files'])
+    expect(CORE_RIGHT_PANEL_CATALOG.find((item) => item.id === 'tree')?.icon).toBe('ListTree')
   })
 })
 

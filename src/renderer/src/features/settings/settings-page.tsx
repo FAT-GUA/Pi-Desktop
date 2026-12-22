@@ -18,7 +18,6 @@ import {
 import { RightPanelsSettings } from '@renderer/features/settings/right-panels-settings'
 import { MobileSettingsPanel } from '@renderer/features/settings/mobile-settings-panel'
 import { UsageSettingsPanel } from '@renderer/features/settings/usage-settings-panel'
-import { SshSettingsPage } from '@renderer/features/settings/ssh-settings-page'
 import { SettingsDraftProvider } from '@renderer/features/settings/settings-draft-context'
 import { SettingsSaveBar } from '@renderer/features/settings/settings-save-bar'
 import { invalidateRightPanelCatalog } from '@renderer/lib/right-panel-runtime'
@@ -29,7 +28,7 @@ import { SettingsSearchContext } from './settings-page-shared'
 import { AdaptersSettings } from '@renderer/features/settings/settings-adapters-panel'
 import { ArchiveSettingsPanel } from '@renderer/features/settings/archive-settings-panel'
 
-type SettingsPage = 'general' | 'appearance' | 'rightPanels' | 'archive' | 'pi' | 'models' | 'skills' | 'prompts' | 'extensions' | 'mcp' | 'adapters' | 'mobile' | 'ssh' | 'usage'
+type SettingsPage = 'general' | 'appearance' | 'rightPanels' | 'archive' | 'pi' | 'models' | 'skills' | 'prompts' | 'extensions' | 'mcp' | 'adapters' | 'mobile' | 'usage'
 
 type NavGroup = { key: string; labelKey: string; pages: { key: SettingsPage; icon: AppIconComponent }[] }
 
@@ -51,7 +50,6 @@ const NAV_GROUPS: NavGroup[] = [
     labelKey: 'settings:nav.groupConnect',
     pages: [
       { key: 'mobile', icon: Smartphone },
-      { key: 'ssh', icon: Terminal },
     ],
   },
   {
@@ -126,7 +124,7 @@ export function SettingsPage() {
     const query = settingsQuery.trim().toLocaleLowerCase()
     return NAV_GROUPS.map((group) => ({ ...group, pages: group.pages.filter((item) => {
       if (!query) return true
-      const text = `${item.key} ${t(`settings:nav.${item.key}`)} ${JSON.stringify(t(`settings:${item.key}`, { returnObjects: true }))} ${item.key === 'general' ? JSON.stringify(t('common:shortcuts', { returnObjects: true })) : ''} ${item.key === 'ssh' ? `${t('ssh:title')} ${t('ssh:description')}` : ''}`
+      const text = `${item.key} ${t(`settings:nav.${item.key}`)} ${JSON.stringify(t(`settings:${item.key}`, { returnObjects: true }))} ${item.key === 'general' ? JSON.stringify(t('common:shortcuts', { returnObjects: true })) : ''}`
       return text.toLocaleLowerCase().includes(query)
     }) })).filter((group) => group.pages.length > 0)
   }, [settingsQuery, t])
@@ -203,7 +201,6 @@ export function SettingsPage() {
             {page === 'mcp' && <McpSettingsPanel />}
 
             {page === 'mobile' && <MobileSettingsPanel />}
-            {page === 'ssh' && <SshSettingsPage />}
             {page === 'usage' && <UsageSettingsPanel />}
             </>}
           </SettingsMain>
