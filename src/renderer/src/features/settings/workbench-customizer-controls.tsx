@@ -764,19 +764,79 @@ function ToggleCard({
   )
 }
 
-export const DEFAULT_SHELL_LAYOUT_PATCH: Partial<UiCustomization> = {
-  shellActivityRailVisible: false,
-  shellTopBarCompact: true,
-  shellChatHeaderVisible: false,
-  shellSidebarShowBrand: false,
-  shellSidebarShowNewChat: false,
-  shellRightTabStyle: 'minimal',
-  shellLaunchpadShowSearch: false,
-  shellLaunchpadCompact: true,
-  shellCanvasHeaderMode: 'hidden',
-  shellStatusBarVisible: false,
-  shellCornerRadius: 0,
-  shellShowHairlines: false,
+export const SHELL_LAYOUT_PRESETS: ReadonlyArray<{
+  id: 'standard' | 'focus' | 'zen'
+  patch: Partial<UiCustomization>
+}> = [
+  {
+    id: 'standard',
+    patch: {
+      shellActivityRailVisible: true,
+      shellActivityRailStyle: 'default',
+      shellTopBarCompact: false,
+      shellChatHeaderVisible: true,
+      shellChatHeaderShowTitle: true,
+      shellChatHeaderShowBranch: true,
+      shellChatHeaderShowDiff: true,
+      shellSidebarShowBrand: true,
+      shellSidebarShowNewChat: true,
+      shellRightTabStyle: 'codex',
+      shellLaunchpadShowSearch: true,
+      shellLaunchpadCompact: false,
+      shellCanvasHeaderMode: 'always',
+      shellStatusBarVisible: true,
+      shellStatusBarCompact: false,
+      shellCornerRadius: 12,
+      shellShowHairlines: true,
+    },
+  },
+  {
+    id: 'focus',
+    patch: {
+      shellActivityRailVisible: false,
+      shellTopBarCompact: true,
+      shellChatHeaderVisible: true,
+      shellChatHeaderShowTitle: true,
+      shellChatHeaderShowBranch: false,
+      shellChatHeaderShowDiff: false,
+      shellSidebarShowBrand: true,
+      shellSidebarShowNewChat: true,
+      shellRightTabStyle: 'minimal',
+      shellLaunchpadShowSearch: true,
+      shellLaunchpadCompact: true,
+      shellCanvasHeaderMode: 'multi-only',
+      shellStatusBarVisible: false,
+      shellCornerRadius: 10,
+      shellShowHairlines: true,
+    },
+  },
+  {
+    id: 'zen',
+    patch: {
+      shellActivityRailVisible: false,
+      shellTopBarCompact: true,
+      shellChatHeaderVisible: false,
+      shellSidebarShowBrand: false,
+      shellSidebarShowNewChat: false,
+      shellRightTabStyle: 'minimal',
+      shellLaunchpadShowSearch: false,
+      shellLaunchpadCompact: true,
+      shellCanvasHeaderMode: 'hidden',
+      shellStatusBarVisible: false,
+      shellCornerRadius: 0,
+      shellShowHairlines: false,
+    },
+  },
+]
+
+export const DEFAULT_SHELL_LAYOUT_PATCH: Partial<UiCustomization> =
+  SHELL_LAYOUT_PRESETS.find((preset) => preset.id === 'zen')!.patch
+
+export function isShellPresetActive(
+  ui: UiCustomization,
+  patch: Partial<UiCustomization>,
+): boolean {
+  return (Object.keys(patch) as Array<keyof UiCustomization>).every((k) => ui[k] === patch[k])
 }
 
 export function WorkbenchShellControls({
@@ -799,7 +859,42 @@ export function WorkbenchShellControls({
 
   return (
     <div className={cn('flex flex-col', compact ? 'gap-3.5' : 'gap-5')}>
-      {/* Left Activity Rail & Frame Chrome */}
+      {/* 1. One-click Workbench Shell Presets */}
+      <div className="flex flex-col gap-1.5">
+        <div className={cn('font-medium text-foreground', compact ? 'text-[11.5px]' : 'text-[13px]')}>
+          {t('settings:appearance.workbench.shellPresetsTitle')}
+        </div>
+        <div className={cn('grid gap-2', compact ? 'grid-cols-3' : 'grid-cols-1 sm:grid-cols-3')}>
+          {SHELL_LAYOUT_PRESETS.map((preset) => {
+            const active = isShellPresetActive(ui, preset.patch)
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onUiChange(preset.patch)}
+                className={cn(
+                  'flex flex-col items-start rounded-lg border p-2.5 text-left transition-all',
+                  active
+                    ? 'border-[var(--brand)] bg-[var(--brand)]/10 text-foreground'
+                    : 'border-border/75 bg-background/60 text-muted-foreground hover:border-border hover:text-foreground',
+                )}
+              >
+                <span className="text-[12px] font-medium text-foreground">
+                  {t(`settings:appearance.workbench.shellPresets.${preset.id}`)}
+                </span>
+                {!compact ? (
+                  <span className="mt-0.5 text-[11px] leading-snug text-foreground-secondary/80">
+                    {t(`settings:appearance.workbench.shellPresets.${preset.id}Hint`)}
+                  </span>
+                ) : null}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* 2. Left Activity Rail & Frame Chrome */}
       <div className="flex flex-col gap-2">
         <div className={sectionTitleCls}>{t('settings:appearance.workbench.shellGroupChrome')}</div>
         <div className={cn('grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2')}>

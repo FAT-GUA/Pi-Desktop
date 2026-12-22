@@ -26,6 +26,8 @@ export { Seg }
 import { btnCompact } from './settings-controls'
 import {
   DEFAULT_SHELL_LAYOUT_PATCH,
+  SHELL_LAYOUT_PRESETS,
+  isShellPresetActive,
   SLOT_BY_TOOLBAR_ITEM,
   ToolbarItemIcon,
   isToolbarItemHidden,
@@ -98,6 +100,7 @@ const W = 'settings:appearance.workbench'
 
 export function AppearanceLayoutSections({ ui, onUiChange }: UiProps) {
   const { t } = useTranslation()
+  const activePreset = SHELL_LAYOUT_PRESETS.find((p) => isShellPresetActive(ui, p.patch))
   return (
     <>
       <SettingsSection
@@ -110,8 +113,23 @@ export function AppearanceLayoutSections({ ui, onUiChange }: UiProps) {
           </button>
         }
       >
-        <SettingRow label={t(`${W}.shellPresetsTitle`)}>
-          <span className="text-[12px] text-foreground-secondary">{t(`${W}.shellPresets.zen`)}</span>
+        <SettingRow
+          label={t(`${W}.shellPresetsTitle`)}
+          description={activePreset ? t(`${W}.shellPresets.${activePreset.id}Hint`) : t('settings:appearance.layoutCustom')}
+        >
+          <Seg
+            label={t(`${W}.shellPresetsTitle`)}
+            value={activePreset?.id ?? ('' as string)}
+            onChange={(id) => {
+              const p = SHELL_LAYOUT_PRESETS.find((x) => x.id === id)
+              if (p) onUiChange(p.patch)
+            }}
+            options={SHELL_LAYOUT_PRESETS.map((p) => ({
+              id: p.id as string,
+              label: t(`${W}.shellPresets.${p.id}`),
+              title: t(`${W}.shellPresets.${p.id}Hint`),
+            }))}
+          />
         </SettingRow>
       </SettingsSection>
 
