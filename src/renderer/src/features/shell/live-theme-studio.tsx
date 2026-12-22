@@ -51,7 +51,6 @@ import {
   WorkbenchComposerControls,
   WorkbenchCssInspectorControls,
   WorkbenchReadingControls,
-  WorkbenchShellControls,
 } from '@renderer/features/settings/workbench-customizer-controls'
 import { presetsFor, presetVariant } from '@renderer/lib/theme/presets'
 import { Switch } from '@renderer/components/ui/switch'
@@ -82,7 +81,7 @@ const DEFAULT_FALLBACK: Record<ThemeVariantKey, ThemeVariant> = {
   },
 }
 
-type StudioTab = 'shell' | 'workbench' | 'theme' | 'css'
+type StudioTab = 'workbench' | 'theme' | 'css'
 
 interface StudioSnapshot {
   theme: CustomTheme
@@ -108,7 +107,7 @@ export function LiveThemeStudio({
   const panelRef = useRef<HTMLElement>(null)
   const dragStateRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
-  const [tab, setTab] = useState<StudioTab>('shell')
+  const [tab, setTab] = useState<StudioTab>('workbench')
 
   const [snapshot, setSnapshot] = useState<StudioSnapshot>({
     theme: {},
@@ -362,7 +361,7 @@ export function LiveThemeStudio({
 
       {/* Category Tabs */}
       <div className="grid grid-cols-4 gap-1 border-b border-border/55 bg-[var(--bg-1)]/45 px-2.5 py-1.5 text-[11px]">
-        {(['shell', 'workbench', 'theme', 'css'] as const).map((tabKey) => (
+        {(['workbench', 'theme', 'css'] as const).map((tabKey) => (
           <button
             key={tabKey}
             type="button"
@@ -386,9 +385,6 @@ export function LiveThemeStudio({
 
       {/* Scrollable Body */}
       <div className="studio-thin-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3.5 py-3 text-[11.5px]">
-        {tab === 'shell' && (
-          <WorkbenchShellControls compact ui={workingUi} onUiChange={updateUi} />
-        )}
 
         {tab === 'workbench' && (
           <>

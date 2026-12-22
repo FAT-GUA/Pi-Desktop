@@ -8,7 +8,6 @@ import type { RightPanelCatalogItem } from '@shared/right-panels'
 import { SettingsPageHeader } from '@renderer/features/settings/settings-shell'
 import { SettingRow, SettingsSection, Toggle } from '@renderer/features/settings/settings-page-shared'
 import { btnOutline } from '@renderer/features/settings/settings-controls'
-import { useUIStore } from '@renderer/stores/ui-store'
 
 export function RightPanelsSettings() {
   const { t } = useTranslation()
@@ -21,8 +20,6 @@ export function RightPanelsSettings() {
   } = useSettingsDraft()
 
   const { rightPanelCatalog: catalog, rightPanelPrefs: prefs, rightPanelOrder: order } = draft
-  const railIcons = useUIStore((s) => s.rightPanelRailIcons)
-  const setRailIcons = useUIStore((s) => s.setRightPanelRailIcons)
   const [dragId, setDragId] = useState<string | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
 
@@ -66,14 +63,6 @@ export function RightPanelsSettings() {
         }
       />
 
-      <SettingsSection title={t('settings:rightPanels.behaviorSection')}>
-        <SettingRow
-          label={t('settings:rightPanels.railIcons')}
-          description={t('settings:rightPanels.railIconsDesc')}
-        >
-          <Toggle on={railIcons} onChange={setRailIcons} />
-        </SettingRow>
-      </SettingsSection>
 
       <SettingsSection
         title={t('settings:rightPanels.listSection')}

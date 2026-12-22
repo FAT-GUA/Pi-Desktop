@@ -15,8 +15,6 @@ import {
   COMPOSER_WORKTREE_MODES,
   DEFAULT_UI_CUSTOMIZATION,
   MID_TURN_PROSE_STYLES,
-  SHELL_ACTIVITY_RAIL_STYLES,
-  SHELL_RIGHT_TAB_STYLES,
   type ComposerToolbarItemId,
   type UiCustomization,
 } from '@shared/ui-customization'
@@ -25,9 +23,6 @@ import { Seg, SettingRow, SettingsSection } from './settings-page-shared'
 export { Seg }
 import { btnCompact } from './settings-controls'
 import {
-  DEFAULT_SHELL_LAYOUT_PATCH,
-  SHELL_LAYOUT_PRESETS,
-  isShellPresetActive,
   SLOT_BY_TOOLBAR_ITEM,
   ToolbarItemIcon,
   isToolbarItemHidden,
@@ -97,157 +92,6 @@ function SwitchRow({
 }
 
 const W = 'settings:appearance.workbench'
-
-export function AppearanceLayoutSections({ ui, onUiChange }: UiProps) {
-  const { t } = useTranslation()
-  const activePreset = SHELL_LAYOUT_PRESETS.find((p) => isShellPresetActive(ui, p.patch))
-  return (
-    <>
-      <SettingsSection
-        title={t(`${W}.shellSectionTitle`)}
-        description={t(`${W}.shellSectionDesc`)}
-        action={
-          <button type="button" className={btnCompact} onClick={() => onUiChange(DEFAULT_SHELL_LAYOUT_PATCH)}>
-            <RotateCcw className="h-3 w-3" />
-            {t(`${W}.resetDefault`)}
-          </button>
-        }
-      >
-        <SettingRow
-          label={t(`${W}.shellPresetsTitle`)}
-          description={activePreset ? t(`${W}.shellPresets.${activePreset.id}Hint`) : t('settings:appearance.layoutCustom')}
-        >
-          <Seg
-            label={t(`${W}.shellPresetsTitle`)}
-            value={activePreset?.id ?? ('' as string)}
-            onChange={(id) => {
-              const p = SHELL_LAYOUT_PRESETS.find((x) => x.id === id)
-              if (p) onUiChange(p.patch)
-            }}
-            options={SHELL_LAYOUT_PRESETS.map((p) => ({
-              id: p.id as string,
-              label: t(`${W}.shellPresets.${p.id}`),
-              title: t(`${W}.shellPresets.${p.id}Hint`),
-            }))}
-          />
-        </SettingRow>
-      </SettingsSection>
-
-      <SettingsSection title={t(`${W}.shellGroupChrome`)}>
-        <SwitchRow
-          slot="shell-top-bar"
-          label={t(`${W}.shellTopBarCompact`)}
-          description={t(`${W}.shellTopBarCompactDesc`)}
-          checked={ui.shellTopBarCompact}
-          onChange={(shellTopBarCompact) => onUiChange({ shellTopBarCompact })}
-        />
-        <SwitchRow
-          slot="shell-status-bar"
-          label={t(`${W}.shellStatusBarVisible`)}
-          description={t(`${W}.shellStatusBarVisibleDesc`)}
-          checked={ui.shellStatusBarVisible}
-          onChange={(shellStatusBarVisible) => onUiChange({ shellStatusBarVisible })}
-        />
-        {ui.shellStatusBarVisible ? (
-          <SwitchRow
-            slot="shell-status-bar"
-            label={t(`${W}.shellStatusBarCompact`)}
-            description={t(`${W}.shellStatusBarCompactDesc`)}
-            checked={ui.shellStatusBarCompact}
-            onChange={(shellStatusBarCompact) => onUiChange({ shellStatusBarCompact })}
-          />
-        ) : null}
-        <SettingRow label={t(`${W}.shellCornerRadius`)}>
-          <Range
-            label={t(`${W}.shellCornerRadius`)}
-            value={ui.shellCornerRadius}
-            min={0}
-            max={20}
-            step={2}
-            format={(n) => `${n}px`}
-            onChange={(shellCornerRadius) => onUiChange({ shellCornerRadius })}
-            onReset={() => onUiChange({ shellCornerRadius: DEFAULT_UI_CUSTOMIZATION.shellCornerRadius })}
-          />
-        </SettingRow>
-        <SwitchRow
-          label={t(`${W}.shellShowHairlines`)}
-          description={t(`${W}.shellShowHairlinesDesc`)}
-          checked={ui.shellShowHairlines}
-          onChange={(shellShowHairlines) => onUiChange({ shellShowHairlines })}
-        />
-      </SettingsSection>
-
-      <SettingsSection title={t(`${W}.shellGroupHeaderSidebar`)}>
-        <SwitchRow
-          slot="main-chat-header"
-          label={t(`${W}.shellChatHeaderVisible`)}
-          description={t(`${W}.shellChatHeaderVisibleDesc`)}
-          checked={ui.shellChatHeaderVisible}
-          onChange={(shellChatHeaderVisible) => onUiChange({ shellChatHeaderVisible })}
-        />
-        {ui.shellChatHeaderVisible ? (
-          <>
-            <SwitchRow
-              slot="chat-header-title"
-              label={t(`${W}.shellChatHeaderShowTitle`)}
-              checked={ui.shellChatHeaderShowTitle}
-              onChange={(shellChatHeaderShowTitle) => onUiChange({ shellChatHeaderShowTitle })}
-            />
-            <SwitchRow
-              slot="chat-header-branch"
-              label={t(`${W}.shellChatHeaderShowBranch`)}
-              checked={ui.shellChatHeaderShowBranch}
-              onChange={(shellChatHeaderShowBranch) => onUiChange({ shellChatHeaderShowBranch })}
-            />
-            <SwitchRow
-              slot="header-diff-toggle"
-              label={t(`${W}.shellChatHeaderShowDiff`)}
-              checked={ui.shellChatHeaderShowDiff}
-              onChange={(shellChatHeaderShowDiff) => onUiChange({ shellChatHeaderShowDiff })}
-            />
-          </>
-        ) : null}
-        <SwitchRow
-          slot="sidebar-header"
-          label={t(`${W}.shellSidebarShowBrand`)}
-          description={t(`${W}.shellSidebarShowBrandDesc`)}
-          checked={ui.shellSidebarShowBrand}
-          onChange={(shellSidebarShowBrand) => onUiChange({ shellSidebarShowBrand })}
-        />
-        <SwitchRow
-          slot="sidebar-new-chat"
-          label={t(`${W}.shellSidebarShowNewChat`)}
-          checked={ui.shellSidebarShowNewChat}
-          onChange={(shellSidebarShowNewChat) => onUiChange({ shellSidebarShowNewChat })}
-        />
-      </SettingsSection>
-
-      <SettingsSection title={t(`${W}.shellGroupRightPanels`)}>
-        <SettingRow label={t(`${W}.shellRightTabStyleLabel`)} hoverSlot="right-dock-tabs">
-          <Seg
-            value={ui.shellRightTabStyle}
-            onChange={(shellRightTabStyle) => onUiChange({ shellRightTabStyle })}
-            options={SHELL_RIGHT_TAB_STYLES.map((id) => ({ id, label: t(`${W}.shellRightTabStyles.${id}`) }))}
-          />
-        </SettingRow>
-        <SwitchRow
-          slot="right-dock-launchpad"
-          label={t(`${W}.shellLaunchpadShowSearch`)}
-          description={t(`${W}.shellLaunchpadShowSearchDesc`)}
-          checked={ui.shellLaunchpadShowSearch}
-          onChange={(shellLaunchpadShowSearch) => onUiChange({ shellLaunchpadShowSearch })}
-        />
-        <SwitchRow
-          slot="right-dock-launchpad"
-          label={t(`${W}.shellLaunchpadCompact`)}
-          description={t(`${W}.shellLaunchpadCompactDesc`)}
-          checked={ui.shellLaunchpadCompact}
-          onChange={(shellLaunchpadCompact) => onUiChange({ shellLaunchpadCompact })}
-        />
-      </SettingsSection>
-    </>
-  )
-}
 
 function ToolbarOrder({ ui, onUiChange }: UiProps) {
   const { t } = useTranslation()

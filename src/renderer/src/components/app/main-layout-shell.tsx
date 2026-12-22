@@ -4,7 +4,6 @@ import { isStageRightPanelId } from '@shared/right-panels'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { resolveOpenTabIds, resolveVisibleDockPanels, useRightDockStore } from '@renderer/stores/right-dock-store'
 import { PanelResizeEdge } from '@renderer/components/app/panel-resize-edge'
-import { RightPanelCollapsedRail } from '@renderer/components/app/right-panel-collapsed-rail'
 import { isRightPanelHidden } from '@renderer/lib/right-panel-visibility'
 
 const RIGHT_COLLAPSED_RAIL_PX = 40
@@ -36,7 +35,6 @@ export function MainLayoutShell({
   const rightExpandedOnNarrow = useUIStore((s) => s.rightPanelExpandedOnNarrow)
   const rightWidth = useUIStore((s) => s.rightPanelWidth)
   const rightBrowserWidth = useUIStore((s) => s.rightPanelBrowserWidth)
-  const railIcons = useUIStore((s) => s.rightPanelRailIcons) && right != null
   const activePanel = useUIStore((s) => s.activePanel)
   const rightPanelCatalog = useUIStore((s) => s.rightPanelCatalog)
   const rightPanelOrder = useUIStore((s) => s.rightPanelOrder)
@@ -77,7 +75,7 @@ export function MainLayoutShell({
   const minRight = stageShowingInDock ? MIN_STAGE : MIN_RIGHT_PANEL_PX
   const focusOnly = !rightCollapsed && layoutWidth < minRight + MIN_CENTER_GAP
   const filesChatPreview = !rightCollapsed && (focusOnly || filesPreviewChatExpand || browserChatExpand || canvasChatExpand)
-  const railPx = rightCollapsed && railIcons ? RIGHT_COLLAPSED_RAIL_PX : 0
+  const railPx = 0
   const spaceForLeft = layoutWidth - MIN_CENTER_GAP - (rightCollapsed ? railPx : minRight)
   const leftHidden = leftCollapsed || spaceForLeft < MIN_SIDEBAR_PX
   const effectiveLeft = leftHidden ? 0 : Math.min(leftWidth, spaceForLeft, Math.round(layoutWidth * 0.4))
@@ -201,7 +199,7 @@ export function MainLayoutShell({
         filesChatPreview && 'shell-files-chat-preview',
         leftDragging && 'shell-left-dragging',
         rightDragging && 'shell-right-dragging',
-        rightCollapsed && !filesChatPreview && (railIcons ? 'shell-right-rail-only' : 'shell-right-hidden-clean'),
+        rightCollapsed && !filesChatPreview && 'shell-right-hidden-clean',
       )}
       style={{
         gridTemplateColumns: gridCols,
@@ -251,9 +249,7 @@ export function MainLayoutShell({
         {!rightCollapsed && !filesChatPreview ? (
           <PanelResizeEdge side="right" dragging={rightDragging} onMouseDown={startRightDrag} />
         ) : null}
-        {rightCollapsed && !filesChatPreview ? (
-          railIcons ? <RightPanelCollapsedRail /> : null
-        ) : (
+        {rightCollapsed && !filesChatPreview ? null : (
           <div className="shell-track-inner flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {right}
           </div>

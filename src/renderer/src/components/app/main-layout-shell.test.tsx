@@ -107,13 +107,6 @@ describe('MainLayoutShell window-resize adaptation', () => {
     expect(gridColumns()).toBe('260px minmax(0, 1fr) 0px')
   })
 
-  it('keeps the icon rail when the setting is on', () => {
-    useUIStore.setState({ rightPanelCollapsed: true, rightPanelRailIcons: true })
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1400 })
-    render(<MainLayoutShell left={<div />} center={<div />} right={<div />} />)
-    expect(gridColumns()).toBe('260px minmax(0, 1fr) 40px')
-    useUIStore.setState({ rightPanelRailIcons: false })
-  })
 
   it('adapts persisted oversized widths on mount without writing them back', () => {
     useUIStore.setState({ sidebarWidth: 360, rightPanelWidth: 500 })

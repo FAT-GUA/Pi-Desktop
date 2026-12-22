@@ -66,13 +66,9 @@ function writeSectionOpen(open: boolean): void {
 export function ProjectSidebar({
   onOpenProject,
   openProjectLabel,
-  activeMainPage = 'chat',
-  onSelectMainPage,
 }: {
   onOpenProject: () => void
   openProjectLabel: string
-  activeMainPage?: 'chat' | 'plugins'
-  onSelectMainPage?: (page: 'chat' | 'plugins') => void
 }) {
   const { t } = useTranslation()
   const collapsed = useUIStore((s) => s.sidebarCollapsed)
@@ -486,7 +482,6 @@ export function ProjectSidebar({
   }
 
   const handleNewSandboxDialog = () => {
-    onSelectMainPage?.('chat')
     enterBlankSession('ephemeral-sandbox')
     void import('@renderer/lib/composer-run-display').then((m) => m.refreshComposerRunDisplay())
   }
@@ -514,7 +509,6 @@ export function ProjectSidebar({
 
   const handleNewSessionInProject = async (workspacePath: string) => {
     if (!workspacePath || isSandboxPath(workspacePath)) return
-    onSelectMainPage?.('chat')
     try {
       if (!workspacePathsEqual(workspacePath, currentWorkspace)) {
         await activateWorkspace(workspacePath, { preferHome: true })
@@ -691,8 +685,7 @@ export function ProjectSidebar({
   // Keep pinned conversations visible in place inside their own section too (never vanish from source list).
   const sortedVisibleSandboxes = visibleSandboxes
 
-  const isPluginsActive = activeMainPage === 'plugins'
-  const isNewChatActive = !isPluginsActive && !historySessionFile && timelineEmpty && !historyLoading
+  const isNewChatActive = !historySessionFile && timelineEmpty && !historyLoading
 
   if (collapsed) {
     return (
@@ -708,18 +701,6 @@ export function ProjectSidebar({
           )}
         >
           <Plus className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => onSelectMainPage?.(isPluginsActive ? 'chat' : 'plugins')}
-          title={t('common:nav.plugins')}
-          aria-current={isPluginsActive ? 'page' : undefined}
-          className={cn(
-            'chrome-icon-btn flex h-8 w-8 items-center justify-center rounded-lg',
-            isPluginsActive && 'bg-foreground/[0.08] text-foreground',
-          )}
-        >
-          <Plug className="h-4 w-4" />
         </button>
         <button
           type="button"
@@ -866,21 +847,6 @@ export function ProjectSidebar({
               </button>
               {!showBrand ? renderSearchTrigger() : null}
             </div>
-            <button
-              type="button"
-              data-pi-slot="sidebar-plugins"
-              aria-current={isPluginsActive ? 'page' : undefined}
-              onClick={() => onSelectMainPage?.('plugins')}
-              className={cn(
-                'nav-row flex h-[34px] w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors',
-                isPluginsActive
-                  ? 'nav-row-active font-medium text-foreground'
-                  : 'text-foreground/90 hover:text-foreground',
-              )}
-            >
-              <Plug className="h-[15px] w-[15px] shrink-0 text-foreground-secondary/85" strokeWidth={1.65} />
-              <span className="truncate">{t('common:nav.plugins')}</span>
-            </button>
           </div>
         ) : null}
 
@@ -1047,10 +1013,9 @@ export function ProjectSidebar({
                   <SandboxDialogRow
                     key={box.path}
                     box={box}
-                    active={!isPluginsActive && box.path === currentWorkspace && !ephemeralSandboxDraft}
+                    active={box.path === currentWorkspace && !ephemeralSandboxDraft}
                     onOpen={() => {
-                      onSelectMainPage?.('chat')
-                      void openSandboxDialog(box)
+                                        void openSandboxDialog(box)
                     }}
                     onContextMenu={(e) => sandboxMenu.open(e, box)}
                   />

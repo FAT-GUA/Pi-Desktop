@@ -17,7 +17,6 @@ import {
   WorkbenchComposerControls,
   WorkbenchCssInspectorControls,
   WorkbenchReadingControls,
-  WorkbenchShellControls,
   reorderToolbarItems,
 } from '../workbench-customizer-controls'
 
@@ -174,29 +173,4 @@ describe('Interactive Workbench Controls', () => {
     expect(cssState.css).toContain('[data-pi-slot="composer-model-strip"]')
   })
 
-  it('uses the immersive shell defaults and toggles shell visibility options', () => {
-    let latest: UiCustomization = DEFAULT_UI_CUSTOMIZATION
-    function ShellHarness() {
-      const [ui, setUi] = useState<UiCustomization>(DEFAULT_UI_CUSTOMIZATION)
-      return (
-        <WorkbenchShellControls
-          ui={ui}
-          onUiChange={(p) => {
-            const next = normalizeUiCustomization({ ...ui, ...p })
-            latest = next
-            setUi(next)
-          }}
-        />
-      )
-    }
-    render(<ShellHarness />)
-    expect(latest.shellActivityRailVisible).toBe(false)
-    expect(latest.shellChatHeaderVisible).toBe(false)
-    expect(latest.shellStatusBarVisible).toBe(false)
-    expect(latest.shellCanvasHeaderMode).toBe('hidden')
-    expect(latest.shellCornerRadius).toBe(0)
-    expect(latest.shellShowHairlines).toBe(false)
-    fireEvent.click(screen.getByRole('switch', { name: 'settings:appearance.workbench.shellTopBarCompact' }))
-    expect(latest.shellTopBarCompact).toBe(false)
-  })
 })

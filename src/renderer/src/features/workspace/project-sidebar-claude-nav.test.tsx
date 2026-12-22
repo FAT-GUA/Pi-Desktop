@@ -45,25 +45,21 @@ beforeEach(() => {
 })
 
 describe('Claude-style top sidebar nav & project picker', () => {
-  it('shows New and Plugins rows, highlights New on blank chat, and omits pending session row', async () => {
-    const onSelectPage = vi.fn()
+  it('shows New row, highlights New on blank chat, and omits pending session row', async () => {
+    useUIStore.setState({ uiCustomization: { ...useUIStore.getState().uiCustomization, shellSidebarShowNewChat: true } })
     const { container } = render(
       <ProjectSidebar
         onOpenProject={() => {}}
         openProjectLabel="Open folder"
-        activeMainPage="chat"
-        onSelectMainPage={onSelectPage}
       />,
     )
 
     const newBtn = screen.getByRole('button', { name: 'New' })
-    const pluginsBtn = screen.getByRole('button', { name: 'Plugins' })
     expect(newBtn).toHaveAttribute('aria-current', 'page')
-    expect(pluginsBtn).not.toHaveAttribute('aria-current')
     expect(container.querySelector('.sidebar-pending-row')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Plugins' })).toBeNull()
 
-    fireEvent.click(pluginsBtn)
-    expect(onSelectPage).toHaveBeenCalledWith('plugins')
+    fireEvent.click(newBtn)
 
     fireEvent.click(newBtn)
     await waitFor(() => expect(useUIStore.getState().ephemeralSandboxDraft).toBe(true))

@@ -119,9 +119,6 @@ const LiveThemeStudio = lazy(() =>
 const ProjectHomeView = lazy(() =>
   import('@renderer/components/app/project-home-view').then((m) => ({ default: m.ProjectHomeView })),
 )
-const PluginsHubPage = lazy(() =>
-  import('@renderer/features/plugins/plugins-hub-page').then((m) => ({ default: m.PluginsHubPage })),
-)
 
 function ShellSuspenseFallback({ label }: { label: string }) {
   return <EmptyState compact title={label} className="min-h-[12rem]" />
@@ -140,7 +137,6 @@ export default function App() {
   if (!performance.getEntriesByName('pi:app-render').length) performance.mark('pi:app-render')
   const { t } = useTranslation()
   const [view, setView] = useState<View>('main')
-  const [mainPage, setMainPage] = useState<'chat' | 'plugins'>('chat')
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [studioOpen, setStudioOpen] = useState(false)
@@ -162,19 +158,9 @@ export default function App() {
   useTerminalShortcut()
   const ephemeralSandboxDraft = useUIStore((s) => s.ephemeralSandboxDraft)
   const [workspaceTitle, setWorkspaceTitle] = useState<string | undefined>()
-  const canUseTree = view === 'main' && mainPage === 'chat' && (!!currentWorkspace || ephemeralSandboxDraft)
+  const canUseTree = view === 'main' && (!!currentWorkspace || ephemeralSandboxDraft)
   const { treeOpen, setTreeOpen, forkOpen, setForkOpen } = useDoubleEscapeTree(canUseTree)
   const [forkSource, setForkSource] = useState<ForkSource | undefined>()
-
-  useEffect(() => {
-    setMainPage('chat')
-  }, [currentWorkspace, historySessionFile, ephemeralSandboxDraft])
-
-  useEffect(() => {
-    const onShowChat = () => setMainPage('chat')
-    window.addEventListener(SHOW_CHAT_PAGE_EVENT, onShowChat)
-    return () => window.removeEventListener(SHOW_CHAT_PAGE_EVENT, onShowChat)
-  }, [])
 
   useEffect(() => {
     if (ephemeralSandboxDraft) {
@@ -381,7 +367,6 @@ export default function App() {
     const onOpenSession = (e: Event) => {
       const d = (e as CustomEvent<{ workspaceId?: string; sessionFile?: string; entryId?: string }>).detail
       setView('main')
-      setMainPage('chat')
       void handleNotificationOpenSession({ ok: true, workspaceId: d?.workspaceId, sessionFile: d?.sessionFile }).then(
         () => {
           if (d?.entryId && !d.entryId.startsWith('@line:')) {
@@ -433,8 +418,7 @@ export default function App() {
     try {
       const res = await window.piDesktop.invoke('ipc:dialog:openDirectory')
       if (res?.path) {
-        setMainPage('chat')
-        await activateWorkspace(res.path, { preferHome: true })
+          await activateWorkspace(res.path, { preferHome: true })
       }
     } catch (e) {
       console.error('[App] Failed to open project:', e)
@@ -555,21 +539,12 @@ export default function App() {
                   <ProjectSidebar
                     onOpenProject={handleOpenProject}
                     openProjectLabel={t('sidebar.openProject')}
-                    activeMainPage={mainPage}
-                    onSelectMainPage={setMainPage}
                   />
                 </div>
                 <SidebarActiveSessionsDrawer />
               </Sidebar>
             }
             center={
-              mainPage === 'plugins' ? (
-                <MainColumnWithTimelineScroll className="h-full">
-                  <Suspense fallback={<ShellSuspenseFallback label={t('common:loading')} />}>
-                    <PluginsHubPage />
-                  </Suspense>
-                </MainColumnWithTimelineScroll>
-              ) : (
                 <SplitView>
                   <MainColumnWithTimelineScroll className="h-full">
                     <MainChatHeader
@@ -605,9 +580,8 @@ export default function App() {
                     </div>
                   </MainColumnWithTimelineScroll>
                 </SplitView>
-              )
             }
-            right={mainPage === 'plugins' ? null : (
+            right={(
               <RightPanel>
                 <RightDock
                   panels={PANELS}
