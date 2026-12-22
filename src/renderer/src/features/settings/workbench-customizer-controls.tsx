@@ -310,52 +310,17 @@ export function WorkbenchComposerControls({
   compact?: boolean
 }) {
   const { t } = useTranslation()
-  const [dragIndex, setDragIndex] = useState<number | null>(null)
-  const [overIndex, setOverIndex] = useState<number | null>(null)
 
   useEffect(() => () => highlightPiSlot(null), [])
 
-  const order = ui.composerToolbarOrder
 
-  const handleDragStart = (e: DragEvent<HTMLDivElement>, idx: number) => {
-    setDragIndex(idx)
-    e.dataTransfer.effectAllowed = 'move'
-    e.dataTransfer.setData('text/plain', String(idx))
-  }
 
-  const handleDragOver = (e: DragEvent<HTMLDivElement>, idx: number) => {
-    e.preventDefault()
-    e.dataTransfer.dropEffect = 'move'
-    if (overIndex !== idx) setOverIndex(idx)
-  }
 
-  const handleDrop = (e: DragEvent<HTMLDivElement>, targetIdx: number) => {
-    e.preventDefault()
-    const srcIdx = dragIndex ?? Number(e.dataTransfer.getData('text/plain'))
-    if (Number.isFinite(srcIdx) && srcIdx !== targetIdx) {
-      onUiChange({ composerToolbarOrder: reorderToolbarItems(order, srcIdx, targetIdx) })
-    }
-    setDragIndex(null)
-    setOverIndex(null)
-  }
 
-  const moveBy = (idx: number, delta: -1 | 1) => {
-    const nextIdx = idx + delta
-    if (nextIdx < 0 || nextIdx >= order.length) return
-    onUiChange({ composerToolbarOrder: reorderToolbarItems(order, idx, nextIdx) })
-  }
 
-  const isDefaultOrder = order.join(',') === COMPOSER_TOOLBAR_ITEMS.join(',')
 
-  const renderItemIcon = (id: ComposerToolbarItemId) => <ToolbarItemIcon id={id} />
 
-  const renderItemModeControl = (id: ComposerToolbarItemId) => {
-    const spec = toolbarItemModeSpec(id, ui, t)
-    if (!spec) return null
-    return <SegmentedPills compact value={spec.value} onChange={(v) => onUiChange(spec.patch(v))} options={spec.options} />
-  }
 
-  const isItemHidden = (id: ComposerToolbarItemId): boolean => isToolbarItemHidden(id, ui)
 
   return (
     <div className={cn('flex flex-col', compact ? 'gap-3.5' : 'gap-5')}>
@@ -438,154 +403,6 @@ export function WorkbenchComposerControls({
               label: t(`settings:appearance.workbench.composerAccessory.${m}`),
             }))}
           />
-        </div>
-      </div>
-
-      {/* 3. Interactive Drag-and-Drop Toolbar Customizer */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className={cn('font-medium text-foreground', compact ? 'text-[11.5px]' : 'text-sm')}>
-              {t('settings:appearance.workbench.toolbarOrderTitle')}
-            </div>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground/75">
-              {t('settings:appearance.workbench.toolbarOrderHint')}
-            </p>
-          </div>
-          {!isDefaultOrder && (
-            <button
-              type="button"
-              onClick={() => onUiChange({ composerToolbarOrder: [...COMPOSER_TOOLBAR_ITEMS] })}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              <RotateCcw className="h-3 w-3" />
-              <span>{t('settings:appearance.workbench.resetToolbarOrder')}</span>
-            </button>
-          )}
-        </div>
-
-        {/* Live Miniature Preview Strip */}
-        <div
-          aria-hidden
-          className="flex min-h-[34px] items-center gap-1.5 rounded-lg border border-dashed border-border/80 bg-[var(--bg-1)]/50 px-2.5 py-1.5 text-[10.5px]"
-        >
-          {order.map((id) => {
-            if (id === 'spacer') {
-              return <div key="spacer" className="min-w-2 flex-1 border-b border-dotted border-border/70" />
-            }
-            if (isItemHidden(id)) return null
-            const shortName = t(`settings:appearance.workbench.toolbarItems.${id}`).split('（')[0].split('(')[0].trim()
-            return (
-              <span
-                key={id}
-                className="inline-flex items-center gap-1 rounded border border-border/65 bg-background px-1.5 py-0.5 text-foreground-secondary shadow-2xs"
-              >
-                {renderItemIcon(id)}
-                <span className="max-w-[76px] truncate">{shortName}</span>
-              </span>
-            )
-          })}
-          <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-foreground text-[9px] text-background">
-            ➤
-          </span>
-        </div>
-
-        {/* Sortable Item List */}
-        <div role="list" className="flex flex-col gap-1.5">
-          {order.map((id, index) => {
-            const isSpacer = id === 'spacer'
-            const hidden = isItemHidden(id)
-            const slot = SLOT_BY_TOOLBAR_ITEM[id]
-            return (
-              <div
-                key={id}
-                role="listitem"
-                data-toolbar-item={id}
-                draggable
-                onDragStart={(e) => handleDragStart(e, index)}
-                onDragOver={(e) => handleDragOver(e, index)}
-                onDragLeave={() => setOverIndex((cur) => (cur === index ? null : cur))}
-                onDrop={(e) => handleDrop(e, index)}
-                onDragEnd={() => {
-                  setDragIndex(null)
-                  setOverIndex(null)
-                }}
-                onMouseEnter={() => highlightPiSlot(slot)}
-                onMouseLeave={() => highlightPiSlot(null)}
-                className={cn(
-                  'flex flex-col gap-1.5 rounded-lg border px-2.5 py-2 transition-all',
-                  isSpacer
-                    ? 'border-dashed border-[var(--brand)]/40 bg-[var(--brand)]/[0.04]'
-                    : 'border-border/70 bg-background/75 hover:border-border',
-                  hidden && 'opacity-60',
-                  dragIndex === index && 'opacity-40',
-                  overIndex === index && dragIndex !== index && 'ring-2 ring-[var(--brand)]/55',
-                )}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <span
-                      className="shrink-0 cursor-grab text-muted-foreground/60 active:cursor-grabbing"
-                      title={t('settings:appearance.workbench.toolbarOrderTitle')}
-                    >
-                      <GripVertical className="h-3.5 w-3.5" />
-                    </span>
-                    {renderItemIcon(id)}
-                    <span className={cn('text-[12px] font-medium leading-snug', isSpacer ? 'text-[var(--brand)]' : 'text-foreground')}>
-                      {t(`settings:appearance.workbench.toolbarItems.${id}`)}
-                    </span>
-                  </div>
-
-                  <div className="inline-flex shrink-0 items-center gap-0.5">
-                    <button
-                      type="button"
-                      disabled={index === 0}
-                      aria-label={`${t('settings:appearance.workbench.moveUp')}: ${id}`}
-                      title={t('settings:appearance.workbench.moveUp')}
-                      onClick={() => moveBy(index, -1)}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-25"
-                    >
-                      <ArrowUp className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={index === order.length - 1}
-                      aria-label={`${t('settings:appearance.workbench.moveDown')}: ${id}`}
-                      title={t('settings:appearance.workbench.moveDown')}
-                      onClick={() => moveBy(index, 1)}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-25"
-                    >
-                      <ArrowDown className="h-3 w-3" />
-                    </button>
-                  </div>
-                </div>
-
-                {!isSpacer && (
-                  <div className="pl-5">
-                    {renderItemModeControl(id)}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-
-        {/* Auxiliary Switch: Live TPS */}
-        <div className={cn('mt-1 grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2')}>
-          <div
-            onMouseEnter={() => highlightPiSlot('composer-metrics')}
-            onMouseLeave={() => highlightPiSlot(null)}
-            className="flex items-center justify-between gap-3 rounded-lg border border-border/65 bg-background/60 px-3 py-2"
-          >
-            <div className="text-[12px] font-medium text-foreground">
-              {t('settings:appearance.workbench.composerTpsLabel')}
-            </div>
-            <Switch
-              checked={ui.composerShowTps}
-              aria-label={t('settings:appearance.workbench.composerTpsLabel')}
-              onCheckedChange={(composerShowTps) => onUiChange({ composerShowTps })}
-            />
-          </div>
         </div>
       </div>
 

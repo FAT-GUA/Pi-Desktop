@@ -1,7 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Send, Square, Upload, Plus } from '@renderer/components/icons'
-import { COMPOSER_TOOLBAR_ITEMS } from '@shared/ui-customization'
 import { formatShortcut, readShortcutBindings } from '@renderer/lib/shortcut-bindings'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { cn } from '@renderer/lib/utils'
@@ -410,7 +409,6 @@ export function Composer() {
     runComposerAbort,
   })
 
-  const toolbarOrder = useUIStore((s) => s.uiCustomization?.composerToolbarOrder ?? COMPOSER_TOOLBAR_ITEMS)
   const hasAttachments = attachments.length > 0
 
   return (
@@ -530,119 +528,106 @@ export function Composer() {
             })}
           </div>
         )}
-        <div className="relative flex flex-col gap-1 px-2.5 pb-2 pt-2">
-          <RichInput
-            ref={editorRef}
-            onKeyDown={handleKeyDown}
-            onPaste={attachmentHandlers.handlePaste}
-            onFocus={() => setComposerFocused(true)}
-            onBlur={() => {
-              inputHistory.onComposerBlur(text)
-              fileSearch.dismiss()
-              setComposerFocused(false)
-            }}
-            onInput={() => {
-              inputHistory.onUserEdit()
-              updateFromEditor()
-            }}
-            placeholder={
-              sessionPreview
-                ? t('composer:subagentPreviewReadOnly')
-                : ephemeralSandboxDraft && !currentWorkspace
-                  ? t('composer:firstMsgIsTitle')
-                  : canCompose
-                    ? t('composer:placeholder')
-                    : t('composer:selectProjectFirst')
-            }
+        <div className="relative flex items-center gap-1.5 px-2.5 py-1.5">
+          <button
+            type="button"
+            data-pi-slot="composer-attach-btn"
+            onClick={attachmentHandlers.pickAttachments}
             disabled={!canSendMessages}
-          />
-          <div data-pi-slot="composer-toolbar" className="composer-toolbar flex min-h-[30px] items-center gap-1.5">
-            {toolbarOrder.map((slotId) => {
-              switch (slotId) {
-                case 'attach':
-                  return (
-                    <button
-                      key="attach"
-                      type="button"
-                      data-pi-slot="composer-attach-btn"
-                      onClick={attachmentHandlers.pickAttachments}
-                      disabled={!canSendMessages}
-                      title={t('composer:addFile')}
-                      className="composer-toolbar-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-foreground-secondary/70 disabled:opacity-30"
-                    >
-                      <Plus className="h-[15px] w-[15px]" strokeWidth={2} />
-                    </button>
-                  )
-                case 'spacer':
-                  return <div key="spacer" data-pi-slot="composer-spacer" className="min-w-1 flex-1" />
-                case 'model':
-                  return canSendMessages ? (
-                    <ComposerModelStrip
-                      key="model"
-                      model={model}
-                      thinkingLevel={thinkingLevel}
-                      open={modelPickerOpen}
-                      onClick={() => {
-                        setThinkingPickerOpen(false)
-                        setModelPickerOpen(!modelPickerOpen)
-                      }}
-                    />
-                  ) : null
-                case 'metrics':
-                  return canCompose ? (
-                    <ComposerMetricsInline
-                      key="metrics"
-                      metrics={metrics}
-                      isRunning={showComposerStop || isRunning}
-                    />
-                  ) : null
-                default:
-                  return null
+            title={t('composer:addFile')}
+            className="composer-toolbar-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-foreground-secondary/70 disabled:opacity-30"
+          >
+            <Plus className="h-[15px] w-[15px]" strokeWidth={2} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <RichInput
+              ref={editorRef}
+              onKeyDown={handleKeyDown}
+              onPaste={attachmentHandlers.handlePaste}
+              onFocus={() => setComposerFocused(true)}
+              onBlur={() => {
+                inputHistory.onComposerBlur(text)
+                fileSearch.dismiss()
+                setComposerFocused(false)
+              }}
+              onInput={() => {
+                inputHistory.onUserEdit()
+                updateFromEditor()
+              }}
+              placeholder={
+                sessionPreview
+                  ? t('composer:subagentPreviewReadOnly')
+                  : ephemeralSandboxDraft && !currentWorkspace
+                    ? t('composer:firstMsgIsTitle')
+                    : canCompose
+                      ? t('composer:placeholder')
+                      : t('composer:selectProjectFirst')
               }
-            })}
-            <div data-pi-slot="composer-send-group" className="flex shrink-0 items-center gap-1.5">
-              {(() => {
-                const hasContent = !!text.trim() || hasAttachments
-                if (!showComposerStop) return null
-                return (
-                  <button
-                    type="button"
-                    data-pi-slot="composer-stop-btn"
-                    onClick={handleAbort}
-                    title={t('composer:stop')}
-                    aria-label={t('composer:stop')}
-                    className={cn(
-                      'composer-toolbar-send flex h-8 w-8 items-center justify-center rounded-md',
-                      hasContent
-                        ? 'text-foreground-secondary hover:bg-[var(--bg-hover)] hover:text-foreground'
-                        : 'bg-foreground text-background hover:bg-foreground/85',
-                    )}
-                  >
-                    <Square className="h-3 w-3 fill-current" />
-                  </button>
-                )
-              })()}
-              {(() => {
-                const hasContent = !!text.trim() || hasAttachments
-                if (showComposerStop && !hasContent) return null
-                return (
-                  <button
-                    type="button"
-                    data-pi-slot="composer-send-btn"
-                    onClick={handleSend}
-                    disabled={(!text.trim() && !hasAttachments) || !canSendMessages}
-                    title={showComposerStop ? t('composer:joinQueue') : t('composer:send')}
-                    className="composer-toolbar-send composer-send flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-25 disabled:pointer-events-none"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                  </button>
-                )
-              })()}
-            </div>
+              disabled={!canSendMessages}
+            />
+          </div>
+          <div data-pi-slot="composer-send-group" className="flex shrink-0 items-center gap-1.5">
+            {(() => {
+              const hasContent = !!text.trim() || hasAttachments
+              if (!showComposerStop) return null
+              return (
+                <button
+                  type="button"
+                  data-pi-slot="composer-stop-btn"
+                  onClick={handleAbort}
+                  title={t('composer:stop')}
+                  aria-label={t('composer:stop')}
+                  className={cn(
+                    'composer-toolbar-send flex h-8 w-8 items-center justify-center rounded-md',
+                    hasContent
+                      ? 'text-foreground-secondary hover:bg-[var(--bg-hover)] hover:text-foreground'
+                      : 'bg-foreground text-background hover:bg-foreground/85',
+                  )}
+                >
+                  <Square className="h-3 w-3 fill-current" />
+                </button>
+              )
+            })()}
+            {(() => {
+              const hasContent = !!text.trim() || hasAttachments
+              if (showComposerStop && !hasContent) return null
+              return (
+                <button
+                  type="button"
+                  data-pi-slot="composer-send-btn"
+                  onClick={handleSend}
+                  disabled={(!text.trim() && !hasAttachments) || !canSendMessages}
+                  title={showComposerStop ? t('composer:joinQueue') : t('composer:send')}
+                  className="composer-toolbar-send composer-send flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-25 disabled:pointer-events-none"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                </button>
+              )
+            })()}
           </div>
         </div>
       </div>
-      <ComposerContextStrip placement="below" />
+      <ComposerContextStrip
+        placement="below"
+        extraLeft={
+          <>
+            {canSendMessages ? (
+              <ComposerModelStrip
+                model={model}
+                thinkingLevel={thinkingLevel}
+                open={modelPickerOpen}
+                onClick={() => {
+                  setThinkingPickerOpen(false)
+                  setModelPickerOpen(!modelPickerOpen)
+                }}
+              />
+            ) : null}
+            {canCompose ? (
+              <ComposerMetricsInline metrics={metrics} isRunning={showComposerStop || isRunning} />
+            ) : null}
+          </>
+        }
+      />
       <ImageLightbox
         src={previewImage?.dataUrl ?? null}
         alt={previewImage?.name}

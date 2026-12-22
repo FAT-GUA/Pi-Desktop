@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   AlertTriangle,
@@ -31,8 +31,10 @@ interface BranchRef {
 
 export function ComposerContextStrip({
   placement = 'below',
+  extraLeft,
 }: {
   placement?: Exclude<ComposerContextPosition, 'hidden'>
+  extraLeft?: ReactNode
 }) {
   const { t } = useTranslation()
   const uiCustom = useUIStore((s) => s.uiCustomization)
@@ -529,12 +531,13 @@ export function ComposerContextStrip({
   ) : null
 
   const leftControls = (
-    <div className="flex min-w-0 items-center gap-1">
+    <div className="flex min-w-0 items-center gap-1.5">
       <ComposerProjectPicker
         isStatusBar={isStatusBar}
         isPill={isPill}
         popAlignRight={popAlignRight}
       />
+      {extraLeft}
       {worktreeNode}
     </div>
   )

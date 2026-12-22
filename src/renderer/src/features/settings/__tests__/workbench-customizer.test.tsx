@@ -17,7 +17,6 @@ import {
   WorkbenchComposerControls,
   WorkbenchCssInspectorControls,
   WorkbenchReadingControls,
-  reorderToolbarItems,
 } from '../workbench-customizer-controls'
 
 vi.mock('react-i18next', () => ({
@@ -102,14 +101,7 @@ describe('ui-customization schema & DOM applier', () => {
 })
 
 describe('Interactive Workbench Controls', () => {
-  it('reorders composer toolbar items via move buttons and drag-drop helper, and switches mid-prose style', () => {
-    expect(reorderToolbarItems(['attach', 'spacer', 'model', 'metrics'], 2, 0)).toEqual([
-      'model',
-      'attach',
-      'spacer',
-      'metrics',
-    ])
-
+  it('switches mid-prose style', () => {
     let latest: UiCustomization = DEFAULT_UI_CUSTOMIZATION
     function Harness() {
       const [ui, setUi] = useState<UiCustomization>(DEFAULT_UI_CUSTOMIZATION)
@@ -142,15 +134,6 @@ describe('Interactive Workbench Controls', () => {
     // Switch mid-turn prose style to 'muted'
     fireEvent.click(screen.getByRole('button', { name: 'settings:appearance.workbench.midProse.muted' }))
     expect(latest.midTurnProseStyle).toBe('muted')
-
-    // Move 'model' left across 'spacer'
-    const moveModelLeft = screen.getByRole('button', {
-      name: 'settings:appearance.workbench.moveUp: model',
-    })
-    fireEvent.click(moveModelLeft)
-    expect(latest.composerToolbarOrder.indexOf('model')).toBeLessThan(
-      latest.composerToolbarOrder.indexOf('spacer'),
-    )
 
   })
 

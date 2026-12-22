@@ -1,8 +1,9 @@
 import { NumberInput } from '@renderer/components/ui/number-input'
 import { useState, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown, ArrowUp, GripVertical, RotateCcw } from '@renderer/components/icons'
+
 import { Switch } from '@renderer/components/ui/switch'
+import { RotateCcw } from '@renderer/components/icons'
 import { cn } from '@renderer/lib/utils'
 import type { TimelineUserMessageStyle } from '@shared/timeline-settings'
 import {
@@ -11,7 +12,6 @@ import {
   COMPOSER_CONTEXT_POSITIONS,
   COMPOSER_CONTEXT_STYLES,
   COMPOSER_PRESETS,
-  COMPOSER_TOOLBAR_ITEMS,
   COMPOSER_WORKTREE_MODES,
   DEFAULT_UI_CUSTOMIZATION,
   MID_TURN_PROSE_STYLES,
@@ -25,11 +25,6 @@ export { Seg }
 import { btnCompact } from './settings-controls'
 import {
   DEFAULT_SHELL_LAYOUT_PATCH,
-  SLOT_BY_TOOLBAR_ITEM,
-  ToolbarItemIcon,
-  isToolbarItemHidden,
-  reorderToolbarItems,
-  toolbarItemModeSpec,
 } from './workbench-customizer-controls'
 
 type UiProps = { ui: UiCustomization; onUiChange: (patch: Partial<UiCustomization>) => void }
@@ -94,105 +89,6 @@ function SwitchRow({
 }
 
 const W = 'settings:appearance.workbench'
-
-function ToolbarOrder({ ui, onUiChange }: UiProps) {
-  const { t } = useTranslation()
-  const [dragIndex, setDragIndex] = useState<number | null>(null)
-  const [overIndex, setOverIndex] = useState<number | null>(null)
-  const order = ui.composerToolbarOrder
-  const move = (from: number, to: number) => {
-    if (to < 0 || to >= order.length) return
-    onUiChange({ composerToolbarOrder: reorderToolbarItems(order, from, to) })
-  }
-  const onDrop = (e: DragEvent<HTMLDivElement>, target: number) => {
-    e.preventDefault()
-    const src = dragIndex ?? Number(e.dataTransfer.getData('text/plain'))
-    if (Number.isFinite(src) && src !== target) move(src, target)
-    setDragIndex(null)
-    setOverIndex(null)
-  }
-  const shortName = (id: ComposerToolbarItemId) =>
-    t(`${W}.toolbarItems.${id}`).split('（')[0].split('(')[0].trim()
-
-  return (
-    <>
-      {/* What the bar looks like with the current order and modes. */}
-      <div aria-hidden className="flex min-h-[38px] items-center gap-1.5 text-[11px]">
-        {order.map((id) =>
-          id === 'spacer' ? (
-            <div key="spacer" className="min-w-2 flex-1 border-b border-dotted border-border/70" />
-          ) : isToolbarItemHidden(id, ui) ? null : (
-            <span key={id} className="inline-flex items-center gap-1 rounded-md border border-border/65 bg-background px-1.5 py-0.5 text-foreground-secondary">
-              <ToolbarItemIcon id={id} />
-            </span>
-          ),
-        )}
-      </div>
-      {order.map((id, index) => {
-        const spec = toolbarItemModeSpec(id, ui, t)
-        const name = t(`${W}.toolbarItems.${id}`)
-        return (
-          <div
-            key={id}
-            data-toolbar-item={id}
-            data-hover-slot={SLOT_BY_TOOLBAR_ITEM[id] ?? undefined}
-            draggable
-            onDragStart={(e) => {
-              setDragIndex(index)
-              e.dataTransfer.effectAllowed = 'move'
-              e.dataTransfer.setData('text/plain', String(index))
-            }}
-            onDragOver={(e) => {
-              e.preventDefault()
-              if (overIndex !== index) setOverIndex(index)
-            }}
-            onDragLeave={() => setOverIndex((cur) => (cur === index ? null : cur))}
-            onDrop={(e) => onDrop(e, index)}
-            onDragEnd={() => {
-              setDragIndex(null)
-              setOverIndex(null)
-            }}
-            className={cn(
-              'settings-row group/tb flex items-center gap-2.5',
-              dragIndex === index && 'opacity-40',
-              overIndex === index && dragIndex !== index && 'shadow-[inset_0_2px_0_var(--brand)]',
-              spec && isToolbarItemHidden(id, ui) && 'text-foreground-secondary',
-            )}
-          >
-            <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-foreground-tertiary active:cursor-grabbing" />
-            <ToolbarItemIcon id={id} />
-            <span className={cn('min-w-0 flex-1 truncate text-[13px]', id === 'spacer' ? 'text-[var(--brand)]' : 'font-medium text-foreground')}>{name}</span>
-            <span className="flex shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/tb:opacity-100">
-              <button
-                type="button"
-                disabled={index === 0}
-                aria-label={`${t(`${W}.moveUp`)}: ${id}`}
-                title={t(`${W}.moveUp`)}
-                onClick={() => move(index, index - 1)}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-25"
-              >
-                <ArrowUp className="h-3 w-3" />
-              </button>
-              <button
-                type="button"
-                disabled={index === order.length - 1}
-                aria-label={`${t(`${W}.moveDown`)}: ${id}`}
-                title={t(`${W}.moveDown`)}
-                onClick={() => move(index, index + 1)}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-25"
-              >
-                <ArrowDown className="h-3 w-3" />
-              </button>
-            </span>
-            {spec ? (
-              <Seg label={name} value={spec.value} options={spec.options} onChange={(v) => onUiChange(spec.patch(v))} />
-            ) : null}
-          </div>
-        )
-      })}
-    </>
-  )
-}
 
 export function AppearanceLayoutSections({ ui, onUiChange }: UiProps) {
   const { t } = useTranslation()
@@ -270,7 +166,6 @@ export function AppearanceLayoutSections({ ui, onUiChange }: UiProps) {
 
 export function AppearanceComposerSections({ ui, onUiChange }: UiProps) {
   const { t } = useTranslation()
-  const isDefaultOrder = ui.composerToolbarOrder.join(',') === COMPOSER_TOOLBAR_ITEMS.join(',')
   const showContext = ui.composerContextPosition !== 'hidden'
   return (
     <>
@@ -313,20 +208,6 @@ export function AppearanceComposerSections({ ui, onUiChange }: UiProps) {
         />
       </SettingsSection>
 
-      <SettingsSection
-        title={t(`${W}.toolbarOrderTitle`)}
-        description={t(`${W}.toolbarOrderHint`)}
-        action={
-          !isDefaultOrder ? (
-            <button type="button" className={btnCompact} onClick={() => onUiChange({ composerToolbarOrder: [...COMPOSER_TOOLBAR_ITEMS] })}>
-              <RotateCcw className="h-3 w-3" />
-              {t(`${W}.resetToolbarOrder`)}
-            </button>
-          ) : undefined
-        }
-      >
-        <ToolbarOrder ui={ui} onUiChange={onUiChange} />
-      </SettingsSection>
 
       <SettingsSection title={t(`${W}.contextStripTitle`)} description={t(`${W}.contextStripDesc`)}>
         <SettingRow label={t(`${W}.contextPositionLabel`)} hoverSlot="composer-context-strip">
