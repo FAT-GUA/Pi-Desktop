@@ -406,5 +406,9 @@
       "cancelled": "Полировка отменена.",
       "failed": "Не удалось улучшить промпт. Попробуйте ещё раз."
     }
-  }
+  },
+  "cacheHitRate": "Попадание в кэш {{pct}}%",
+  "cacheHitRateUnavailable": "Попадание в кэш —",
+  "outputRate": "Скорость вывода {{rate}}",
+  "cacheRead": "чтение {{read}}"
 }

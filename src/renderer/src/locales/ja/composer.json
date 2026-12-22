@@ -404,5 +404,9 @@
       "cancelled": "推敲を中止しました。",
       "failed": "プロンプトの推敲に失敗しました。再試行してください。"
     }
-  }
+  },
+  "cacheHitRate": "キャッシュヒット率 {{pct}}%",
+  "cacheHitRateUnavailable": "キャッシュヒット率 —",
+  "outputRate": "出力速度 {{rate}}",
+  "cacheRead": "読み込み {{read}}"
 }

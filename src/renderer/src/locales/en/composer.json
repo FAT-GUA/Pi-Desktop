@@ -405,5 +405,9 @@
       "cancelled": "Prompt polish cancelled.",
       "failed": "Prompt polish failed. Please try again."
     }
-  }
+  },
+  "cacheHitRate": "Cache hit rate {{pct}}%",
+  "cacheHitRateUnavailable": "Cache hit rate —",
+  "outputRate": "Output rate {{rate}}",
+  "cacheRead": "read {{read}}"
 }

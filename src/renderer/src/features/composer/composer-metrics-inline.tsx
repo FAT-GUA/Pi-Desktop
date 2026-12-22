@@ -29,12 +29,10 @@ export function ComposerMetricsInline({ metrics, isRunning }: { metrics: Metrics
   })
   const cacheTitle =
     metrics.cacheHitPct != null
-      ? `${t('composer:cacheStats', {
-          pct: metrics.cacheHitPct.toFixed(0),
-          read: formatTokens(metrics.cacheRead ?? 0),
-        })}${metrics.cacheWrite > 0 ? t('composer:cacheWrite', { write: formatTokens(metrics.cacheWrite) }) : ''}`
-      : null
-  const title = cacheTitle ? `${contextTitle} · ${cacheTitle}` : contextTitle
+      ? `${t('composer:cacheHitRate', { pct: metrics.cacheHitPct.toFixed(0) })}${metrics.cacheRead > 0 ? ` · ${t('composer:cacheRead', { read: formatTokens(metrics.cacheRead) })}` : ''}${metrics.cacheWrite > 0 ? t('composer:cacheWrite', { write: formatTokens(metrics.cacheWrite) }) : ''}`
+      : t('composer:cacheHitRateUnavailable')
+  const rateTitle = t('composer:outputRate', { rate: tpsLabel ?? '—' })
+  const title = `${contextTitle} · ${cacheTitle} · ${rateTitle}`
 
   const ringSvg = (
     <svg
@@ -75,6 +73,7 @@ export function ComposerMetricsInline({ metrics, isRunning }: { metrics: Metrics
             isHigh && 'text-amber-600 dark:text-amber-400',
           )}
           title={title}
+          data-pi-tooltip-force="true"
           aria-label={title}
           role="img"
         >
