@@ -2141,6 +2141,58 @@
   .stream-live-tail {
     contain: layout style;
   }
+
+  /* Long-session settle veil: covers geometry churn during the first painted commit. */
+  .timeline-settle-veil {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+    background: var(--bg-base, var(--background, #0b0b0c));
+    opacity: 1;
+    transition: opacity 160ms ease;
+  }
+  .timeline-settle-veil.is-leaving {
+    opacity: 0;
+  }
+  .timeline-settle-skeleton {
+    width: 100%;
+    max-width: var(--chat-content-cap, 760px);
+    padding: 28px 24px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .timeline-settle-row {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .timeline-settle-row.is-user {
+    align-items: flex-end;
+  }
+  .timeline-settle-line {
+    display: block;
+    height: 11px;
+    max-width: 100%;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--foreground) 9%, transparent);
+    animation: timeline-settle-pulse 1.4s ease-in-out infinite;
+  }
+  .timeline-settle-row.is-user .timeline-settle-line {
+    background: color-mix(in srgb, var(--foreground) 13%, transparent);
+  }
+  @keyframes timeline-settle-pulse {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .timeline-settle-veil { transition: none; }
+    .timeline-settle-line { animation: none; }
+  }
+
   /* Inline streaming caret attached to the trailing prose line (zero extra vertical height / zero collapse jump). */
   .prose-chat-streaming > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
   .prose-chat-streaming > :is(ul, ol):last-child > li:last-child:not(:has(> p))::after,

@@ -75,6 +75,8 @@ import { pickAutoExpandedToolIds } from './timeline-tool-expand-policy'
 import { groupDisplayBlocksByTurn } from './timeline-turn-groups'
 import { TurnActivityBlock } from './turn-activity-block'
 import { findSettledTurnPromptId, scrollTimelinePromptIntoView } from './timeline-turn-completion'
+import { TimelineSettleVeil, type TimelineSettlePhase } from './timeline-settle-veil'
+import { createTimelineSettleState, reduceTimelineSettle, TIMELINE_VEIL_FADE_MS } from './timeline-settle'
 import { shouldShowTimelineHonestyBanner } from '@renderer/lib/timeline-honesty'
 import { reloadCurrentSessionData } from '@renderer/lib/reload-current-session-data'
 import { EmptyState } from '@renderer/components/ui/empty-state'
@@ -648,6 +650,11 @@ export function Timeline() {
   const containerRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+
+  // Long-session settle veil: keep the first painted transcript covered until
+  // markdown/code blocks stop changing scroll geometry, then fade out.
+  const [settlePhase, setSettlePhase] = useState<TimelineSettlePhase>('off')
+  const settledSessionRef = useRef<string | null>(null)
   const canQuote = useUIStore((s) => {
     const canCompose = !!s.currentWorkspace || s.ephemeralSandboxDraft
     if (!canCompose) return false
@@ -904,6 +911,56 @@ export function Timeline() {
       ro.disconnect()
     }
   }, [hasWorkspace, onUserScrollIntent, noteUserScroll, historySessionFile, scrollNode])
+
+  useEffect(() => {
+    if (!historySessionFile || historyLoading || items.length === 0) {
+      setSettlePhase('off')
+      return
+    }
+    if (settledSessionRef.current === historySessionFile) return
+    setSettlePhase('covering')
+  }, [historySessionFile, historyLoading, items.length])
+
+  useEffect(() => {
+    if (settlePhase !== 'covering') return
+    const el = scrollRef.current
+    if (!el) {
+      setSettlePhase('off')
+      return
+    }
+    let state = createTimelineSettleState(performance.now())
+    let raf = 0
+    const sample = (now: number) => {
+      const step = reduceTimelineSettle(
+        state,
+        { scrollHeight: el.scrollHeight, clientHeight: el.clientHeight },
+        now,
+      )
+      state = step.state
+      if (step.settled) {
+        setSettlePhase('leaving')
+        return
+      }
+      raf = requestAnimationFrame(sample)
+    }
+    raf = requestAnimationFrame(sample)
+    return () => cancelAnimationFrame(raf)
+  }, [settlePhase, historySessionFile])
+
+  useEffect(() => {
+    if (settlePhase !== 'leaving') return
+    const timer = window.setTimeout(() => {
+      settledSessionRef.current = historySessionFile
+      setSettlePhase('off')
+    }, TIMELINE_VEIL_FADE_MS)
+    return () => window.clearTimeout(timer)
+  }, [settlePhase, historySessionFile])
+
+  useEffect(() => {
+    settledSessionRef.current = null
+    setSettlePhase('off')
+  }, [historySessionFile])
+
   const pendingAnchorRef = useRef<ViewportScrollAnchor | null>(null)
   const settleGuardCleanupRef = useRef<(() => void) | null>(null)
   const renderCountRef = useRef(renderCount)
@@ -1366,6 +1423,7 @@ export function Timeline() {
 
   return (
     <div ref={containerRef} data-pi-slot="timeline-viewport" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    <TimelineSettleVeil phase={settlePhase} />
     <OverlayScrollHost
       className="timeline-scroll-viewport timeline-scroll-with-dock min-h-0 flex-1 w-full"
       scrollClassName="timeline-scroll-with-dock-pane w-full"
