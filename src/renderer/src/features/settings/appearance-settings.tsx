@@ -18,9 +18,9 @@ import { SettingRow, SettingsSearchContext, SettingsSection } from './settings-p
 import { SettingsPageHeader } from './settings-shell'
 import { AppearanceBackground } from './appearance-background'
 import { AppearanceAdvancedSettings, AppearanceThemePresets } from './appearance-theme-editor'
-import { AppearanceComposerSections, AppearanceTimelineSection, Seg } from './appearance-sections'
+import { AppearanceComposerSections, AppearanceLayoutSections, AppearanceTimelineSection, Seg } from './appearance-sections'
 
-const TABS = ['theme', 'composer', 'timeline', 'advanced'] as const
+const TABS = ['theme', 'layout', 'composer', 'timeline', 'advanced'] as const
 type AppearanceTab = (typeof TABS)[number]
 
 // Survives leaving and re-entering the page within one window.
@@ -203,6 +203,12 @@ export function AppearanceSettings() {
         </div>
       ) : null}
 
+
+      {show('layout') ? (
+        <div role="tabpanel" id="appearance-panel-layout" aria-labelledby="appearance-tab-layout" className="flex flex-col gap-7">
+          <AppearanceLayoutSections ui={ui} onUiChange={setUiCustomization} />
+        </div>
+      ) : null}
 
       {show('composer') ? (
         <div role="tabpanel" id="appearance-panel-composer" aria-labelledby="appearance-tab-composer" className="flex flex-col gap-7">
