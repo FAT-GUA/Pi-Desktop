@@ -13,20 +13,22 @@ describe('defaultCoreRightPanelPrefs', () => {
     expect(prefs.run).toBe(true)
     expect(prefs.context).toBe(true)
     expect(prefs.tree).toBe(true)
+    expect(prefs.ssh).toBe(false)
   })
 })
 
 describe('CORE_RIGHT_PANEL_CATALOG', () => {
-  it('keeps only run, context, tree and files', () => {
-    expect(CORE_RIGHT_PANEL_CATALOG.map((item) => item.id)).toEqual(['run', 'context', 'tree', 'files'])
+  it('keeps run, context, tree, files and ssh', () => {
+    expect(CORE_RIGHT_PANEL_CATALOG.map((item) => item.id)).toEqual(['run', 'context', 'tree', 'files', 'ssh'])
     expect(CORE_RIGHT_PANEL_CATALOG.find((item) => item.id === 'tree')?.icon).toBe('ListTree')
+    expect(CORE_RIGHT_PANEL_CATALOG.find((item) => item.id === 'ssh')?.icon).toBe('Terminal')
   })
 })
 
 describe('normalizeRightPanelPrefs', () => {
   it('falls back to files+run when all panels disabled', () => {
     const prefs = normalizeRightPanelPrefs(
-      { review: false, run: false, context: false, tree: false, files: false, browser: false, worktrees: false, github: false },
+      { run: false, context: false, tree: false, files: false, ssh: false },
       CORE_RIGHT_PANEL_CATALOG,
     )
     expect(prefs.files).toBe(true)

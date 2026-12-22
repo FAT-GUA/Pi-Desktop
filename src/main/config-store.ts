@@ -142,6 +142,7 @@ const store = new Store<StoreSchema>({
       context: true,
       tree: true,
       files: true,
+      ssh: false,
     },
     rightPanelOrder: [],
     language: defaultAppLanguage(),

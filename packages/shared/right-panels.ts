@@ -1,6 +1,6 @@
 /** 右侧栏 Tab：核心栏目 + 适配器声明的 sidePanel（合并后用于 Tab / 设置开关） */
 
-export const CORE_RIGHT_PANEL_IDS = ['run', 'context', 'tree', 'files'] as const
+export const CORE_RIGHT_PANEL_IDS = ['run', 'context', 'tree', 'files', 'ssh'] as const
 
 export const STAGE_RIGHT_PANEL_IDS = [] as const
 export type StageRightPanelId = never
@@ -34,6 +34,7 @@ export const CORE_RIGHT_PANEL_CATALOG: RightPanelCatalogItem[] = [
   { id: 'context', labelKey: 'panel.context', fallbackLabel: 'Context', description: 'Session context preview', descriptionKey: 'panel.contextDesc', icon: 'FileSearch', source: 'core' },
   { id: 'tree', labelKey: 'panel.tree', fallbackLabel: 'Tree', description: 'Session tree / rewind (like /tree)', descriptionKey: 'panel.treeDesc', icon: 'ListTree', source: 'core' },
   { id: 'files', labelKey: 'panel.files', fallbackLabel: 'Files', description: 'Workspace file preview & explorer', descriptionKey: 'panel.filesDesc', icon: 'FolderTree', source: 'core' },
+  { id: 'ssh', labelKey: 'panel.ssh', fallbackLabel: 'SSH', description: 'SSH remote VPS connection & workspace', descriptionKey: 'panel.sshDesc', icon: 'Terminal', source: 'core' },
 ]
 
 /** @deprecated */
@@ -48,6 +49,7 @@ export function defaultCoreRightPanelPrefs(): RightPanelPrefs {
     context: true,
     tree: true,
     files: true,
+    ssh: false,
   }
 }
 
