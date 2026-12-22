@@ -14,7 +14,9 @@ export function ComposerMetricsInline({ metrics, isRunning }: { metrics: Metrics
   const { t } = useTranslation()
   const mode = useUIStore((s) => s.uiCustomization?.composerMetricsMode ?? 'ring')
   const showTps = useUIStore((s) => s.uiCustomization?.composerShowTps ?? true)
-  const usage = useUIStore((s) => s.runState.usage)
+  const liveUsage = useUIStore((s) => s.runState.usage)
+  const lastRunDurationMs = useUIStore((s) => s.runState.lastRunDurationMs)
+  const usage = metrics.sessionUsage ?? liveUsage
   const showCtx = metrics.contextWindow != null || metrics.estContextTokens != null
   const pct = Math.max(0, Math.min(100, metrics.ctxPct ?? 0))
   const isHigh = pct >= 80
@@ -29,10 +31,22 @@ export function ComposerMetricsInline({ metrics, isRunning }: { metrics: Metrics
     pct: metrics.ctxPct == null ? '?' : pct.toFixed(1),
   })
   const totalTokens = usage ? usage.input + usage.output + usage.cacheRead + usage.cacheWrite : 0
-  const titleParts = [contextTitle]
-  if (totalTokens > 0) titleParts.push(`${formatTokens(totalTokens)} tok`)
-  if (usage && usage.cost > 0) titleParts.push(`$${usage.cost.toFixed(3)}`)
-  const title = titleParts.join(' · ')
+  const cacheText = metrics.cacheHitPct != null ? `${metrics.cacheHitPct.toFixed(1)}%` : '—'
+  const speed =
+    metrics.tps != null && metrics.tps > 0
+      ? metrics.tps
+      : liveUsage && liveUsage.output > 0 && lastRunDurationMs && lastRunDurationMs > 0
+        ? liveUsage.output / (lastRunDurationMs / 1000)
+        : null
+  const speedText = speed != null ? `${Math.round(speed)} tps` : '—'
+  const costText = usage && usage.cost > 0 ? `$${usage.cost.toFixed(3)}` : '$0'
+  const title = [
+    contextTitle,
+    `总 ${totalTokens > 0 ? formatTokens(totalTokens) : '—'} tok`,
+    `缓存命中 ${cacheText}（读 ${formatTokens(metrics.cacheRead)} / 写 ${formatTokens(metrics.cacheWrite)}）`,
+    `速度 ${speedText}`,
+    `费用 ${costText}`,
+  ].join(' · ')
 
   const ringSvg = (
     <svg

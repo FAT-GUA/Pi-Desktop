@@ -1,5 +1,5 @@
 import { stripAnsi } from './ansi'
-import { extractTextFromPiMessage, type PiSessionMessage } from './worker-message'
+import { extractTextFromPiMessage, piUsageTotals, type PiSessionMessage } from './worker-message'
 
 export type SessionContextSegment = {
   index: number
@@ -26,6 +26,14 @@ export type SessionContextPreview = {
     tokens: number | null
     contextWindow: number
     percent: number | null
+  }
+  /** Summed usage of all assistant replies in the session (for context-ring hover details). */
+  usage?: {
+    input: number
+    output: number
+    cacheRead: number
+    cacheWrite: number
+    cost: number
   }
 }
 
@@ -60,6 +68,8 @@ export function buildSessionContextPreview(input: BuildPreviewInput): SessionCon
   const segments: SessionContextSegment[] = []
   const roleChars: Record<string, number> = {}
   let estimatedChars = 0
+  let usage: SessionContextPreview['usage']
+  const messages = input.messages ?? []
 
   const append = (role: string, text: string, label?: string): void => {
     const chars = text.length
@@ -78,7 +88,6 @@ export function buildSessionContextPreview(input: BuildPreviewInput): SessionCon
     })
   }
 
-  const messages = input.messages || []
   for (const message of messages) {
     const role = message.role || '?'
     const text = extractTextFromPiMessage(message)
@@ -100,6 +109,7 @@ export function buildSessionContextPreview(input: BuildPreviewInput): SessionCon
     messageCount: messages.length,
     estimatedChars,
     contextUsage: input.contextUsage,
+    ...(usage ? { usage } : {}),
     snippets,
     segments,
     roleBreakdown,

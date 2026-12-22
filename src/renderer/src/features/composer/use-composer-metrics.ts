@@ -48,6 +48,7 @@ export function useComposerMetrics(options?: { enabled?: boolean }) {
         estimatedChars: rawContextPreview.estimatedChars,
         roleBreakdown: rawContextPreview.roleBreakdown as ContextRoleSlice[],
         contextUsage: rawContextPreview.contextUsage,
+        usage: rawContextPreview.usage,
       }
     : null
   const [catalogContextWindow, setContextWindow] = useState<number | null>(null)
@@ -116,11 +117,13 @@ export function useComposerMetrics(options?: { enabled?: boolean }) {
       ? Math.min(100, (estimatedContextTokens / contextWindow) * 100)
       : null
 
+  const sessionUsage = contextPreview?.usage ?? usage
+  const effectiveUsage = sessionUsage ?? usage
   const cacheHitPercent = (() => {
-    if (!usage) return null
-    const denominator = usage.input + usage.cacheRead + usage.cacheWrite
-    if (denominator <= 0 || (usage.cacheRead <= 0 && usage.cacheWrite <= 0)) return null
-    return (usage.cacheRead / denominator) * 100
+    if (!effectiveUsage) return null
+    const denominator = effectiveUsage.input + effectiveUsage.cacheRead + effectiveUsage.cacheWrite
+    if (denominator <= 0 || (effectiveUsage.cacheRead <= 0 && effectiveUsage.cacheWrite <= 0)) return null
+    return (effectiveUsage.cacheRead / denominator) * 100
   })()
 
   return {
@@ -129,8 +132,9 @@ export function useComposerMetrics(options?: { enabled?: boolean }) {
     contextWindow,
     ctxPct: contextPercent,
     cacheHitPct: cacheHitPercent,
-    cacheRead: usage?.cacheRead ?? 0,
-    cacheWrite: usage?.cacheWrite ?? 0,
+    cacheRead: effectiveUsage?.cacheRead ?? 0,
+    cacheWrite: effectiveUsage?.cacheWrite ?? 0,
+    sessionUsage: effectiveUsage ?? null,
     tps,
     formatTokens,
   }

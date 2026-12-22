@@ -11,6 +11,7 @@ import { authorizeTrustedSessionFile } from '../../trusted-workspace'
 import { getAgentRuntimeConfig, isWslRuntimeActive } from '../../wsl/runtime-config'
 import { resolveActiveAgentDir } from '../../agent-dir'
 import { sessionPreviewProcess } from '../../session-preview-process'
+import { sessionUsage } from '../../usage-scan'
 import { contextPreviewSchema } from '../schemas'
 import type { ModelEntry } from '../../active-sdk-models'
 import {
@@ -208,10 +209,25 @@ export function registerModelRuntimeHandlers(): void {
     const authorized = await authorizeTrustedSessionFile(workspaceId, sessionFile)
     if (!authorized.ok) return { preview: null }
 
+    const withSessionUsage = (preview: Awaited<ReturnType<typeof workerManager.getSessionContextPreview>> | Awaited<ReturnType<typeof sessionPreviewProcess.getContextPreview>> | null) => {
+      if (!preview || preview.usage) return preview
+      const usage = sessionUsage(authorized.sessionFile)
+      if (!usage) return preview
+      return {
+        ...preview,
+        usage: {
+          input: usage.input,
+          output: usage.output,
+          cacheRead: usage.cacheRead,
+          cacheWrite: usage.cacheWrite,
+          cost: usage.cost,
+        },
+      }
+    }
     if (workerManager.isRunning) {
       try {
         const preview = await workerManager.getSessionContextPreview(authorized.sessionFile)
-        if (preview) return { preview }
+        if (preview) return { preview: withSessionUsage(preview) }
       } catch (e) {
         console.warn('[IPC] live context.preview failed, using disk:', e)
       }
@@ -226,7 +242,7 @@ export function registerModelRuntimeHandlers(): void {
           // Host SDK fallback only for host sessions: it cannot read a WSL session's runtime.
           return isWslRuntimeActive() ? null : getSessionContextPreviewFromDisk(authorized.sessionFile, leafId)
         })
-      return { preview }
+      return { preview: withSessionUsage(preview) }
     } catch (e) {
       console.error('[IPC] context.preview failed:', e)
       return { preview: null }
