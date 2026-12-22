@@ -222,7 +222,9 @@ export function SidebarPinnedSessionsDrawer() {
         />
         <span className="sidebar-section-title min-w-0 flex-1 truncate">{t('common:sidebar.pinnedSection')}</span>
         <div className="flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums text-foreground-secondary">
-          <span>{entries.length}</span>
+          <span className="inline-flex items-center gap-1">
+            <span>{entries.length}</span>
+          </span>
         </div>
       </button>
       <SessionContextMenuPortal

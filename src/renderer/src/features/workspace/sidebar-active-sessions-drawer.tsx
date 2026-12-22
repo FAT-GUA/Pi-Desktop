@@ -6,7 +6,6 @@ import { SidebarAnimatedCollapse } from '@renderer/components/ui/sidebar-animate
 import { useVisibleInterval } from '@renderer/hooks/use-visible-interval'
 import { activateWorkspace, switchSessionInPlace } from '@renderer/lib/activate-workspace'
 import { ipcClient } from '@renderer/lib/ipc-client'
-import { loadWorkspaceSessionList } from '@renderer/lib/refresh-workspace-session-lists'
 import {
   buildActiveDrawerEntries,
   countAttention,
@@ -88,11 +87,14 @@ export function SidebarActiveSessionsDrawer() {
       const key = workspacePathKey(workspace)
       if (!key || requestedWorkspaces.has(key) || sessionsByWorkspace[key]) return
       requestedWorkspaces.add(key)
-      void loadWorkspaceSessionList(workspace).then((list) => {
-        if (!cancelled && list) {
+      void ipcClient
+        .invoke('session.list', { workspaceId: workspace, refresh: true })
+        .then((res) => {
+          if (cancelled) return
+          const list = Array.isArray(res?.sessions) ? (res.sessions as SessionItem[]) : []
           setSessionsByWorkspace((prev) => ({ ...prev, [key]: list }))
-        }
-      })
+        })
+        .catch(() => {})
     }
 
     for (const entry of entries) {
@@ -221,7 +223,9 @@ export function SidebarActiveSessionsDrawer() {
             </span>
           ) : null}
           {liveCount === 0 && entries.length > 0 ? (
-            <span className="text-[10px] text-foreground-secondary/60">{entries.length}</span>
+            <span className="inline-flex items-center gap-1">
+              <span>{entries.length}</span>
+            </span>
           ) : null}
         </div>
       </button>
