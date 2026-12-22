@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 /** Do not run the adaptive reveal loop on very large outputs. */
-export const MAX_SMOOTH_TEXT_CODE_UNITS = 32 * 1024
+const MAX_SMOOTH_TEXT_CODE_UNITS = 32 * 1024
 
 /**
  * Progressively reveals `source` text at an adaptive rate.

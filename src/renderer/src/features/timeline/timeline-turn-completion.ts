@@ -1,6 +1,6 @@
 import type { TimelineItem } from '@renderer/stores/ui-store-types'
 
-export const TIMELINE_TURN_COMPLETION_TOP_INSET_PX = 16
+const TIMELINE_TURN_COMPLETION_TOP_INSET_PX = 16
 
 /** The prompt that started the last completed reply, or null when the turn failed/aborted. */
 export function findSettledTurnPromptId(items: readonly TimelineItem[]): string | null {

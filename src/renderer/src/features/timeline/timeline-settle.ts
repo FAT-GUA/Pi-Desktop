@@ -1,21 +1,21 @@
 /** Settle detection for a freshly mounted long transcript. */
 
-export const TIMELINE_SETTLE_STABLE_FRAMES = 3
-export const TIMELINE_SETTLE_MAX_MS = 600
+const TIMELINE_SETTLE_STABLE_FRAMES = 3
+const TIMELINE_SETTLE_MAX_MS = 600
 export const TIMELINE_VEIL_FADE_MS = 160
 
-export type TimelineSettleSample = {
+type TimelineSettleSample = {
   scrollHeight: number
   clientHeight: number
 }
 
-export type TimelineSettleState = {
+type TimelineSettleState = {
   last: TimelineSettleSample | null
   stableFrames: number
   startedAt: number
 }
 
-export type TimelineSettleStep = {
+type TimelineSettleStep = {
   state: TimelineSettleState
   settled: boolean
   reason: 'stable' | 'timeout' | null

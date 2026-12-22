@@ -11,7 +11,7 @@ import {
 import { cn } from '@renderer/lib/utils'
 
 /** Quiet time after the last scroll event before the custom thumb hides again. */
-export const SCROLLBAR_REVEAL_HOLD_MS = 300
+const SCROLLBAR_REVEAL_HOLD_MS = 300
 
 function useScrollThumb(targetRef: RefObject<HTMLElement | null>) {
   const [thumb, setThumb] = useState({ topPct: 0, heightPct: 100, scrollable: false })
