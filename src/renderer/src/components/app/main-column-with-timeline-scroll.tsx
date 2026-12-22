@@ -26,6 +26,13 @@ export function MainColumnWithTimelineScroll({
       ) {
         return
       }
+      // Wheel events inside the timeline scroller must stay native: intercepting
+      // them here and writing scrollTop per rAF bypasses Chromium's smooth wheel
+      // animation and makes ordinary scrolling feel choppy. Only blank column
+      // margins (outside the scroller) use the rAF bridge.
+      if (t.closest('.timeline-scroll-with-dock-pane, .timeline-scroll-viewport, .overlay-scroll-pane, [data-overlay-scroll-pane]')) {
+        return
+      }
       if (scrollTimelineByDelta(e.deltaY)) {
         e.preventDefault()
       }
