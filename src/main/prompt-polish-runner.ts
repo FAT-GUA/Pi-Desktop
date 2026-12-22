@@ -5,7 +5,6 @@
  *
  * Never touches AgentSession, SessionManager, or session JSONL files.
  */
-import { splitModelKey } from '@shared/model-routers'
 import { buildPolishPrompt } from '@shared/prompt-polish-prompt'
 import type { PolishLanguage } from '@shared/prompt-polish-codec'
 import type {
@@ -120,7 +119,9 @@ function findPhysicalOrNamedModel(
 ): PolishModelLike | null {
   const trimmed = (key || '').trim()
   if (!trimmed || trimmed === 'auto') return null
-  const { provider, id } = splitModelKey(trimmed)
+  const slash = trimmed.indexOf('/')
+  const provider = slash > 0 ? trimmed.slice(0, slash) : ''
+  const id = slash > 0 ? trimmed.slice(slash + 1) : ''
   if (!provider || !id) return null
   const exact = available.find((m) => m.provider === provider && m.id === id)
   if (exact) return exact

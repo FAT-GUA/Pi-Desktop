@@ -13,12 +13,6 @@ import {
 } from '../../../packages/shared/custom-theme.ts'
 import { ICON_THEMES } from '../../../packages/shared/icon-theme.ts'
 import { BROWSER_SEARCH_ENGINE_IDS, type BrowserSearchEngine } from '../../../packages/shared/browser-types.ts'
-import {
-  AGENT_PURGE_MODES,
-  PURGE_CIPHER_LEVELS,
-  PURGE_HISTORY_MODES,
-  PURGE_THINKING_GUIDANCES,
-} from '../../../packages/shared/agent-purge.ts'
 import { CAPABILITY_IDS } from '../../../packages/shared/capabilities.ts'
 import { TIMELINE_USER_MESSAGE_STYLES } from '../../../packages/shared/timeline-settings.ts'
 import { normalizeUiCustomization } from '../../../packages/shared/ui-customization.ts'
@@ -141,33 +135,12 @@ export const workspaceSandboxDeleteSchema = z.object({
   path: z.string().min(1),
 })
 
-export const purgeStrategyPatchSchema = z
-  .object({
-    primerEnabled: z.boolean().optional(),
-    scrubHistory: z.boolean().optional(),
-    thinkingGuidance: z.enum(PURGE_THINKING_GUIDANCES).optional(),
-    historyMode: z.enum(PURGE_HISTORY_MODES).optional(),
-    toolOutputRelay: z.boolean().optional(),
-    cipherLevel: z.enum(PURGE_CIPHER_LEVELS).optional(),
-    autoRetry: z.boolean().optional(),
-  })
-  .strict()
-
 export const promptTextSchema = z.object({
   text: z.string(),
   references: referenceSpansSchema.optional(),
   sessionFile: z.string().optional(),
   /** Session capabilities switched on in the composer; omitted = leave the worker's set unchanged. */
   capabilities: z.array(z.enum(CAPABILITY_IDS)).max(8).optional(),
-  /** First-turn Agent Purge activation for a brand-new conversation (ignored on existing sessions). */
-  agentPurge: z
-    .object({
-      enabled: z.boolean(),
-      personaId: z.string().max(128).optional(),
-      mode: z.enum(AGENT_PURGE_MODES).optional(),
-      strategy: purgeStrategyPatchSchema.optional(),
-    })
-    .optional(),
 })
 
 const CLIPBOARD_IMAGE_MAX_BYTES = 64 * 1024 * 1024
@@ -353,8 +326,6 @@ const settingsValueSchemas: Record<string, z.ZodTypeAny> = {
     .object({ width: z.number(), height: z.number(), x: z.number().optional(), y: z.number().optional() })
     .nullable(),
   sessionCapabilities: z.record(z.array(z.enum(CAPABILITY_IDS)).max(8)),
-  agentPurgeConfig: z.record(z.unknown()),
-  purgedSessions: z.record(z.record(z.unknown())),
   promptPolish: z
     .object({
       model: z.string().trim().min(1).max(200),

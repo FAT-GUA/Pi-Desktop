@@ -3,7 +3,6 @@ import { registerWorkspaceFsHandlers } from './ipc/handlers/workspace-fs'
 import { registerWorkspaceHandlers } from './ipc/handlers/workspace'
 import { registerSessionHandlers } from './ipc/handlers/session'
 import { registerPromptHandlers } from './ipc/handlers/prompt'
-import { registerPurgeHandlers } from './ipc/handlers/purge'
 import { registerSettingsHandlers } from './ipc/handlers/settings'
 import { registerWindowControlHandlers } from './ipc/handlers/window-controls'
 import { registerTerminalHandlers } from './ipc/handlers/terminal'
@@ -25,7 +24,6 @@ import { registerSshHandlers } from './ipc/handlers/ssh'
 import { registerDesktopChromeHandlers } from './ipc/handlers/desktop-chrome'
 import { registerBrowserHandlers } from './ipc/handlers/browser'
 import { registerMcpHandlers } from './ipc/handlers/mcp'
-import { registerModelRouterHandlers } from './ipc/handlers/model-routers'
 import { registerRemoteHandlers } from './ipc/handlers/remote'
 import { registerLinkHandlers } from './ipc/handlers/links'
 import { registerGoogleAiPlanHandlers } from './ipc/handlers/google-ai-plan'
@@ -42,7 +40,6 @@ export function registerAllHandlers(): void {
   registerWorkspaceHandlers()
   registerSessionHandlers()
   registerPromptHandlers()
-  registerPurgeHandlers()
   registerSettingsHandlers()
   registerWindowControlHandlers()
   registerTerminalHandlers()
@@ -60,7 +57,6 @@ export function registerAllHandlers(): void {
   registerCommandsSlashHandlers()
   registerPiSdkHandlers()
   registerMcpHandlers()
-  registerModelRouterHandlers()
   registerWslHandlers()
   registerSshHandlers()
   registerDesktopChromeHandlers()

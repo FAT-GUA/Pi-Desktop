@@ -8,8 +8,6 @@ import type {
   FileEntry,
   FileReadResult,
   HostBrowseResult,
-  PurgeSend,
-  PurgeStateResult,
   SessionUsage,
   UiRequest,
   UiResponse,
@@ -76,7 +74,7 @@ export type HostModelList = {
 }
 
 export type SendMode = 'prompt' | 'steer' | 'followUp'
-export type RemoteSettingsKey = 'cacheWarming' | 'capabilities' | 'purge' | 'projects' | 'models' | 'rewound'
+export type RemoteSettingsKey = 'cacheWarming' | 'capabilities' | 'projects' | 'models' | 'rewound'
 export type ProjectMeta = { label?: string; temporary?: boolean; branch?: string; repo?: string }
 
 export interface RemoteHostPort {
@@ -103,7 +101,7 @@ export interface RemoteHostPort {
   liveState(sessionFile: string): Promise<HostLiveState>
 
   /** `projectId` is the session's (whitelisted) workspace: the cwd fallback when its file has no header yet. */
-  send(sessionFile: string, text: string, mode: SendMode, capabilities: string[], projectId: string, agentPurge?: PurgeSend): Promise<void>
+  send(sessionFile: string, text: string, mode: SendMode, capabilities: string[], projectId: string): Promise<void>
   abort(sessionFile: string): Promise<void>
   /**
    * Move the session's leaf to just before the user entry `anchor` (desktop rewind). Binds the
@@ -122,8 +120,6 @@ export interface RemoteHostPort {
   createSession(projectId: string): Promise<string>
   renameSession?(sessionFile: string, title: string, projectId: string): Promise<string>
   deleteSession?(sessionFile: string, projectId: string): Promise<boolean>
-  getPurgeState?(sessionFile?: string): Promise<PurgeStateResult>
-  setPurgeState?(sessionFile: string, req: PurgeSend): Promise<PurgeStateResult>
   listModels(sessionFile: string): Promise<HostModelList>
   setModel(sessionFile: string, modelId: string): Promise<string>
   setThinking(sessionFile: string, level: string): Promise<void>
@@ -158,7 +154,7 @@ export interface RemoteHostPort {
   getCacheWarming(): Promise<CacheWarming>
   setCacheWarming(mode: CacheWarming): Promise<CacheWarming>
   /** Tell the desktop renderer a setting changed underneath it. */
-  notifySettingsChanged(key: 'cacheWarming' | 'capabilities' | 'rewound' | 'purge', sessionFile?: string): void
+  notifySettingsChanged(key: 'cacheWarming' | 'capabilities' | 'rewound', sessionFile?: string): void
   /** A remotely created session now exists on disk: the desktop sidebar should re-list this project. */
   notifySessionsChanged(projectId: string): void
 

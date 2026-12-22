@@ -34,7 +34,6 @@ afterEach(() => {
   for (const attr of [
     'data-mid-prose-style',
     'data-composer-preset',
-    'data-composer-purge',
     'data-composer-metrics',
   ]) {
     document.documentElement.removeAttribute(attr)
@@ -45,18 +44,16 @@ describe('ui-customization schema & DOM applier', () => {
   it('normalizes partial toolbar order without losing or duplicating slots', () => {
     expect(normalizeComposerToolbarOrder(['model', 'spacer', 'model', 'invalid'])).toEqual([
       'model',
+      'polish',
       'spacer',
       'attach',
       'tools',
-      'purge',
-      'polish',
       'metrics',
     ])
-    // Existing saved orders without `polish` get `polish` inserted right after `purge`.
-    expect(normalizeComposerToolbarOrder(['attach', 'tools', 'purge', 'spacer', 'model', 'metrics'])).toEqual([
+    // Existing saved orders without `polish` get `polish` inserted before `spacer`.
+    expect(normalizeComposerToolbarOrder(['attach', 'tools', 'spacer', 'model', 'metrics'])).toEqual([
       'attach',
       'tools',
-      'purge',
       'polish',
       'spacer',
       'model',
@@ -72,7 +69,6 @@ describe('ui-customization schema & DOM applier', () => {
       chatColumnMax: 920,
       composerPreset: 'zen',
       composerMaxHeight: 200,
-      composerPurgeMode: 'icon',
       composerMetricsMode: 'pill',
       composerContextPosition: 'statusbar',
       composerContextStyle: 'pill',
@@ -89,7 +85,6 @@ describe('ui-customization schema & DOM applier', () => {
     expect(document.documentElement.getAttribute('data-composer-worktree')).toBe('icon')
     expect(document.documentElement.getAttribute('data-composer-branch')).toBe('compact')
     expect(document.documentElement.getAttribute('data-composer-preset')).toBe('zen')
-    expect(document.documentElement.getAttribute('data-composer-purge')).toBe('icon')
     expect(document.documentElement.getAttribute('data-composer-metrics')).toBe('pill')
 
     const css = document.getElementById('pi-ui-customization-vars')?.textContent ?? ''
@@ -100,10 +95,10 @@ describe('ui-customization schema & DOM applier', () => {
 
   it('spotlights matching [data-pi-slot] elements on hover and clears cleanly', () => {
     const dummy = document.createElement('button')
-    dummy.setAttribute('data-pi-slot', 'composer-purge-btn')
+    dummy.setAttribute('data-pi-slot', 'composer-polish-btn')
     document.body.appendChild(dummy)
 
-    highlightPiSlot('composer-purge-btn')
+    highlightPiSlot('composer-polish-btn')
     expect(dummy.getAttribute('data-pi-slot-highlight')).toBe('true')
 
     highlightPiSlot(null)
@@ -114,12 +109,12 @@ describe('ui-customization schema & DOM applier', () => {
 
 describe('Interactive Workbench Controls', () => {
   it('reorders composer toolbar items via move buttons and drag-drop helper, and switches mid-prose style', () => {
-    expect(reorderToolbarItems(['attach', 'tools', 'spacer', 'model', 'purge', 'metrics'], 3, 0)).toEqual([
+    expect(reorderToolbarItems(['attach', 'tools', 'spacer', 'model', 'polish', 'metrics'], 3, 0)).toEqual([
       'model',
       'attach',
       'tools',
       'spacer',
-      'purge',
+      'polish',
       'metrics',
     ])
 
@@ -165,13 +160,13 @@ describe('Interactive Workbench Controls', () => {
       latest.composerToolbarOrder.indexOf('spacer'),
     )
 
-    // Move 'polish' left of 'purge' and hide it
+    // Move 'polish' left of 'spacer' and hide it
     const movePolishLeft = screen.getByRole('button', {
       name: 'settings:appearance.workbench.moveUp: polish',
     })
     fireEvent.click(movePolishLeft)
     expect(latest.composerToolbarOrder.indexOf('polish')).toBeLessThan(
-      latest.composerToolbarOrder.indexOf('purge'),
+      latest.composerToolbarOrder.indexOf('spacer'),
     )
     const polishRow = document.querySelector('[data-toolbar-item="polish"]')!
     const hidePolishBtn = Array.from(polishRow.querySelectorAll('button')).find((b) =>
@@ -197,13 +192,8 @@ describe('Interactive Workbench Controls', () => {
     expect(cssState.enabled).toBe(true)
     expect(cssState.css).toContain('[data-pi-slot="composer-send-btn"]')
 
-    fireEvent.click(screen.getByText('composer-purge-btn'))
-    expect(cssState.css).toContain('[data-pi-slot="composer-purge-btn"]')
-
-    // Switch to 'panels' category and insert AI Canvas slot
-    fireEvent.click(screen.getByRole('button', { name: 'settings:appearance.workbench.slotCategories.panels' }))
-    fireEvent.click(screen.getByText('ai-canvas-panel'))
-    expect(cssState.css).toContain('[data-pi-slot="ai-canvas-panel"]')
+    fireEvent.click(screen.getByText('composer-polish-btn'))
+    expect(cssState.css).toContain('[data-pi-slot="composer-polish-btn"]')
   })
 
   it('toggles shell visibility options and applies quick shell layout presets', () => {

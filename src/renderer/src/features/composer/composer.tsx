@@ -20,7 +20,6 @@ import { ImageLightbox } from '@renderer/components/ui/image-lightbox'
 import { rememberImagePreviewDataUrl } from '@renderer/features/timeline/clipboard-image-chip'
 import type { StagedImage } from './attachments'
 import { ComposerModelStrip } from './composer-model-strip'
-import { ComposerPurgeToggle } from './composer-purge-toggle'
 import { ComposerPolishPreview, ComposerPolishUndoBanner } from './composer-polish-preview'
 import { usePromptPolish } from './use-prompt-polish'
 import { ComposerToolsMenu } from './composer-tools-menu'
@@ -630,10 +629,6 @@ export function Composer() {
                   )
                 case 'tools':
                   return canSendMessages ? <ComposerToolsMenu key="tools" running={isRunning} /> : null
-                case 'purge':
-                  return canCompose && !readOnlySubagentPreview ? (
-                    <ComposerPurgeToggle key="purge" draftContextKey={draftContextKey} running={isRunning} />
-                  ) : null
                 case 'polish': {
                   const polishShortcut = formatShortcut(readShortcutBindings().promptPolish)
                   const polishDisabled = !canSendMessages || (!text.trim() && !hasAttachments && !promptPolish.isBusy)

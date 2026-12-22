@@ -33,10 +33,6 @@ export const CacheWarmingSchema = z.enum(CACHE_WARMING_MODES)
 export type CacheWarming = z.infer<typeof CacheWarmingSchema>
 
 export const SEND_MODES = ['prompt', 'steer', 'followUp'] as const
-export const PURGE_MODES = ['replace', 'append', 'strict'] as const
-export const PurgeModeSchema = z.enum(PURGE_MODES)
-export type PurgeMode = z.infer<typeof PurgeModeSchema>
-
 /** Raw attachment bytes per upload (phones downscale photos well below this). */
 export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
 
@@ -110,54 +106,6 @@ export const CapabilityRowSchema = z
     enabled: z.boolean(),
   })
   .strict()
-
-export const PurgePersonaSchema = z
-  .object({
-    id: z.string(),
-    name: z.string(),
-    description: z.string().optional(),
-  })
-  .strict()
-export type PurgePersona = z.infer<typeof PurgePersonaSchema>
-
-export const PurgeSendSchema = z
-  .object({
-    enabled: z.boolean(),
-    personaId: z.string().optional(),
-    mode: PurgeModeSchema.optional(),
-  })
-  .strict()
-export type PurgeSend = z.infer<typeof PurgeSendSchema>
-
-export const PurgeSessionStateSchema = z
-  .object({
-    locked: z.enum(['draft', 'on', 'off']),
-    personaId: z.string().optional(),
-    personaName: z.string().optional(),
-    mode: PurgeModeSchema.optional(),
-  })
-  .strict()
-export type PurgeSessionState = z.infer<typeof PurgeSessionStateSchema>
-
-export const PurgeStateResultSchema = z
-  .object({
-    defaultPersonaId: z.string(),
-    defaultMode: PurgeModeSchema,
-    personas: z.array(PurgePersonaSchema),
-    session: PurgeSessionStateSchema.optional(),
-  })
-  .strict()
-export type PurgeStateResult = z.infer<typeof PurgeStateResultSchema>
-
-export const PurgeSetParamsSchema = z
-  .object({
-    sessionKey,
-    enabled: z.boolean(),
-    personaId: z.string().optional(),
-    mode: PurgeModeSchema.optional(),
-  })
-  .strict()
-export type PurgeSetParams = z.infer<typeof PurgeSetParamsSchema>
 
 export const HostDirEntrySchema = z
   .object({
@@ -334,7 +282,6 @@ export const REMOTE_METHODS = {
         mode: z.enum(SEND_MODES),
         clientMessageId: z.string().min(8).max(80),
         canvasBoardId: z.string().min(1).max(256).optional(),
-        agentPurge: PurgeSendSchema.optional(),
       })
       .strict(),
     z.object({ accepted: z.literal(true), duplicate: z.boolean().optional() }).strict(),
@@ -476,16 +423,6 @@ export const REMOTE_METHODS = {
   'capability.set': method(
     z.object({ sessionKey, id: z.string(), on: z.boolean() }).strict(),
     z.object({ enabled: z.array(z.string()) }).strict(),
-    'operator',
-  ),
-  'purge.get': method(
-    z.object({ sessionKey: z.string().optional() }).strict(),
-    PurgeStateResultSchema,
-    'viewer',
-  ),
-  'purge.set': method(
-    PurgeSetParamsSchema,
-    PurgeStateResultSchema,
     'operator',
   ),
   'settings.cacheWarming.get': method(empty, z.object({ mode: CacheWarmingSchema }).strict(), 'viewer'),

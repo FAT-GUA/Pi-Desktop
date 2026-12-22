@@ -28,7 +28,6 @@ import {
   COMPOSER_MODEL_STRIP_MODES,
   COMPOSER_PRESETS,
   COMPOSER_POLISH_MODES,
-  COMPOSER_PURGE_MODES,
   COMPOSER_TOOLBAR_ITEMS,
   COMPOSER_TOOLS_MODES,
   COMPOSER_WORKTREE_MODES,
@@ -47,7 +46,6 @@ import {
   type ComposerModelStripMode,
   type ComposerPreset,
   type ComposerPolishMode,
-  type ComposerPurgeMode,
   type ComposerToolbarItemId,
   type ComposerToolsMode,
   type ComposerWorktreeMode,
@@ -62,7 +60,6 @@ import {
 const SLOT_BY_TOOLBAR_ITEM: Record<ComposerToolbarItemId, string | null> = {
   attach: 'composer-attach-btn',
   tools: 'composer-tools-btn',
-  purge: 'composer-purge-btn',
   polish: 'composer-polish-btn',
   spacer: null,
   model: 'composer-model-strip',
@@ -98,8 +95,6 @@ export function toolbarItemModeSpec(
       return { value: ui.composerAttachVisible ? 'visible' : 'hidden', options: modes(['visible', 'hidden']), patch: (v) => ({ composerAttachVisible: v === 'visible' }) }
     case 'tools':
       return { value: ui.composerToolsMode, options: modes(COMPOSER_TOOLS_MODES), patch: (v) => ({ composerToolsMode: v as ComposerToolsMode }) }
-    case 'purge':
-      return { value: ui.composerPurgeMode, options: modes(COMPOSER_PURGE_MODES), patch: (v) => ({ composerPurgeMode: v as ComposerPurgeMode }) }
     case 'polish':
       return { value: ui.composerPolishMode, options: modes(COMPOSER_POLISH_MODES), patch: (v) => ({ composerPolishMode: v as ComposerPolishMode }) }
     case 'model':
@@ -122,8 +117,6 @@ export function ToolbarItemIcon({ id }: { id: ComposerToolbarItemId }) {
       return <Plus className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
     case 'tools':
       return <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-    case 'purge':
-      return <Bot className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
     case 'polish':
       return <Sparkles className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
     case 'spacer':
@@ -507,8 +500,7 @@ export function WorkbenchComposerControls({
                 className="inline-flex items-center gap-1 rounded border border-border/65 bg-background px-1.5 py-0.5 text-foreground-secondary shadow-2xs"
               >
                 {renderItemIcon(id)}
-                {!(id === 'purge' && ui.composerPurgeMode === 'icon') &&
-                  !(id === 'polish' && ui.composerPolishMode === 'icon') && (
+                {!(id === 'polish' && ui.composerPolishMode === 'icon') && (
                   <span className="max-w-[76px] truncate">{shortName}</span>
                 )}
               </span>

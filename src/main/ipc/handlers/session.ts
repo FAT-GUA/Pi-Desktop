@@ -23,7 +23,6 @@ import {
 } from '../../session-bind-state'
 import { setVisibleSessionFile } from '../../completion-notification-events'
 import { sessionPreviewProcess } from '../../session-preview-process'
-import { inheritPurgedSession, removePurgedSession } from '../../agent-purge-service'
 import { invalidateKnownRemoteProjects } from '../../remote-project-registry'
 import { remoteTap } from '../../remote/tap'
 import { listForkCandidatesFromSessionFile } from '../../session-fork-candidates'
@@ -446,7 +445,6 @@ export function registerSessionHandlers(): void {
           },
         }
       }
-      inheritPurgedSession(sessionFile, result.sessionFile)
       setPendingWorkerSessionFile(null)
       await sessionPreviewProcess.invalidateListSessions(workspaceId)
       remoteTap.sessionsChanged(workspaceId)
@@ -538,7 +536,6 @@ export function registerSessionHandlers(): void {
           },
         }
       }
-      inheritPurgedSession(sessionFile, result.sessionFile)
       setPendingWorkerSessionFile(null)
       await sessionPreviewProcess.invalidateListSessions(workspaceId)
       remoteTap.sessionsChanged(workspaceId)
@@ -625,7 +622,6 @@ export function registerSessionHandlers(): void {
     if (r.ok) {
       clearSessionDisplayName(authorized.sessionFile)
       workbenchReferences.forget(authorized.sessionFile)
-      removePurgedSession(authorized.sessionFile)
       await sessionPreviewProcess.invalidateListSessions(authorized.cwd)
       remoteTap.sessionsChanged(authorized.cwd, authorized.sessionFile)
     }

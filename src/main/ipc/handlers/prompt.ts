@@ -1,4 +1,3 @@
-import type { IpcMainInvokeEvent } from 'electron'
 import { workerManager } from '../../worker-manager'
 import { workbenchReferences } from '../../workbench-reference-index'
 import { ensureWorkerSessionBound } from '../../session-bind-state'
@@ -7,16 +6,8 @@ import { registerHandler, registerHandlerWithSchema } from '../registry'
 import { readRemoteAttachment, writeClipboardTempImage } from '../../clipboard-temp-images'
 import { capabilityCatalog, capabilitySectionMap, capabilityToolFamilies } from '../../capabilities/catalog'
 import { clipboardReadTempImageSchema, clipboardWriteTempImageSchema, promptTextSchema } from '../schemas'
-import type { AgentPurgeMode } from '@shared/agent-purge'
-import {
-  getActivePurgeForSession,
-  maybeLockPurgedSessionOnSend,
-  removePurgedSession,
-  sessionFileHasPriorTurns,
-} from '../../agent-purge-service'
 import { bumpPromptAbortEpoch, getPromptAbortEpoch } from '../../prompt-abort-epoch'
 import { noteBrowserTarget } from '../../browser/targets'
-import { remoteTap } from '../../remote/tap'
 
 /** Matches the composer's paste limit, so a re-read can never return more than was written. */
 const CLIPBOARD_READ_IMAGE_MAX_BYTES = 64 * 1024 * 1024
@@ -47,27 +38,10 @@ export function registerPromptHandlers(): void {
     return got === want
   }
 
-  // Enabled capabilities and locked per-session Agent Purge travel with each message so drafts and
-  // restarted workers stay in sync without ever leaking across sessions.
-  const applyCapabilities = async (
-    req: {
-      capabilities?: string[]
-      sessionFile?: string
-      agentPurge?: {
-        enabled: boolean
-        personaId?: string
-        mode?: AgentPurgeMode
-        strategy?: Partial<import('@shared/agent-purge').PurgeStrategyOptions>
-      }
-    },
-    allowNewPurgeLock = false,
-    event?: IpcMainInvokeEvent,
-  ) => {
-    if (allowNewPurgeLock && req.agentPurge?.enabled && req.sessionFile) {
-      maybeLockPurgedSessionOnSend(req.sessionFile, req.agentPurge)
-    }
-    const activePurge = getActivePurgeForSession(req.sessionFile)
-    if (req.capabilities === undefined && !activePurge) return
+  // Enabled capabilities travel with each message so drafts and restarted workers stay in sync
+  // without ever leaking across sessions.
+  const applyCapabilities = async (req: { capabilities?: string[]; sessionFile?: string }) => {
+    if (req.capabilities === undefined) return
     // Tabs are browsing state, not consent. Keep an explicit [] authoritative on every dispatch.
     const caps = req.capabilities ?? []
     noteBrowserTarget(req.sessionFile, caps)
@@ -75,26 +49,17 @@ export function registerPromptHandlers(): void {
       capabilitySectionMap(caps),
       capabilityToolFamilies(caps),
       req.sessionFile,
-      activePurge,
     )
   }
 
   registerHandler('ipc:capabilities.catalog', async () => ({ capabilities: capabilityCatalog() }))
 
-  registerHandlerWithSchema('ipc:prompt.send', promptTextSchema, async (req, event) => {
+  registerHandlerWithSchema('ipc:prompt.send', promptTextSchema, async (req) => {
     const abortEpochAtEntry = getPromptAbortEpoch(req.sessionFile)
-    const purgeExisted = !!(req.sessionFile && getActivePurgeForSession(req.sessionFile))
-    // Check and lock Agent Purge BEFORE bindBeforePrompt creates/touches the session transcript
-    if (req.agentPurge?.enabled && req.sessionFile) {
-      maybeLockPurgedSessionOnSend(req.sessionFile, req.agentPurge)
-    }
     const isCancelledBeforeDispatch = () =>
       !!req.sessionFile && getPromptAbortEpoch(req.sessionFile) !== abortEpochAtEntry
     const bind = await bindBeforePrompt(req.sessionFile)
     if (isCancelledBeforeDispatch()) {
-      if (!purgeExisted && req.agentPurge?.enabled && req.sessionFile && !sessionFileHasPriorTurns(req.sessionFile)) {
-        removePurgedSession(req.sessionFile)
-      }
       return {
         messageId: '',
         cancelledBeforeSend: true,
@@ -103,11 +68,8 @@ export function registerPromptHandlers(): void {
         modelFallbackMessage: bind?.modelFallbackMessage,
       }
     }
-    await applyCapabilities(req, true, event)
+    await applyCapabilities(req)
     if (isCancelledBeforeDispatch()) {
-      if (!purgeExisted && req.agentPurge?.enabled && req.sessionFile && !sessionFileHasPriorTurns(req.sessionFile)) {
-        removePurgedSession(req.sessionFile)
-      }
       return {
         messageId: '',
         cancelledBeforeSend: true,
@@ -117,10 +79,6 @@ export function registerPromptHandlers(): void {
       }
     }
     await workbenchReferences.dispatch(req, () => workerManager.sendPrompt(req.text, req.sessionFile))
-    const activePurge = getActivePurgeForSession(req.sessionFile)
-    if (!purgeExisted && activePurge && req.sessionFile) {
-      remoteTap.settingsChanged('purge', req.sessionFile)
-    }
     // Keep clipboard images on disk for the agent turn (tools like `read` use the path).
     // Cleanup is TTL/startup prune + optional quit, not immediate delete-on-send.
     return {
@@ -128,16 +86,6 @@ export function registerPromptHandlers(): void {
       model: bind?.model,
       thinkingLevel: bind?.thinkingLevel,
       modelFallbackMessage: bind?.modelFallbackMessage,
-      ...(activePurge
-        ? {
-            purgedSession: {
-              personaId: activePurge.personaId,
-              personaName: activePurge.personaName,
-              mode: activePurge.mode,
-              strategy: activePurge.strategy,
-            },
-          }
-        : {}),
     }
   })
 
@@ -183,7 +131,7 @@ export function registerPromptHandlers(): void {
         modelFallbackMessage: bind?.modelFallbackMessage,
       }
     }
-    await applyCapabilities(req, false, event)
+    await applyCapabilities(req)
     await workbenchReferences.dispatch(req, () => workerManager.steer(req.text, req.sessionFile))
     return {
       steered: true,
@@ -205,7 +153,7 @@ export function registerPromptHandlers(): void {
         modelFallbackMessage: bind?.modelFallbackMessage,
       }
     }
-    await applyCapabilities(req, false, event)
+    await applyCapabilities(req)
     await workbenchReferences.dispatch(req, () => workerManager.followUp(req.text, req.sessionFile))
     return {
       messageId: `msg-${Date.now()}`,

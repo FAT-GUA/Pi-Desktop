@@ -14,11 +14,6 @@ import { abortAgentTurn, isComposerAbortCooldown } from '@renderer/lib/composer-
 import { clearAbortQueueIgnore, clearAbortUiHold } from '@renderer/lib/abort-ui-hold'
 import { extensionUiBlocksComposer, useExtensionUIStore } from '@renderer/stores/extension-ui-store'
 import type { useComposerInputHistory } from './use-composer-input-history'
-import {
-  commitPurgedSessionAfterSend,
-  consumeDraftPurgeForFirstSend,
-  rollbackDraftPurgeAfterSendFailure,
-} from '@renderer/lib/agent-purge-store'
 import { currentSessionCapabilities } from '@renderer/lib/session-capabilities'
 import {
   slugifyWorktreeBranchFromPrompt,
@@ -60,7 +55,6 @@ export function useComposerSend(opts: {
     draftKey: string
     sessionFile?: string
     optimisticToken: { sessionFile: string | null; assistantId: string; userId: string } | null
-    agentPurge?: ReturnType<typeof consumeDraftPurgeForFirstSend>
   } | null>(null)
   const {
     editorRef,
@@ -191,13 +185,12 @@ export function useComposerSend(opts: {
         const pendingNew = store.pendingNewSessionPlaceholder
         const homeMode = !store.currentSessionId && store.timelineItems.length === 0
         const isFirstTurnOfNewChat = !running && (draft || pendingNew || homeMode) && !store.historySessionFile
-        const agentPurge = consumeDraftPurgeForFirstSend(isFirstTurnOfNewChat)
         const { appendOptimisticOutgoingMessage, bindOptimisticOutgoingToSession, clearOptimisticOutgoing } =
           await import('@renderer/lib/optimistic-send')
         let optimisticToken: ReturnType<typeof appendOptimisticOutgoingMessage> = null
         let draftKey = composerDraftContextKey(store)
         rememberTransientComposerImages(draftKey, [])
-        sendCtx = { gen: sendGen, draftKey, sessionFile, optimisticToken: null, agentPurge }
+        sendCtx = { gen: sendGen, draftKey, sessionFile, optimisticToken: null }
         activeSendContextRef.current = sendCtx
         const promptPayload = () => ({
           sessionId: '',
@@ -205,11 +198,9 @@ export function useComposerSend(opts: {
           text: promptText,
           ...(references.length ? { references } : {}),
           capabilities,
-          ...(agentPurge ? { agentPurge } : {}),
         })
         let promptAccepted = false
         const restoreUnsentDraft = (silent = false) => {
-          rollbackDraftPurgeAfterSendFailure(agentPurge)
           if (clearOptimisticOutgoing(optimisticToken)) {
             useUIStore.getState().setRunState({ status: 'idle' })
           }
@@ -265,9 +256,6 @@ export function useComposerSend(opts: {
             return null
           }
           promptAccepted = true
-          if (agentPurge?.enabled) {
-            commitPurgedSessionAfterSend(sessionFile, bind?.purgedSession)
-          }
           return bind
         }
         const pendMsg = trimmed

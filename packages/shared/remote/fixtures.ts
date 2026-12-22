@@ -245,7 +245,6 @@ const methodSamples: Samples = {
       text: '顺便更新 CHANGELOG',
       mode: 'followUp',
       clientMessageId: 'm_01JABCDEF',
-      agentPurge: { enabled: true, personaId: 'konata', mode: 'replace' },
     },
     result: { accepted: true, duplicate: false },
   },
@@ -361,24 +360,6 @@ const methodSamples: Samples = {
     },
   },
   'capability.set': { params: { sessionKey, id: 'pi-ui', on: true }, result: { enabled: ['pi-ui'] } },
-  'purge.get': {
-    params: { sessionKey },
-    result: {
-      defaultPersonaId: 'konata',
-      defaultMode: 'replace',
-      personas: [{ id: 'konata', name: '泉此方 · 慵懒宅系工程师', description: '去八股、直接干脆' }],
-      session: { locked: 'on', personaId: 'konata', personaName: '泉此方 · 慵懒宅系工程师', mode: 'replace' },
-    },
-  },
-  'purge.set': {
-    params: { sessionKey, enabled: true, personaId: 'konata', mode: 'replace' },
-    result: {
-      defaultPersonaId: 'konata',
-      defaultMode: 'replace',
-      personas: [{ id: 'konata', name: '泉此方 · 慵懒宅系工程师', description: '去八股、直接干脆' }],
-      session: { locked: 'on', personaId: 'konata', personaName: '泉此方 · 慵懒宅系工程师', mode: 'replace' },
-    },
-  },
   'settings.cacheWarming.get': { params: {}, result: { mode: 'streaming' } },
   'settings.cacheWarming.set': { params: { mode: 'idle' }, result: { mode: 'idle' } },
   'ui.respond': { params: { id: 'u6', result: { cancelled: false, answers: [] } }, result: { accepted: true } },
@@ -662,7 +643,7 @@ const eventSamples: EventSamples = {
   'turn.patch': [{ sessionKey, patches }],
   'ui.request': uiRequests,
   'ui.dismiss': [{ id: 'u6', sessionKey, by: 'desktop' }],
-  'settings.changed': [{ key: 'capabilities', sessionKey }, { key: 'cacheWarming' }, { key: 'purge', sessionKey }, { key: 'projects' }],
+  'settings.changed': [{ key: 'capabilities', sessionKey }, { key: 'cacheWarming' }, { key: 'projects' }],
   'host.notice': [{ level: 'warning', text: '桌面即将退出' }],
   'canvas.listChanged': [{ epoch: 'cv_7a9b1c2d', seq: 15, sessionKey, removedIds: ['old-board'] }],
   'canvas.patch': [

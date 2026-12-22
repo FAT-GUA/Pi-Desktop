@@ -20,7 +20,6 @@ export const REMOTE_FEATURES = [
   'cacheWarming',
   'sessionCreate',
   'assets',
-  'purge',
   'hostBrowse',
   'sessionManage',
   'fileRead',

@@ -15,9 +15,6 @@ export type ComposerAccessoryMode = (typeof COMPOSER_ACCESSORY_MODES)[number]
 export const COMPOSER_TOOLS_MODES = ['always', 'active-only', 'hidden'] as const
 export type ComposerToolsMode = (typeof COMPOSER_TOOLS_MODES)[number]
 
-export const COMPOSER_PURGE_MODES = ['full', 'icon', 'active-only', 'hidden'] as const
-export type ComposerPurgeMode = (typeof COMPOSER_PURGE_MODES)[number]
-
 export const COMPOSER_POLISH_MODES = ['icon', 'full', 'hidden'] as const
 export type ComposerPolishMode = (typeof COMPOSER_POLISH_MODES)[number]
 
@@ -42,7 +39,6 @@ export type ComposerBranchMode = (typeof COMPOSER_BRANCH_MODES)[number]
 export const COMPOSER_TOOLBAR_ITEMS = [
   'attach',
   'tools',
-  'purge',
   'polish',
   'spacer',
   'model',
@@ -80,8 +76,6 @@ export interface UiCustomization {
   composerAttachVisible: boolean
   /** Tools & cache warming button visibility mode. */
   composerToolsMode: ComposerToolsMode
-  /** Persona / purge toggle button style & visibility mode. */
-  composerPurgeMode: ComposerPurgeMode
   /** Context-aware prompt polish button style & visibility mode. */
   composerPolishMode: ComposerPolishMode
   /** Model & thinking strip display mode. */
@@ -149,7 +143,6 @@ export const DEFAULT_UI_CUSTOMIZATION: UiCustomization = {
   composerToolbarOrder: [...COMPOSER_TOOLBAR_ITEMS],
   composerAttachVisible: true,
   composerToolsMode: 'always',
-  composerPurgeMode: 'full',
   composerPolishMode: 'icon',
   composerModelStripMode: 'full',
   composerMetricsMode: 'ring',
@@ -205,16 +198,11 @@ export function normalizeComposerToolbarOrder(raw: unknown): ComposerToolbarItem
   for (const fallbackItem of COMPOSER_TOOLBAR_ITEMS) {
     if (seen.has(fallbackItem)) continue
     if (fallbackItem === 'polish') {
-      // Place newly introduced `polish` right after `purge` (or before `spacer` if `purge` is absent)
-      // so existing persisted toolbar orders get the intended default position rather than trailing after `metrics`.
-      const purgeIdx = out.indexOf('purge')
-      if (purgeIdx >= 0) {
-        out.splice(purgeIdx + 1, 0, fallbackItem)
-      } else {
-        const spacerIdx = out.indexOf('spacer')
-        if (spacerIdx >= 0) out.splice(spacerIdx, 0, fallbackItem)
-        else out.push(fallbackItem)
-      }
+      // Place newly introduced `polish` before `spacer` so existing persisted toolbar orders get
+      // the intended default position rather than trailing after `metrics`.
+      const spacerIdx = out.indexOf('spacer')
+      if (spacerIdx >= 0) out.splice(spacerIdx, 0, fallbackItem)
+      else out.push(fallbackItem)
       continue
     }
     out.push(fallbackItem)
@@ -253,11 +241,6 @@ export function normalizeUiCustomization(raw: unknown): UiCustomization {
       src.composerToolsMode,
       COMPOSER_TOOLS_MODES,
       DEFAULT_UI_CUSTOMIZATION.composerToolsMode,
-    ),
-    composerPurgeMode: pickEnum(
-      src.composerPurgeMode,
-      COMPOSER_PURGE_MODES,
-      DEFAULT_UI_CUSTOMIZATION.composerPurgeMode,
     ),
     composerPolishMode: pickEnum(
       src.composerPolishMode,
@@ -383,7 +366,6 @@ export function isDefaultUiCustomization(value: UiCustomization): boolean {
     value.composerAccessoryMode === d.composerAccessoryMode &&
     value.composerAttachVisible === d.composerAttachVisible &&
     value.composerToolsMode === d.composerToolsMode &&
-    value.composerPurgeMode === d.composerPurgeMode &&
     value.composerPolishMode === d.composerPolishMode &&
     value.composerModelStripMode === d.composerModelStripMode &&
     value.composerMetricsMode === d.composerMetricsMode &&
@@ -445,7 +427,6 @@ export const PI_UI_SLOTS: readonly PiSlotDescriptor[] = [
   { slot: 'composer-toolbar', category: 'composer', labelKey: 'composerToolbar', sampleCss: '[data-pi-slot="composer-toolbar"] {\n  gap: 6px;\n}' },
   { slot: 'composer-attach-btn', category: 'composer', labelKey: 'composerAttachBtn', sampleCss: '[data-pi-slot="composer-attach-btn"] {\n  opacity: 0.7;\n}' },
   { slot: 'composer-tools-btn', category: 'composer', labelKey: 'composerToolsBtn', sampleCss: '[data-pi-slot="composer-tools-btn"] {\n  border-radius: 6px;\n}' },
-  { slot: 'composer-purge-btn', category: 'composer', labelKey: 'composerPurgeBtn', sampleCss: '[data-pi-slot="composer-purge-btn"] {\n  font-size: 11.5px;\n}' },
   { slot: 'composer-polish-btn', category: 'composer', labelKey: 'composerPolishBtn', sampleCss: '[data-pi-slot="composer-polish-btn"] {\n  opacity: 0.8;\n}' },
   { slot: 'composer-model-strip', category: 'composer', labelKey: 'composerModelStrip', sampleCss: '[data-pi-slot="composer-model-strip"] {\n  gap: 4px;\n}' },
   { slot: 'composer-model-chip', category: 'composer', labelKey: 'composerModelChip', sampleCss: '[data-pi-slot="composer-model-chip"] {\n  font-weight: 500;\n}' },

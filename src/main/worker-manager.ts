@@ -625,14 +625,13 @@ export class WorkerManager {
     }
   }
 
-  /** Prompt text of the enabled session capabilities (+ per-session Agent Purge), applied from the next agent turn on. */
+  /** Prompt text of the enabled session capabilities, applied from the next agent turn on. */
   async setCapabilities(
     sections: Record<string, string>,
     tools: string[],
     sessionFile?: string,
-    purge?: import('@shared/agent-purge').ActivePurgePayload | null,
   ): Promise<void> {
-    await this.request('setCapabilities', { sections, tools, sessionFile, purge: purge ?? null })
+    await this.request('setCapabilities', { sections, tools, sessionFile })
   }
 
   async sendPrompt(text: string, sessionFile?: string): Promise<void> {

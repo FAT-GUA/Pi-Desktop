@@ -551,7 +551,7 @@ describe('settings', () => {
     expect(created.sessionKey).toContain('/work/extra-repo')
   })
 
-  it('supports first-turn Agent Purge locking, fork inheritance, rename, delete and live running status', async () => {
+  it('supports rename, delete and live running status', async () => {
     // Unopened running session is reported as running on first watchList
     const runningFile = host.addSession('/work/pi-app', '正在编译', [{ user: 'build', answer: '' }])
     host.sessions.get(runningFile)!.running = true
@@ -560,25 +560,6 @@ describe('settings', () => {
     const initial = await c.call('session.watchList', {})
     expect(initial.sessions.find((s) => s.sessionKey === runningFile)?.status).toBe('running')
     await expect(c.call('session.delete', { sessionKey: runningFile })).rejects.toMatchObject({ err: { code: 'busy' } })
-
-    const created = await c.call('session.create', { projectId: '/work/pi-app' })
-    const before = await c.call('purge.get', { sessionKey: created.sessionKey })
-    expect(before.session?.locked).toBe('draft')
-
-    await c.call('turn.send', {
-      sessionKey: created.sessionKey,
-      text: '写个脚本',
-      mode: 'prompt',
-      clientMessageId: 'm_purge_first_01',
-      agentPurge: { enabled: true, personaId: 'konata', mode: 'replace' },
-    })
-    const after = await c.call('purge.get', { sessionKey: created.sessionKey })
-    expect(after.session).toMatchObject({ locked: 'on', personaId: 'konata', mode: 'replace' })
-
-    const opened = (await c.call('session.open', { sessionKey: created.sessionKey })) as OpenResult
-    const forked = await c.call('session.fork', { sessionKey: created.sessionKey, anchor: opened.turns![0].anchor })
-    const forkedPurge = await c.call('purge.get', { sessionKey: forked.sessionKey })
-    expect(forkedPurge.session).toMatchObject({ locked: 'on', personaId: 'konata', mode: 'replace' })
 
     const renamed = await c.call('session.rename', { sessionKey: session, title: '单飞刷新修复' })
     expect(renamed.title).toBe('单飞刷新修复')
@@ -614,30 +595,6 @@ describe('settings', () => {
     const pulled = await c.call('turn.dequeue', { sessionKey: parentFile, index: 1 })
     expect(pulled.restored).toEqual(['补测试'])
     expect(s.queue).toEqual({ steering: ['先看 rpc.ts'], followUp: ['跑 lint'] })
-  })
-
-  it('should_switch_and_disable_persona_on_existing_session_when_purge_set_called', async () => {
-    const c = await pairNew()
-    const initial = await c.call('purge.get', { sessionKey: session })
-    expect(initial.session?.locked).toBe('off')
-
-    const switched = await c.call('purge.set' as never, {
-      sessionKey: session,
-      enabled: true,
-      personaId: 'konata',
-      mode: 'append',
-    } as never)
-    expect(switched).toMatchObject({
-      session: { locked: 'on', personaId: 'konata', mode: 'append' },
-    })
-
-    const cleared = await c.call('purge.set' as never, {
-      sessionKey: session,
-      enabled: false,
-    } as never)
-    expect(cleared).toMatchObject({
-      session: { locked: 'off' },
-    })
   })
 })
 

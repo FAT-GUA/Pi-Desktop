@@ -1,7 +1,7 @@
 /**
  * Stateless bypass prompt-polish handler inside a live Worker process.
  * Reuses `st.modelRuntime` (including extension-registered providers like `google-ai-plan`
- * and desktop model routers) and reads active-branch messages from memory without touching
+ * ) and reads active-branch messages from memory without touching
  * `st.session` state, prompt cache, or session JSONL files.
  */
 import { summarizePiMessagesForPolish } from '@shared/prompt-polish-prompt'

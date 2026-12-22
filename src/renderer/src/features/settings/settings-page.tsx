@@ -8,7 +8,6 @@ import { SlidersHorizontal, Palette, Cpu, Puzzle, Zap, MessageSquareText,
   Bot, ChevronLeft, LayoutPanelLeft, Boxes, Search, X, Plug, Network, Smartphone, Terminal, type AppIconComponent, Activity } from '@renderer/components/icons'
 import { SkillsSettingsPanel } from '@renderer/features/settings/skills-settings-panel'
 import { McpSettingsPanel } from '@renderer/features/settings/mcp-settings-panel'
-import { ModelRoutingPanel } from '@renderer/features/settings/model-routing-panel'
 import { PromptsSettingsPanel } from '@renderer/features/settings/prompts-settings-panel'
 import {
   SettingsMain,
@@ -25,12 +24,11 @@ import { SettingsSaveBar } from '@renderer/features/settings/settings-save-bar'
 import { invalidateRightPanelCatalog } from '@renderer/lib/right-panel-runtime'
 import { GeneralSettings, AppearanceSettings, PiSettings } from '@renderer/features/settings/settings-general-appearance'
 import { ExtensionsSettings } from '@renderer/features/settings/settings-extensions-panel'
-import { consumePendingSettingsPage } from '@renderer/lib/agent-purge-store'
-import { PurgeSettingsPanel } from '@renderer/features/settings/purge-settings-panel'
+import { consumePendingSettingsPage } from '@renderer/lib/settings-navigation'
 import { SettingsSearchContext } from './settings-page-shared'
 import { AdaptersSettings } from '@renderer/features/settings/settings-adapters-panel'
 
-type SettingsPage = 'general' | 'appearance' | 'rightPanels' | 'pi' | 'purge' | 'models' | 'skills' | 'prompts' | 'extensions' | 'mcp' | 'routing' | 'adapters' | 'mobile' | 'ssh' | 'usage'
+type SettingsPage = 'general' | 'appearance' | 'rightPanels' | 'pi' | 'models' | 'skills' | 'prompts' | 'extensions' | 'mcp' | 'adapters' | 'mobile' | 'ssh' | 'usage'
 
 type NavGroup = { key: string; labelKey: string; pages: { key: SettingsPage; icon: AppIconComponent }[] }
 
@@ -59,9 +57,7 @@ const NAV_GROUPS: NavGroup[] = [
     labelKey: 'settings:nav.groupAgent',
     pages: [
       { key: 'pi', icon: Cpu },
-      { key: 'purge', icon: Bot },
       { key: 'models', icon: Boxes },
-      { key: 'routing', icon: Network },
     ],
   },
   {
@@ -86,7 +82,7 @@ function AdapterDiagnostics() {
   </details>
 }
 
-const WIDE_PAGES: SettingsPage[] = ['appearance', 'rightPanels', 'pi', 'purge', 'models', 'skills', 'prompts', 'extensions', 'mcp', 'adapters', 'usage']
+const WIDE_PAGES: SettingsPage[] = ['appearance', 'rightPanels', 'pi', 'models', 'skills', 'prompts', 'extensions', 'mcp', 'adapters', 'usage']
 
 export function SettingsPage() {
   const { t } = useTranslation()
@@ -194,7 +190,6 @@ export function SettingsPage() {
             {page === 'appearance' && <AppearanceSettings />}
             {page === 'rightPanels' && <RightPanelsSettings />}
             {page === 'pi' && <PiSettings />}
-            {page === 'purge' && <PurgeSettingsPanel />}
             {page === 'models' && <ModelsSettingsPanel />}
             {page === 'skills' && <SkillsSettingsPanel />}
             {page === 'prompts' && <PromptsSettingsPanel />}
@@ -203,7 +198,6 @@ export function SettingsPage() {
               <AdapterDiagnostics />
             </>}
             {page === 'mcp' && <McpSettingsPanel />}
-            {page === 'routing' && <ModelRoutingPanel />}
 
             {page === 'mobile' && <MobileSettingsPanel />}
             {page === 'ssh' && <SshSettingsPage />}

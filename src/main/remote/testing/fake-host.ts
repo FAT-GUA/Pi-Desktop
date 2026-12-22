@@ -8,8 +8,6 @@ import type {
   FileEntry,
   FileReadResult,
   HostBrowseResult,
-  PurgeSend,
-  PurgeStateResult,
   UiResponse,
   UsageSummaryResult,
 } from '@shared/remote'
@@ -26,7 +24,7 @@ import type { HostSessionRow, HostTimelineItem, RemoteHostPort, RemoteTapSink, S
 type FakeSession = { row: HostSessionRow; items: HostTimelineItem[]; running: boolean; model: string; thinking: string; queue?: { steering: string[]; followUp: string[] }; aborted?: boolean; alts?: HostTimelineItem[][] }
 
 export type FakeCalls = {
-  sent: Array<{ sessionFile: string; text: string; mode: SendMode; capabilities: string[]; agentPurge?: PurgeSend }>
+  sent: Array<{ sessionFile: string; text: string; mode: SendMode; capabilities: string[] }>
   aborted: string[]
   created: string[]
   responded: UiResponse[]
@@ -49,7 +47,6 @@ export class FakeHost implements RemoteHostPort {
   readonly sessions = new Map<string, FakeSession>()
   readonly store = new Map<string, unknown>()
   capabilities: Record<string, string[]> = {}
-  purgedSessions: Record<string, { personaId: string; personaName: string; mode: 'replace' | 'append' | 'strict' }> = {}
   extraDirs: string[] = ['/work/extra-repo', '/work/notes']
   cacheWarming: CacheWarming = 'streaming'
   sink: RemoteTapSink | null = null
@@ -253,16 +250,9 @@ export class FakeHost implements RemoteHostPort {
     const s = this.sessions.get(sessionFile)
     return { running: !!s?.running, model: s?.model, thinking: s?.thinking, availableThinking: ['off', 'low', 'medium', 'high'] }
   }
-  async send(sessionFile: string, text: string, mode: SendMode, capabilities: string[], _projectId?: string, agentPurge?: PurgeSend): Promise<void> {
-    this.calls.sent.push({ sessionFile, text, mode, capabilities, ...(agentPurge ? { agentPurge } : {}) })
+  async send(sessionFile: string, text: string, mode: SendMode, capabilities: string[], _projectId?: string): Promise<void> {
+    this.calls.sent.push({ sessionFile, text, mode, capabilities })
     const s = this.sessions.get(sessionFile)
-    if (mode === 'prompt' && agentPurge?.enabled && !this.purgedSessions[sessionFile] && !(s?.items.length)) {
-      this.purgedSessions[sessionFile] = {
-        personaId: agentPurge.personaId ?? 'konata',
-        personaName: '泉此方 · 慵懒宅系工程师',
-        mode: agentPurge.mode ?? 'replace',
-      }
-    }
     if (mode !== 'prompt' && s?.running) {
       const q = (s.queue ??= { steering: [], followUp: [] })
       ;(mode === 'steer' ? q.steering : q.followUp).push(text)
@@ -326,7 +316,6 @@ export class FakeHost implements RemoteHostPort {
     if (!s || i < 0) throw new Error('entry not found')
     const file = this.addSession(projectId, `${s.row.title} fork`)
     this.sessions.get(file)!.items = s.items.slice(0, i)
-    if (this.purgedSessions[sessionFile]) this.purgedSessions[file] = { ...this.purgedSessions[sessionFile] }
     return { sessionFile: file, editorText: s.items[i].text }
   }
   async clearQueue(sessionFile: string, index?: number): Promise<string[]> {
@@ -375,30 +364,7 @@ export class FakeHost implements RemoteHostPort {
   async deleteSession(sessionFile: string): Promise<boolean> {
     const existed = this.sessions.delete(sessionFile)
     this.unwritten.delete(sessionFile)
-    delete this.purgedSessions[sessionFile]
     return existed
-  }
-  async getPurgeState(sessionFile?: string): Promise<PurgeStateResult> {
-    const personas = [{ id: 'konata', name: '泉此方 · 慵懒宅系工程师', description: '去八股、直接干脆' }]
-    const base = { defaultPersonaId: 'konata', defaultMode: 'replace' as const, personas }
-    if (!sessionFile) return base
-    const locked = this.purgedSessions[sessionFile]
-    if (locked) return { ...base, session: { locked: 'on', ...locked } }
-    const s = this.sessions.get(sessionFile)
-    return { ...base, session: { locked: s && (s.running || s.items.length > 0) ? 'off' : 'draft' } }
-  }
-  async setPurgeState(sessionFile: string, req: PurgeSend): Promise<PurgeStateResult> {
-    if (!req.enabled) {
-      delete this.purgedSessions[sessionFile]
-    } else {
-      this.purgedSessions[sessionFile] = {
-        personaId: req.personaId ?? 'konata',
-        personaName: '泉此方 · 慵懒宅系工程师',
-        mode: req.mode ?? 'replace',
-      }
-    }
-    this.notifySettingsChanged('purge')
-    return this.getPurgeState(sessionFile)
   }
   async listModels(sessionFile: string) {
     const s = this.sessions.get(sessionFile)
@@ -556,7 +522,7 @@ export class FakeHost implements RemoteHostPort {
     this.cacheWarming = mode
     return mode
   }
-  notifySettingsChanged(key: 'cacheWarming' | 'capabilities' | 'rewound' | 'purge'): void {
+  notifySettingsChanged(key: 'cacheWarming' | 'capabilities' | 'rewound'): void {
     this.calls.settingsNotified.push(key)
   }
   notifySessionsChanged(projectId: string): void {

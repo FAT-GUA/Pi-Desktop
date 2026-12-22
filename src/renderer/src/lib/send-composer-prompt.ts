@@ -1,10 +1,5 @@
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { useUIStore } from '@renderer/stores/ui-store'
-import {
-  commitPurgedSessionAfterSend,
-  consumeDraftPurgeForFirstSend,
-  rollbackDraftPurgeAfterSendFailure,
-} from '@renderer/lib/agent-purge-store'
 import { currentSessionCapabilities } from '@renderer/lib/session-capabilities'
 import { waitForPendingSessionConfig } from '@renderer/lib/session-config-barrier'
 import { getDisplayMetaGeneration } from '@renderer/lib/session-display-meta'
@@ -14,10 +9,8 @@ export async function sendComposerPrompt(text: string): Promise<boolean> {
   if (!trimmed) return false
   const capabilities = currentSessionCapabilities()
   const store = useUIStore.getState()
-  const isFirstTurnOfNewChat =
-    !store.historySessionFile &&
+  const isFirstTurnOfNewChat = !store.historySessionFile &&
     (store.pendingNewSessionPlaceholder || (!store.currentSessionId && store.timelineItems.length === 0))
-  const agentPurge = consumeDraftPurgeForFirstSend(isFirstTurnOfNewChat)
   let sessionFile = store.historySessionFile ?? undefined
   let sessionId = store.currentSessionId || ''
   try {
@@ -33,16 +26,11 @@ export async function sendComposerPrompt(text: string): Promise<boolean> {
       sessionFile,
       text: trimmed,
       capabilities,
-      ...(agentPurge ? { agentPurge } : {}),
     })
-    if (agentPurge?.enabled) {
-      commitPurgedSessionAfterSend(sessionFile, bind?.purgedSession)
-    }
     const { afterPromptSent } = await import('@renderer/lib/after-prompt-sent')
     await afterPromptSent(bind, { sessionFile, expectedGeneration })
     return true
   } catch (err) {
-    rollbackDraftPurgeAfterSendFailure(agentPurge)
     throw err
   }
 }

@@ -474,7 +474,7 @@ export class SessionHub {
     this.publish(entry, [{ op: 'timeline.reset' }])
   }
 
-  private purgeDeletedSession(sessionFile: string): void {
+  private forgetDeletedSession(sessionFile: string): void {
     const key = normalizeSessionFileKey(sessionFile)
     const row = this.rows.get(key)
     const removedKey = row?.sessionFile ?? sessionFile
@@ -519,7 +519,7 @@ export class SessionHub {
     if (!this.port.deleteSession) throw new RpcFail('not_supported', 'delete is not supported')
     const deleted = await this.port.deleteSession(entry.sessionFile, projectId)
     if (deleted) {
-      this.purgeDeletedSession(entry.sessionFile)
+      this.forgetDeletedSession(entry.sessionFile)
       this.port.notifySessionsChanged(projectId)
     }
     return { deleted }
@@ -527,7 +527,7 @@ export class SessionHub {
 
   /** Desktop created, renamed or deleted sessions: push fresh summaries to active watchers. */
   async onDesktopSessionsChanged(projectId?: string, removedSessionFile?: string): Promise<void> {
-    if (removedSessionFile) this.purgeDeletedSession(removedSessionFile)
+    if (removedSessionFile) this.forgetDeletedSession(removedSessionFile)
     if (!this.listWatchers.size || !projectId) return
     const allowed = await this.resolveAllowedProject(projectId)
     if (!allowed) return

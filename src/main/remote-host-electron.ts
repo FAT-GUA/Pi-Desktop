@@ -3,23 +3,12 @@ import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { hostname } from 'node:os'
-import type { CacheWarming, FileReadResult, PurgeSend, PurgeStateResult, UiResponse, UsageSummaryResult } from '@shared/remote'
+import type { CacheWarming, FileReadResult, UiResponse, UsageSummaryResult } from '@shared/remote'
 import type { UsageSummary } from '@shared/usage-summary'
-import { personaCopy, personaLanguage } from '@shared/agent-purge'
-import { getMainUiLanguage } from '@shared/main-language'
 import { normalizeSessionFileKey } from '@shared/session-file-key'
 import { normalizeCapabilities } from '@shared/capabilities'
 import { wslPathToWindows } from '@shared/wsl-path'
 import { findAdapterByTool } from '../extension-compat/adapter-loader'
-import {
-  getActivePurgeForSession,
-  getAgentPurgeConfig,
-  inheritPurgedSession,
-  maybeLockPurgedSessionOnSend,
-  removePurgedSession,
-  sessionFileHasPriorTurns,
-  setPurgedSession,
-} from './agent-purge-service'
 import { capabilityCatalog, capabilitySectionMap, capabilityToolFamilies } from './capabilities/catalog'
 import { readRemoteAttachment, writeRemoteAttachment } from './clipboard-temp-images'
 import { configStore } from './config-store'
@@ -179,24 +168,16 @@ export function createElectronRemoteHost(): RemoteHostPort {
       mode: SendMode,
       capabilities: string[],
       projectId: string,
-      agentPurge?: PurgeSend,
     ): Promise<void> {
       // Same sequence as the prompt handlers, minus the pending-bind bookkeeping that belongs
-      // to the desktop UI: lock first-turn Agent Purge if requested, bind this session's worker
-      // (no foreground change), apply capabilities, send.
+      // to the desktop UI: bind this session's worker (no foreground change), apply capabilities, send.
       registerRemoteAuthorizedProject(projectId)
-      if (mode === 'prompt' && agentPurge !== undefined) {
-        setPurgedSession(sessionFile, agentPurge)
-        this.notifySettingsChanged('purge', sessionFile)
-        remoteTap.settingsChanged('purge', sessionFile)
-      }
       if (!workerManager.hasLiveSessionWorker(sessionFile)) await workerManager.loadSession(sessionFile, { cwd: projectId })
       noteBrowserTarget(sessionFile, capabilities)
       await workerManager.setCapabilities(
         capabilitySectionMap(capabilities),
         capabilityToolFamilies(capabilities),
         sessionFile,
-        getActivePurgeForSession(sessionFile),
       )
       if (mode === 'steer') await workerManager.steer(text, sessionFile)
       else if (mode === 'followUp') await workerManager.followUp(text, sessionFile)
@@ -245,7 +226,6 @@ export function createElectronRemoteHost(): RemoteHostPort {
       // Forking before the first message is just a new session with that message to edit.
       const forked = entry.parentId ? sm.createBranchedSession(entry.parentId) : undefined
       const file = forked ?? (await this.createSession(projectId))
-      if (forked) inheritPurgedSession(sessionFile, file)
       void sessionPreviewProcess.invalidateListSessions(projectId).catch(() => {})
       return { sessionFile: file, ...(editorText ? { editorText } : {}) }
     },
@@ -300,64 +280,8 @@ export function createElectronRemoteHost(): RemoteHostPort {
       const r = await workerManager.deleteSessionFile(sessionFile)
       if (!r.ok) throw new Error(r.error || 'delete_failed')
       clearSessionDisplayName(sessionFile)
-      removePurgedSession(sessionFile)
       await sessionPreviewProcess.invalidateListSessions(projectId).catch(() => {})
       return true
-    },
-
-    async getPurgeState(sessionFile?: string): Promise<PurgeStateResult> {
-      const cfg = getAgentPurgeConfig()
-      const lang = personaLanguage(getMainUiLanguage())
-      const base = {
-        defaultPersonaId: cfg.defaultPersonaId,
-        defaultMode: cfg.defaultMode,
-        personas: cfg.personas.map((p) => {
-          const copy = personaCopy(p, lang)
-          return {
-            id: p.id,
-            name: copy.name,
-            ...(copy.description ? { description: copy.description } : {}),
-          }
-        }),
-      }
-      if (!sessionFile) return base
-      const active = getActivePurgeForSession(sessionFile)
-      if (active) {
-        const matched = cfg.personas.find((p) => p.id === active.personaId)
-        return {
-          ...base,
-          session: {
-            locked: 'on',
-            personaId: active.personaId,
-            personaName: matched ? personaCopy(matched, lang).name : active.personaName,
-            mode: active.mode,
-          },
-        }
-      }
-      const live = await this.liveState(sessionFile).catch(() => ({ running: false }))
-      const lockedOff = live.running || sessionFileHasPriorTurns(sessionFile)
-      return {
-        ...base,
-        session: { locked: lockedOff ? 'off' : 'draft' },
-      }
-    },
-
-    async setPurgeState(sessionFile: string, req: PurgeSend): Promise<PurgeStateResult> {
-      setPurgedSession(sessionFile, req)
-      if (workerManager.hasLiveSessionWorker(sessionFile)) {
-        const caps = this.sessionCapabilities(sessionFile)
-        await workerManager
-          .setCapabilities(
-            capabilitySectionMap(caps),
-            capabilityToolFamilies(caps),
-            sessionFile,
-            getActivePurgeForSession(sessionFile),
-          )
-          .catch(() => {})
-      }
-      this.notifySettingsChanged('purge', sessionFile)
-      remoteTap.settingsChanged('purge', sessionFile)
-      return this.getPurgeState!(sessionFile)
     },
 
     async listModels(sessionFile: string): Promise<HostModelList> {

@@ -12,7 +12,6 @@ import {
   handleKillBackgroundTask,
   handleListBackgroundTasks,
 } from './worker-background-tasks.js'
-import { handleReloadModelRouters } from './worker-model-routers.js'
 import { handleBrowserToolResponse } from './worker-browser-tools.js'
 
 const dispatch: Record<string, (msg: WorkerIncomingMessage, reply: WorkerReply) => Promise<void>> = {
@@ -32,7 +31,6 @@ const dispatch: Record<string, (msg: WorkerIncomingMessage, reply: WorkerReply) 
   'listBackgroundTasks': handleListBackgroundTasks,
   'inspectBackgroundTask': handleInspectBackgroundTask,
   'killBackgroundTask': handleKillBackgroundTask,
-  'reloadModelRouters': handleReloadModelRouters,
   'browser-tool-response': handleBrowserToolResponse,
   'newSession': Session.handleNewsession,
   'listSessions': Session.handleListsessions,

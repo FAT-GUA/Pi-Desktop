@@ -54,6 +54,8 @@ Pi-Desktop 希望把这些流程放进一个本地优先的桌面工作台里，
 - 画布、手写批注、多版本画布
 - 3D/STL、电路、KiCad、立创 EDA 等审查视口
 - Blender / 实时任务窗口投射
+- 模型编排（Model Routing / router 虚拟模型）
+- 人设注入（Agent Purge / Persona）
 - 相关扩展适配器、打包脚本与 IPC/远程接口
 
 ## 设计原则

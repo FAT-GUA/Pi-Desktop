@@ -104,7 +104,7 @@ export class RemoteRpc {
         if (prior) return prior.then((r) => ({ ...r, duplicate: true }))
         const run = (async () => {
           const { entry, projectId } = await hub.authorize(p.sessionKey)
-          await port.send(entry.sessionFile, p.text, p.mode, port.sessionCapabilities(entry.sessionFile), projectId, p.agentPurge)
+          await port.send(entry.sessionFile, p.text, p.mode, port.sessionCapabilities(entry.sessionFile), projectId)
           return { accepted: true as const }
         })()
         this.sent.set(p.clientMessageId, run)
@@ -234,26 +234,6 @@ export class RemoteRpc {
         port.setSessionCapabilities(entry.sessionFile, next)
         port.notifySettingsChanged('capabilities', entry.sessionFile)
         return { enabled: next }
-      },
-      'purge.get': async (_c, p) => {
-        let sessionFile: string | undefined
-        if (p.sessionKey) {
-          const { entry } = await hub.authorize(p.sessionKey)
-          sessionFile = entry.sessionFile
-        }
-        if (!port.getPurgeState) {
-          return { defaultPersonaId: '', defaultMode: 'replace' as const, personas: [] }
-        }
-        return port.getPurgeState(sessionFile)
-      },
-      'purge.set': async (_c, p) => {
-        const { entry } = await hub.authorize(p.sessionKey)
-        if (!port.setPurgeState) throw new RpcFail('not_supported', 'persona switching unavailable')
-        return port.setPurgeState(entry.sessionFile, {
-          enabled: p.enabled,
-          ...(p.personaId ? { personaId: p.personaId } : {}),
-          ...(p.mode ? { mode: p.mode } : {}),
-        })
       },
       'settings.cacheWarming.get': async () => ({ mode: await port.getCacheWarming() }),
       'settings.cacheWarming.set': async (_c, p) => {

@@ -5,7 +5,7 @@ import { resolveAdapterText, type AdapterJson } from '@extension-compat/adapter-
 import type { ExtensionInfo } from '@shared/ipc-contract'
 import { invalidateRightPanelCatalog, loadNormalizedRightPanelPrefs } from '@renderer/lib/right-panel-runtime'
 import { loadAdapterCatalog, useAdapterCatalog } from '@renderer/lib/adapter-catalog'
-import { openSettingsToPage } from '@renderer/lib/agent-purge-store'
+import { openSettingsToPage } from '@renderer/lib/settings-navigation'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { hasConfigPage } from './plugin-catalog'
