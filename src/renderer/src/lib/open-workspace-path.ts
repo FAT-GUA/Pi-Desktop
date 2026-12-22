@@ -1,6 +1,7 @@
 import { useUIStore } from '@renderer/stores/ui-store'
 import { showRightPanelTab } from '@renderer/stores/right-dock-store'
 import { normalizeWslWindowsPath, windowsPathToWsl, wslWindowsPathDistro } from '@shared/wsl-path'
+import { isAbsoluteFsPath } from '@renderer/features/workspace-files/path-utils'
 
 const SOURCE_LOCATION_SUFFIX = /(\.[^/\\:?#]+):(\d+)(?::\d+)?(?=[?#]|$)/
 
@@ -93,6 +94,23 @@ export function openWorkspaceRelativePath(relPath: string, line?: number): boole
   if (!raw || !store.currentWorkspace) return false
   // Keep the request until the lazily loaded Files panel mounts.
   useUIStore.setState({ workspaceFileToOpen: { workspaceRoot: store.currentWorkspace, rel: raw, ...(line ? { line } : {}) } })
+  showRightPanelTab('files')
+  return true
+}
+
+
+/** Open an absolute file outside the workspace in the Files panel preview. */
+export function openExternalFilePath(absPath: string, line?: number): boolean {
+  const store = useUIStore.getState()
+  if (!absPath || !isAbsoluteFsPath(absPath) || !store.currentWorkspace) return false
+  useUIStore.setState({
+    workspaceFileToOpen: {
+      workspaceRoot: store.currentWorkspace,
+      rel: absPath,
+      ...(line ? { line } : {}),
+      external: true,
+    },
+  })
   showRightPanelTab('files')
   return true
 }

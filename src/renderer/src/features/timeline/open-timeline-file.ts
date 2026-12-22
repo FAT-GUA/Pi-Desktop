@@ -1,10 +1,10 @@
 import { toast } from 'sonner'
 import i18n from '@renderer/lib/i18n'
 import { ipcClient } from '@renderer/lib/ipc-client'
-import { openWorkspaceRelativePath, outsideWorkspaceShare } from '@renderer/lib/open-workspace-path'
+import { openExternalFilePath, openWorkspaceRelativePath, outsideWorkspaceShare } from '@renderer/lib/open-workspace-path'
 import { wslWindowsPathDistro } from '@shared/wsl-path'
 import { useUIStore } from '@renderer/stores/ui-store'
-import { joinWorkspacePath } from '@renderer/features/workspace-files/path-utils'
+import { normalizeFsPath, resolveFsPathAgainstRoot } from '@renderer/features/workspace-files/path-utils'
 import { opensWithDefaultApp } from './file-kind'
 
 export const ABSOLUTE_FILE_RE = /^[/\\]|^[a-zA-Z]:[/\\]/
@@ -15,8 +15,8 @@ function absolutePath(path: string) {
   const root = useUIStore.getState().currentWorkspace
   if (outsideWorkspaceShare(path, root) && !wslWindowsPathDistro(path)) return null
   if (ABSOLUTE_FILE_RE.test(path)) return path
-  if (!root || path.includes(':') || path.split(/[/\\]/).includes('..')) return null
-  return joinWorkspacePath(root, path.replace(/^\.[/\\]/, ''))
+  if (!root || path.includes(':')) return null
+  return resolveFsPathAgainstRoot(path.replace(/^\.[/\\]/, ''), root)
 }
 
 export async function revealTimelineFile(path: string) {
@@ -41,6 +41,8 @@ export async function openTimelineFile(path: string, line?: number, external = f
   }
   const result = await ipcClient.invoke('shell.openPath', { path: abs }).catch(() => null)
   if (!result?.ok) {
+    // Files outside the workspace have no in-panel path yet: preview them instead of failing.
+    if (!external && !opensWithDefaultApp(abs) && openExternalFilePath(abs, line)) return
     toast.error(i18n.t('common:sidebar.revealFailed'), {
       description: abs,
       action: { label: i18n.t('files:menu.reveal'), onClick: () => void revealTimelineFile(abs) },

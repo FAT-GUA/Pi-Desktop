@@ -1,4 +1,5 @@
 import { lstat, open, realpath, stat } from 'node:fs/promises'
+import { StringDecoder } from 'node:string_decoder'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path'
 import { shell } from 'electron'
@@ -16,6 +17,7 @@ import {
   workspaceFsListDirSchema,
   workspaceFsSearchSchema,
   workspaceFsReadTextSchema,
+  workspaceFsReadExternalTextSchema,
   workspaceFsRenameSchema,
   workspaceFsCreateSchema,
 } from '../schemas'
@@ -39,14 +41,22 @@ function rasterMatches(ext: string, bytes: Buffer): boolean {
   return false
 }
 
-async function resolveImagePreviewPath(req: { workspaceRoot: string; path: string }): Promise<
+async function resolveImagePreviewPath(req: { workspaceRoot: string; path: string; external?: boolean }): Promise<
   | { ok: true; abs: string; temporary?: boolean }
   | { ok: false; error: string }
 > {
   const pathInput = String(req.path || '')
   const root = String(req.workspaceRoot || '').trim()
-  if (!root) return { ok: false, error: 'missing_root' }
   const outside = { ok: false, error: 'outside_workspace' } as const
+  if (req.external) {
+    if (!isAbsolute(pathInput) || /^[/\\]{2}/.test(pathInput) || /[\u0000-\u001f]/.test(pathInput)) return outside
+    if (!/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(pathInput)) return outside
+    const info = await lstat(pathInput).catch(() => null)
+    if (!info?.isFile()) return { ok: false, error: 'not_found' }
+    const canonical = await realpath(pathInput).catch(() => null)
+    return canonical ? { ok: true, abs: canonical } : { ok: false, error: 'not_found' }
+  }
+  if (!root) return { ok: false, error: 'missing_root' }
   if (/^[/\\]{2}/.test(pathInput) && !/^[/\\]{2}/.test(root)) return outside
   const resolved = await resolvePathUnderWorkspace(root, pathInput)
   if (resolved.ok || resolved.error !== 'outside_workspace') return resolved
@@ -100,6 +110,33 @@ export function registerWorkspaceFsHandlers(): void {
     if (!p) return { ok: false }
     shell.showItemInFolder(p)
     return { ok: true }
+  })
+
+  registerHandlerWithSchema('ipc:workspace.fs.readExternalText', workspaceFsReadExternalTextSchema, async (req) => {
+    const pathInput = String(req.path || '')
+    if (!isAbsolute(pathInput) || /[\u0000-\u001f]/.test(pathInput)) return { ok: false, error: 'outside_workspace' }
+    const requested = req.maxBytes ?? 2 * 1024 * 1024
+    const maxBytes = Math.min(Math.max(1, requested), 2 * 1024 * 1024)
+    const st = await stat(pathInput).catch(() => null)
+    if (!st) return { ok: false, error: 'not_found' }
+    if (!st.isFile()) return { ok: false, error: 'not_a_file' }
+    try {
+      const handle = await open(pathInput, 'r')
+      try {
+        const buf = Buffer.alloc(Math.min(st.size, maxBytes))
+        const { bytesRead } = await handle.read(buf, 0, buf.length, 0)
+        const chunk = buf.subarray(0, bytesRead)
+        if (chunk.includes(0)) return { ok: false, error: 'binary' }
+        const truncated = bytesRead < st.size
+        const decoder = new StringDecoder('utf8')
+        const content = decoder.write(chunk) + (truncated ? '' : decoder.end())
+        return { ok: true, content, size: st.size, truncated }
+      } finally {
+        await handle.close()
+      }
+    } catch {
+      return { ok: false, error: 'read_failed' }
+    }
   })
 
   registerHandlerWithSchema('ipc:workspace.fs.listDir', workspaceFsListDirSchema, async (req) => {

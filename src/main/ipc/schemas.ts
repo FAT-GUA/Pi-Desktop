@@ -44,6 +44,11 @@ export const workspaceFsReadTextSchema = z.object({
   maxBytes: z.number().optional(),
 })
 
+export const workspaceFsReadExternalTextSchema = z.object({
+  path: z.string().min(1),
+  maxBytes: z.number().optional(),
+})
+
 export const workspaceFsRenameSchema = z.object({
   workspaceRoot: z.string(),
   relativePath: z.string(),
@@ -168,6 +173,7 @@ export const piSettingsSetSchema = z.object({
 export const shellReadImagePreviewSchema = z.object({
   workspaceRoot: z.string().min(1),
   path: z.string().min(1),
+  external: z.boolean().optional(),
 })
 
 export const reviewMutationSchema = z.object({

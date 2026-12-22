@@ -106,6 +106,29 @@ describe('Markdown file links', () => {
     expect(useUIStore.getState().workspaceFileToOpen?.rel).toBe('report.md')
   })
 
+  it('resolves ../ paths outside the workspace and previews them when system open fails', async () => {
+    vi.mocked(ipcClient.invoke).mockResolvedValue({ ok: false, error: 'no_handler' })
+    render(<MarkdownView>{'see `../other/report.md` here'}</MarkdownView>)
+    await act(async () => { fireEvent.click(screen.getByRole('link')) })
+    expect(useUIStore.getState().workspaceFileToOpen).toMatchObject({ rel: '//wsl.localhost/Ubuntu/home/user/other/report.md', external: true })
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('previews an external file in the Files panel after system open falls back', async () => {
+    vi.mocked(ipcClient.invoke).mockImplementation(async (method) => {
+      if (method === 'shell.openPath') return { ok: false, error: 'no_handler' }
+      if (method === 'workspace.fs.readExternalText') return { ok: true, content: '# External report' }
+      return { ok: true, entries: [] }
+    })
+    const view = render(<MarkdownView>{'[report](/home/user/other/report.md)'}</MarkdownView>)
+    await act(async () => { fireEvent.click(screen.getByRole('link', { name: 'report' })) })
+    expect(useUIStore.getState().workspaceFileToOpen).toMatchObject({ rel: '/home/user/other/report.md', external: true })
+    view.rerender(<><MarkdownView>{'[report](/home/user/other/report.md)'}</MarkdownView><WorkspaceFilesPanel /></>)
+    await waitFor(() => expect(screen.getByText('External report')).toBeInTheDocument())
+    expect(ipcClient.invoke).toHaveBeenCalledWith('workspace.fs.readExternalText', expect.objectContaining({ path: '/home/user/other/report.md' }))
+    expect(useUIStore.getState().workspaceFileToOpen).toBeNull()
+  })
+
   it('opens files outside the workspace using the system viewer', () => {
     render(<MarkdownView>{'[report](/home/user/other/report.md)'}</MarkdownView>)
     fireEvent.click(screen.getByRole('link', { name: 'report' }))
@@ -248,12 +271,13 @@ describe('Markdown file links', () => {
     expect(ipcClient.invoke).toHaveBeenCalledWith('shell.openPath', { path: '/home/user/Project/report.md' })
   })
 
-  it.each([false, true])('shows failed system opens (rejected: %s)', async (rejected) => {
+  it.each([false, true])('falls back to in-panel preview when system open fails (rejected: %s)', async (rejected) => {
     if (rejected) vi.mocked(ipcClient.invoke).mockRejectedValue(new Error('Open failed'))
     else vi.mocked(ipcClient.invoke).mockResolvedValue({ ok: false, error: 'File not found' })
     render(<MarkdownView>{'[report](/other/report.md)'}</MarkdownView>)
     await act(async () => fireEvent.click(screen.getByRole('link')))
-    expect(toast.error).toHaveBeenCalledOnce()
+    expect(useUIStore.getState().workspaceFileToOpen).toMatchObject({ rel: '/other/report.md', external: true })
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('leaves web links external and continues blocking executable URLs', () => {
@@ -429,18 +453,23 @@ describe('Markdown file links', () => {
     expect(toast.error).toHaveBeenCalledOnce()
   })
 
-  it.each(['Open file', 'Reveal in folder'])('reports failures for %s', async (action) => {
+  it.each([false, true])('falls back to in-panel preview when Open file fails (rejected: %s)', async (rejected) => {
     render(<MarkdownView>{'[report](/home/user/other/report.md)'}</MarkdownView>)
-    for (const rejected of [false, true]) {
-      if (rejected) vi.mocked(ipcClient.invoke).mockRejectedValueOnce(new Error('unavailable'))
-      else vi.mocked(ipcClient.invoke).mockResolvedValueOnce({ ok: false })
-      fireEvent.contextMenu(screen.getByRole('link'))
-      await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: action })) })
-      if (action === 'Open file') {
-        expect(toast.error).toHaveBeenLastCalledWith('Could not open path', expect.objectContaining({ description: '/home/user/other/report.md' }))
-      } else expect(toast.error).toHaveBeenLastCalledWith('Could not open path')
-    }
-    expect(toast.error).toHaveBeenCalledTimes(2)
+    if (rejected) vi.mocked(ipcClient.invoke).mockRejectedValueOnce(new Error('unavailable'))
+    else vi.mocked(ipcClient.invoke).mockResolvedValueOnce({ ok: false })
+    fireEvent.contextMenu(screen.getByRole('link'))
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Open file' })) })
+    expect(useUIStore.getState().workspaceFileToOpen).toMatchObject({ rel: '/home/user/other/report.md', external: true })
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each([false, true])('reports failures for Reveal in folder (rejected: %s)', async (rejected) => {
+    render(<MarkdownView>{'[report](/home/user/other/report.md)'}</MarkdownView>)
+    if (rejected) vi.mocked(ipcClient.invoke).mockRejectedValueOnce(new Error('unavailable'))
+    else vi.mocked(ipcClient.invoke).mockResolvedValueOnce({ ok: false })
+    fireEvent.contextMenu(screen.getByRole('link'))
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Reveal in folder' })) })
+    expect(toast.error).toHaveBeenCalledWith('Could not open path')
   })
 
   it('reports clipboard errors without opening the file', async () => {

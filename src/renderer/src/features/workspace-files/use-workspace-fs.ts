@@ -3,6 +3,7 @@ import { ipcClient } from '@renderer/lib/ipc-client'
 import type { FsEntry } from './workspace-files-types'
 import { PREVIEW_READ_MAX_BYTES } from './file-preview-limits'
 import { LIST_DIR_MAX_ENTRIES } from './file-tree-limits'
+import { isAbsoluteFsPath } from './path-utils'
 
 export function useWorkspaceFs(workspaceRoot: string | null, includeDotfiles = false) {
   const listDir = useCallback(
@@ -21,11 +22,16 @@ export function useWorkspaceFs(workspaceRoot: string | null, includeDotfiles = f
 
   const readText = useCallback(
     async (relativePath: string, opts?: { maxBytes?: number }) => {
+      const maxBytes = opts?.maxBytes ?? PREVIEW_READ_MAX_BYTES
+      if (isAbsoluteFsPath(relativePath)) {
+        const res = await ipcClient.invoke('workspace.fs.readExternalText', { path: relativePath, maxBytes })
+        return res as { ok: boolean; content?: string; error?: string; size?: number; truncated?: boolean }
+      }
       if (!workspaceRoot) return { ok: false as const, error: 'missing_root' as const }
       const res = await ipcClient.invoke('workspace.fs.readText', {
         workspaceRoot,
         path: relativePath,
-        maxBytes: opts?.maxBytes ?? PREVIEW_READ_MAX_BYTES,
+        maxBytes,
       })
       return res as { ok: boolean; content?: string; error?: string; size?: number; truncated?: boolean }
     },

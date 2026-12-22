@@ -6,7 +6,7 @@ import { guessLangFromPath } from '@renderer/lib/shiki-highlighter'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { cn } from '@renderer/lib/utils'
 import { OverlayScrollHost2D } from '@renderer/components/ui/overlay-scrollbar'
-import { joinWorkspacePath } from './path-utils'
+import { dirnameFsPath, isAbsoluteFsPath, joinWorkspacePath } from './path-utils'
 import { resolveFilePreviewMode } from './file-preview-mode'
 import { PREVIEW_MD_MAX_CHARS, PREVIEW_MD_MAX_LINES, PREVIEW_READ_MAX_BYTES } from './file-preview-limits'
 import { FileSourcePreview } from './file-source-preview'
@@ -104,7 +104,8 @@ export function FilePreviewRouter({
   const [fullReadPath, setFullReadPath] = useState<string | null>(null)
   const frameRef = useRef<HTMLIFrameElement>(null)
   const mode = relativePath ? resolveFilePreviewMode(relativePath) : null
-  const absPath = relativePath ? joinWorkspacePath(workspaceRoot, relativePath) : ''
+  const external = relativePath ? isAbsoluteFsPath(relativePath) : false
+  const absPath = relativePath ? (external ? relativePath : joinWorkspacePath(workspaceRoot, relativePath)) : ''
   const maxBytes = mode === 'html' || sourceLocation || fullReadPath === absPath ? WORKSPACE_TEXT_MAX_BYTES : PREVIEW_READ_MAX_BYTES
   const htmlDocument = useMemo(() => content == null ? '' :
     `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${htmlPolicy}"><script>${escapeScript}</script>${content}`, [content])
@@ -133,7 +134,7 @@ export function FilePreviewRouter({
     const load = async () => {
       try {
         if (mode === 'image') {
-          const result = await ipcClient.invoke('shell.readImagePreview', { workspaceRoot, path: relativePath })
+          const result = await ipcClient.invoke('shell.readImagePreview', { workspaceRoot, path: relativePath, ...(external ? { external: true } : {}) })
           if (cancelled) return
           if (result?.ok && result.dataUrl) setImageUrl(result.dataUrl)
           else setLoadError(result?.error || 'preview_failed')
@@ -185,7 +186,7 @@ export function FilePreviewRouter({
   if (content == null) return wrap(null)
   if (sourceLocation) return wrap(<FileSourcePreview code={content} lang={guessLangFromPath(relativePath)} path={relativePath} fill={fill} sourceLocation={sourceLocation} />)
   if (mode === 'html' && !truncated) return wrap(<iframe ref={frameRef} title="html-preview" sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={htmlDocument} className="min-h-0 w-full flex-1 border-0 bg-[var(--bg-base)]" />)
-  if (mode === 'markdown' && !truncated && content.length <= PREVIEW_MD_MAX_CHARS && content.split('\n').length <= PREVIEW_MD_MAX_LINES) return wrap(<FilePreviewScroll scrollClassName="px-4 py-3"><MarkdownView baseDirectory={joinWorkspacePath(workspaceRoot, relativePath.split('/').slice(0, -1).join('/'))}>{content}</MarkdownView></FilePreviewScroll>)
+  if (mode === 'markdown' && !truncated && content.length <= PREVIEW_MD_MAX_CHARS && content.split('\n').length <= PREVIEW_MD_MAX_LINES) return wrap(<FilePreviewScroll scrollClassName="px-4 py-3"><MarkdownView baseDirectory={external ? dirnameFsPath(absPath) : joinWorkspacePath(workspaceRoot, relativePath.split('/').slice(0, -1).join('/'))}>{content}</MarkdownView></FilePreviewScroll>)
   if (mode === 'code') return wrap(<FileSourcePreview code={content} lang={guessLangFromPath(relativePath)} path={relativePath} fill={fill} />)
   return wrap(<PlainTextFill content={content} />)
 }

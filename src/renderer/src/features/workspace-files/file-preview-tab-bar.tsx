@@ -11,7 +11,7 @@ import {
   useDismissContextMenu,
 } from '@renderer/features/workspace/context-menu-shared'
 import { fileTreeIcon } from './file-tree-icons'
-import { joinWorkspacePath } from './path-utils'
+import { isAbsoluteFsPath, joinWorkspacePath } from './path-utils'
 import type { PreviewTab } from './use-file-preview-tabs'
 
 type TabCtx = { x: number; y: number; tab: PreviewTab; abs: string }
@@ -98,7 +98,7 @@ export function FilePreviewTabBar({
                     x: e.clientX,
                     y: e.clientY,
                     tab,
-                    abs: joinWorkspacePath(workspaceRoot, tab.rel),
+                    abs: isAbsoluteFsPath(tab.rel) ? tab.rel : joinWorkspacePath(workspaceRoot, tab.rel),
                   })
                 }}
                 className={cn(

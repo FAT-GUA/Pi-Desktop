@@ -146,7 +146,7 @@ export function WorkspaceFilesPanel() {
       if (isDirectory) return
       setSourceLocation(null)
       rememberDockFile(workspaceRoot, rel)
-      const name = rel.split('/').pop() || rel
+      const name = rel.split(/[/\\]/).pop() || rel
       openFile(rel, name, opts?.openInNewTab ? 'new-tab' : 'replace')
       revealPreview()
     },
@@ -156,7 +156,7 @@ export function WorkspaceFilesPanel() {
   useEffect(() => {
     if (!workspaceFileToOpen) return
     useUIStore.setState({ workspaceFileToOpen: null })
-    if (workspaceFileToOpen.workspaceRoot === workspaceRoot) {
+    if (workspaceFileToOpen.external || workspaceFileToOpen.workspaceRoot === workspaceRoot) {
       onSelectPath(workspaceFileToOpen.rel, false)
       if (workspaceFileToOpen.line) setSourceLocation({ rel: workspaceFileToOpen.rel, line: workspaceFileToOpen.line })
     }
