@@ -9,7 +9,7 @@ import { showRightPanelTab } from '@renderer/stores/right-dock-store'
 import { openWorkspaceRelativePath } from '@renderer/lib/open-workspace-path'
 import { requestTimelineViewEntry } from '@renderer/features/timeline/timeline-view-jump'
 import { useImagePreview } from '@renderer/features/timeline/use-image-preview'
-import { freezeWorkspaceFile, quoteOrigin, useCanvasQuoteTarget, type ReferenceAttachment, type ReferenceSource } from './workbench-reference'
+import { freezeWorkspaceFile, quoteOrigin, type ReferenceAttachment, type ReferenceSource } from './workbench-reference'
 
 async function reveal(source: ReferenceSource, retained = false) {
   const current = quoteOrigin()
@@ -34,10 +34,7 @@ async function reveal(source: ReferenceSource, retained = false) {
     showRightPanelTab('browser')
     return true
   }
-  const { navigateCanvasQuote } = await import('../canvas/canvas-quote-resolver')
-  if (!current() || !await navigateCanvasQuote(source, retained) || !current()) return false
-  showRightPanelTab('canvas')
-  return true
+  return false
 }
 
 function Snapshot({ item, close, replace }: {
@@ -53,9 +50,7 @@ function Snapshot({ item, close, replace }: {
   const [documentText, setDocumentText] = useState<string | null>()
   const [busy, setBusy] = useState(false)
   const [stale, setStale] = useState(false)
-  const [retained, setRetained] = useState(false)
   const [missing, setMissing] = useState(false)
-  const review = source.type === 'canvas' && source.review
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
@@ -64,15 +59,6 @@ function Snapshot({ item, close, replace }: {
       void ipcClient.invoke('clipboard.readTempText', { path: item.path }).then(result => {
         if (active) setDocumentText(result?.text ?? null)
       }).catch(() => { if (active) setDocumentText(null) })
-    }
-    if (source.type === 'canvas') {
-      void import('../canvas/canvas-quote-resolver').then(async ({ resolveCanvasQuote }) => {
-        const result = await resolveCanvasQuote(source)
-        if (!active) return
-        setMissing(!result)
-        setRetained(result?.route === 'retained')
-        setStale(!result || result.changed || result.route === 'retained')
-      }).catch(() => { if (active) { setMissing(true); setStale(true) } })
     }
     return () => { active = false; dialog.close() }
   }, [format, item.path, source])
@@ -100,7 +86,7 @@ function Snapshot({ item, close, replace }: {
       </div>
       <div className="min-h-0 overflow-auto overscroll-contain p-4">
         {stale && <p role="status" className="mb-3 text-xs text-foreground-secondary">
-          {missing ? t('canvas:library.error.not_found') : <>{review && <>{t('canvas:review.stale')} · </>}{t('common:workbench.stale')}</>}
+          {t('common:workbench.stale')}
         </p>}
         {text && <div className="whitespace-pre-wrap break-words leading-relaxed">{text}</div>}
         {image && <img src={image} alt={item.name} className="mx-auto mt-3 max-w-full" />}
@@ -109,19 +95,7 @@ function Snapshot({ item, close, replace }: {
       </div>
       <div className="flex shrink-0 justify-end gap-2 border-t border-border/60 p-2 text-xs">
         {replace && source.type === 'files' && <button type="button" disabled={busy} className="rounded-md px-2 py-1.5 hover:bg-[var(--bg-hover)]" onClick={update}>{t('common:workbench.update')}</button>}
-        {retained && !missing && <button type="button" className="rounded-md px-2 py-1.5 hover:bg-[var(--bg-hover)]" disabled={busy}
-          onClick={async () => {
-            setBusy(true)
-            if (await reveal(source, true).catch(() => false)) close()
-            else { setMissing(true); setBusy(false) }
-          }}>{t('canvas:library.viewRetained')}</button>}
-        <button type="button" disabled={missing || (!!review && (stale || busy))} className="flex items-center gap-1 rounded-md px-2 py-1.5 hover:bg-[var(--bg-hover)] disabled:opacity-50" onClick={async () => {
-          if (review) {
-            setBusy(true)
-            if (await reveal(source).catch(() => false)) close()
-            else { setStale(true); setBusy(false) }
-            return
-          }
+        <button type="button" disabled={missing || busy} className="flex items-center gap-1 rounded-md px-2 py-1.5 hover:bg-[var(--bg-hover)] disabled:opacity-50" onClick={async () => {
           close()
           if (!await reveal(source).catch(() => false)) toast.message(t('common:workbench.unavailable'))
         }}><ExternalLink className="size-3.5" />{t('common:workbench.source')}</button>

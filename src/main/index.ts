@@ -22,10 +22,6 @@ import {
 import { notifyForegroundChanged } from './completion-notification-events'
 import { disposeCompletionDelivery, focusCompletionNotificationHost } from './completion-notification-delivery'
 import { isCompletionNotificationShortcut } from './completion-notification-shortcut'
-import { canvasHub } from './canvas/canvas-hub'
-import { installCanvasMediaProtocol, registerCanvasMediaScheme } from './canvas/media-protocol'
-
-registerCanvasMediaScheme()
 // Prevent EPIPE / write errors from crashing the main process
 process.stdout?.on?.('error', () => {})
 process.stderr?.on?.('error', () => {})
@@ -88,7 +84,6 @@ if (!gotLock) {
 app.whenReady().then(() => {
   if (!gotLock) return
   resolveUiLanguage()
-  installCanvasMediaProtocol()
   if (process.env.PI_AUDIO_TRACE === '1' || process.env.PI_ALERT_TRACE === '1') {
     void import('./audio-trace').then(({ getAudioTraceLogHint }) => {
       console.log('[audio-trace] enabled — log file:', getAudioTraceLogHint())
@@ -105,7 +100,7 @@ app.whenReady().then(() => {
         responseHeaders: {
           ...details.responseHeaders,
           'Content-Security-Policy': [
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: pi-canvas-media: https://pbs.twimg.com; media-src 'self' blob: pi-canvas-media:; connect-src 'self' pi-canvas-media: https://api.github.com; font-src 'self' data:"
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://pbs.twimg.com; media-src 'self' blob:; connect-src 'self' https://api.github.com; font-src 'self' data:"
           ]
         }
       })
@@ -206,9 +201,6 @@ async function performGracefulShutdown(): Promise<void> {
   } catch (error) {
     console.error('[Main] graceful worker stop failed:', error)
   } finally {
-    await canvasHub.flushAll().catch((error) => {
-      console.error('[Main] canvas flush failed:', error)
-    })
     sessionPreviewProcess.stop()
     disposeCompletionNotifications()
     shutdownTerminals()

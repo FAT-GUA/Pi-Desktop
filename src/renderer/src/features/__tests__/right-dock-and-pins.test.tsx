@@ -45,17 +45,17 @@ describe('Decoupled RightDock, Pinned Sessions & Browser Tool Summaries', () => 
     expect(useRightDockStore.getState().bottomTabIds).toEqual([])
   })
 
-  it('has a single dock full-width toggle that expands only the active canvas', () => {
-    useUIStore.setState({ rightPanelCollapsed: false, activePanel: 'canvas', canvasChatExpand: false, browserChatExpand: false, filesPreviewChatExpand: false })
-    useRightDockStore.getState().openTab('canvas')
-    render(<RightDock panels={[{ key: 'canvas', label: 'Canvas' }]} catalog={CORE_RIGHT_PANEL_CATALOG}
+  it('has a single dock full-width toggle that expands only the active browser panel', () => {
+    useUIStore.setState({ rightPanelCollapsed: false, activePanel: 'browser', canvasChatExpand: false, browserChatExpand: false, filesPreviewChatExpand: false })
+    useRightDockStore.getState().openTab('browser')
+    render(<RightDock panels={[{ key: 'browser', label: 'Browser' }]} catalog={CORE_RIGHT_PANEL_CATALOG}
       rightPanelHidden={false} navSuppressed={false} />)
     const toggle = screen.getByRole('button', { name: /panel.fullWidth|全宽展开|Expand full width/ })
     fireEvent.click(toggle)
-    expect(useUIStore.getState()).toMatchObject({ canvasChatExpand: true, browserChatExpand: false, filesPreviewChatExpand: false })
+    expect(useUIStore.getState()).toMatchObject({ browserChatExpand: true, filesPreviewChatExpand: false })
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(toggle)
-    expect(useUIStore.getState().canvasChatExpand).toBe(false)
+    expect(useUIStore.getState().browserChatExpand).toBe(false)
   })
 
   it('opens tabs on demand, closes tabs via middle-click, and auto-collapses when the last tab closes', () => {

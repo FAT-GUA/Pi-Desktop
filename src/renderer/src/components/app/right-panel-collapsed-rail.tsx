@@ -7,7 +7,6 @@ import { useRightDockStore } from '@renderer/stores/right-dock-store'
 import { buildAllRightPanelTabs } from '@renderer/lib/right-panel-catalog'
 import { useRightPanelHidden } from '@renderer/lib/use-right-panel-hidden'
 import { useBrowserStore } from '@renderer/features/browser/browser-store'
-import { selectCanvasSession, selectVisibleSurfaces, useCanvasStore } from '@renderer/features/canvas/canvas-store'
 import { useTranslation } from 'react-i18next'
 
 export function RightPanelCollapsedRail() {
@@ -23,9 +22,6 @@ export function RightPanelCollapsedRail() {
   const closeTab = useRightDockStore((s) => s.closeTab)
   const browserTabCount = useBrowserStore((s) => s.order.length)
   const browserAgentBusy = useBrowserStore((s) => Boolean(s.agentAction))
-  const canvasScope = useUIStore(selectCanvasSession)
-  const canvasSurfaces = useCanvasStore((s) => s.surfaces)
-  const canvasSurfaceCount = selectVisibleSurfaces(canvasSurfaces, canvasScope, false).length
 
   const attentionAlert = Object.values(attention).some(
     (value) => value === 'needs-you' || value === 'done',
@@ -50,7 +46,7 @@ export function RightPanelCollapsedRail() {
 
   const expandDefault = () => {
     if (openTabIds.length === 0) {
-      const firstKey = stagePanels[0]?.key ?? inspectorPanels[0]?.key ?? 'canvas'
+      const firstKey = stagePanels[0]?.key ?? inspectorPanels[0]?.key ?? 'files'
       activatePanelSmart(firstKey)
     }
     toggleRightPanel()
@@ -64,9 +60,7 @@ export function RightPanelCollapsedRail() {
         ? browserAgentBusy
           ? 'bg-[var(--brand)] animate-pulse'
           : 'bg-[var(--brand)]'
-        : panel.key === 'canvas' && canvasSurfaceCount > 0
-          ? 'bg-[var(--brand)]/80'
-          : attentionAlert && panel.key === 'run'
+        : attentionAlert && panel.key === 'run'
             ? 'bg-[color-mix(in_srgb,#c9a227_88%,white)]'
             : null
 

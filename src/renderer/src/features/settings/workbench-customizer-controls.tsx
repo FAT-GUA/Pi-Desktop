@@ -1060,7 +1060,7 @@ export function WorkbenchShellControls({
         </div>
       </div>
 
-      {/* 4. Right Dock, New Tab Launchpad & AI Canvas */}
+      {/* 4. Right Dock & New Tab Launchpad */}
       <div className="flex flex-col gap-2">
         <div className={sectionTitleCls}>{t('settings:appearance.workbench.shellGroupRightPanels')}</div>
         <div className={cn('grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2')}>
@@ -1079,26 +1079,6 @@ export function WorkbenchShellControls({
               options={SHELL_RIGHT_TAB_STYLES.map((st) => ({
                 id: st,
                 label: t(`settings:appearance.workbench.shellRightTabStyles.${st}`),
-              }))}
-            />
-          </div>
-          <div
-            onMouseEnter={() => highlightPiSlot('ai-canvas-tabs')}
-            onMouseLeave={() => highlightPiSlot(null)}
-            className="flex flex-col justify-center gap-1.5 rounded-lg border border-border/65 bg-background/60 px-3 py-2"
-          >
-            <span className={cn('font-medium text-foreground', compact ? 'text-[11.5px]' : 'text-[12.5px]')}>
-              {t('settings:appearance.workbench.shellCanvasHeaderLabel')}
-            </span>
-            <SegmentedPills
-              compact
-              value={ui.shellCanvasHeaderMode}
-              onChange={(shellCanvasHeaderMode: ShellCanvasHeaderMode) =>
-                onUiChange({ shellCanvasHeaderMode })
-              }
-              options={SHELL_CANVAS_HEADER_MODES.map((m) => ({
-                id: m,
-                label: t(`settings:appearance.workbench.shellCanvasHeaderModes.${m}`),
               }))}
             />
           </div>

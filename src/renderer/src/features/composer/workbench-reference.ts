@@ -1,18 +1,15 @@
-import { create } from 'zustand'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { useRightDockStore } from '@renderer/stores/right-dock-store'
 import { getSessionNavigationToken, isSessionNavigationCurrent } from '@renderer/lib/session-navigation'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { WORKSPACE_TEXT_MAX_BYTES } from '@shared/workspace-preview'
 import type { AttachmentMeta } from './attachments'
-import type { CanvasQuoteLocation } from '@shared/canvas-types'
 import type { WorkbenchReference } from '@shared/workbench-reference'
 
 export type { WorkbenchReference }
 export type ReferenceSource = WorkbenchReference['source']
 
 export type ReferenceAttachment = AttachmentMeta & { reference: WorkbenchReference }
-export const useCanvasQuoteTarget = create<{ target: CanvasQuoteLocation | null }>(() => ({ target: null }))
 
 /** Capture before the first await, including capturePage, not after the attachment is ready. */
 export function quoteOrigin() {

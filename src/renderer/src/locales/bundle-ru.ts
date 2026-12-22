@@ -11,7 +11,6 @@ import ruFiles from './ru/files.json'
 import ruUpdate from './ru/update.json'
 import ruBrowser from './ru/browser.json'
 import ruSsh from './ru/ssh.json'
-import ruCanvas from './ru/canvas.json'
 
 export const ruResources = {
   common: ruCommon,
@@ -27,5 +26,4 @@ export const ruResources = {
   update: ruUpdate,
   browser: ruBrowser,
   ssh: ruSsh,
-  canvas: ruCanvas,
 }

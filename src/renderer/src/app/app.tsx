@@ -34,7 +34,6 @@ import { toggleBrowserPanelFromShortcut } from '@renderer/stores/panel-intent-st
 import { buildAllRightPanelTabs } from '@renderer/lib/right-panel-catalog'
 import { useRightPanelHidden } from '@renderer/lib/use-right-panel-hidden'
 import { RightDock } from '@renderer/features/shell/right-dock'
-import { useCanvasEvents } from '@renderer/features/canvas/use-canvas-events'
 import { loadNormalizedRightPanelPrefs } from '@renderer/lib/right-panel-runtime'
 import {
   normalizeTimelineMaxAutoExpandedTools,
@@ -153,7 +152,6 @@ export default function App() {
   const [studioOpen, setStudioOpen] = useState(false)
   const [studioSeedTheme, setStudioSeedTheme] = useState<import('@shared/custom-theme').CustomTheme | undefined>(undefined)
   const rightPanelHidden = useRightPanelHidden()
-  useCanvasEvents()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = window.piDesktop?.platform === 'darwin' ? e.metaKey : e.ctrlKey

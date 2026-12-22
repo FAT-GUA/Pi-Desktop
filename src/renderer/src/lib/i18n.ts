@@ -13,7 +13,6 @@ import enFiles from '../locales/en/files.json'
 import enUpdate from '../locales/en/update.json'
 import enBrowser from '../locales/en/browser.json'
 import enSsh from '../locales/en/ssh.json'
-import enCanvas from '../locales/en/canvas.json'
 import { ipcClient } from './ipc-client'
 
 export type AppLanguage = 'zh' | 'en' | 'ru' | 'ja'
@@ -55,7 +54,6 @@ const enResources = {
   update: enUpdate,
   browser: enBrowser,
   ssh: enSsh,
-  canvas: enCanvas,
 }
 
 type LocaleBundle = Record<string, Record<string, unknown>>

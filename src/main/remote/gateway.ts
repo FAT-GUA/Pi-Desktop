@@ -7,8 +7,6 @@ import { normalizeSessionFileKey } from '@shared/session-file-key'
 import { base64UrlEncode, encodePairLink, isPrivateHost, type Role } from '@shared/remote'
 import { AssetStore } from './assets'
 import { AuthStore, type DeviceRecord } from './auth-store'
-import { CanvasHub } from '../canvas/canvas-hub'
-import { RemoteCanvasRouter } from './canvas-router'
 import { RemoteConnection } from './connection'
 import type { RemoteHostPort, RemoteTapSink } from './host-port'
 import { RemoteRpc } from './rpc'
@@ -28,9 +26,6 @@ export const REMOTE_FEATURES = [
   'fileRead',
   'usageSummary',
   'subagentTree',
-  'canvas',
-  'canvasBackgroundCreate',
-  'canvasQuestion',
   'adaptiveLink',
   'chunkedTransfer',
 ]
@@ -108,7 +103,6 @@ export class RemoteGateway {
   readonly auth: AuthStore
   readonly ui: UiRouter
   readonly hub: SessionHub
-  readonly canvas: RemoteCanvasRouter
   readonly transfers: RemoteTransferStore
   private readonly assets: AssetStore
   private readonly rpc: RemoteRpc
@@ -128,17 +122,12 @@ export class RemoteGateway {
       this.hub.onUiChanged(sessionKey)
     })
     this.hub = new SessionHub(port, this.ui, () => this.allowedProjects(), now, () => !!this.auth.config.allowAllProjects)
-    this.canvas = new RemoteCanvasRouter(
-      port.canvasHub ?? new CanvasHub({ persistToDisk: false, broadcastToElectron: () => {} }),
-      this.hub,
-    )
-    this.transfers = new RemoteTransferStore(port, this.hub, this.canvas, now)
+    this.transfers = new RemoteTransferStore(port, this.hub, now)
     this.assets = new AssetStore(port)
     this.rpc = new RemoteRpc({
       port,
       hub: this.hub,
       ui: this.ui,
-      canvas: this.canvas,
       transfers: this.transfers,
       hostId: () => this.auth.config.hostId,
       assets: () => this.assets.infos(),
@@ -219,7 +208,6 @@ export class RemoteGateway {
     for (const c of [...this.conns]) c.close(1001, 'gateway stopped')
     this.conns.clear()
     this.transfers.dispose()
-    this.canvas.dispose()
     this.hub.dispose()
     this.auth.clearPairing()
     const server = this.server
@@ -278,7 +266,6 @@ export class RemoteGateway {
         onHandshakeFailure: () => this.recordFailure(ip),
         onClosed: (c) => {
           this.conns.delete(c)
-          this.canvas.detach(c)
         },
       })
       this.conns.add(conn)

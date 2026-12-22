@@ -1,5 +1,3 @@
-import { ipcClient } from '@renderer/lib/ipc-client'
-
 export interface SvgExportOptions {
   svgElement?: SVGSVGElement | null
   svgMarkup?: string
@@ -133,25 +131,6 @@ export async function renderSvgToPngBlob(opts: SvgExportOptions): Promise<{
   const padding = opts.padding ?? 20
   const theme = readThemeExportContext()
   const background = opts.background ?? theme.background
-
-  if (typeof window !== 'undefined' && window.piDesktop) {
-    const res = await ipcClient.invoke('canvas.svgToPng', {
-      svg: extracted.svg,
-      width: extracted.width,
-      height: extracted.height,
-      scale,
-      padding,
-      background,
-      fontFamily: theme.fontFamily,
-    })
-    if (res?.ok && typeof res.data === 'string' && res.data.length > 0) {
-      return {
-        blob: base64ToBlob(res.data, 'image/png'),
-        width: Number(res.width) || Math.ceil((extracted.width + padding * 2) * scale),
-        height: Number(res.height) || Math.ceil((extracted.height + padding * 2) * scale),
-      }
-    }
-  }
 
   const blob = await browserCanvasFallback(
     extracted.svg,

@@ -1,7 +1,6 @@
 import { ATTACHMENT_MAX_BYTES, REMOTE_METHODS, isRemoteMethod, roleAllows, type MethodParams, type MethodResult, type RemoteMethod, type Role } from '@shared/remote'
 import { normalizeSessionFileKey } from '@shared/session-file-key'
 import type { AssetInfo } from './assets'
-import type { RemoteCanvasRouter } from './canvas-router'
 import { RpcFail } from './errors'
 import type { RemoteHostPort } from './host-port'
 import type { HubClient, SessionHub } from './session-hub'
@@ -22,7 +21,6 @@ export type RpcContext = {
   port: RemoteHostPort
   hub: SessionHub
   ui: UiRouter
-  canvas: RemoteCanvasRouter
   transfers: RemoteTransferStore
   hostId: () => string
   assets: () => AssetInfo[]
@@ -45,7 +43,7 @@ export class RemoteRpc {
   private readonly handlers: HandlerTable
 
   constructor(private readonly ctx: RpcContext) {
-    const { port, hub, ui, canvas, transfers } = ctx
+    const { port, hub, ui, transfers } = ctx
     this.handlers = {
       'host.hello': async (caller) => ({
         hostId: ctx.hostId(),
@@ -106,12 +104,6 @@ export class RemoteRpc {
         if (prior) return prior.then((r) => ({ ...r, duplicate: true }))
         const run = (async () => {
           const { entry, projectId } = await hub.authorize(p.sessionKey)
-          if (p.canvasBoardId) {
-            await canvas.hub.ensureHydrated()
-            if (!canvas.hub.canReferenceLiveBoard(p.canvasBoardId, { sessionFile: entry.sessionFile, cwd: projectId })) {
-              throw new RpcFail('conflict', 'canvas_reference_changed')
-            }
-          }
           await port.send(entry.sessionFile, p.text, p.mode, port.sessionCapabilities(entry.sessionFile), projectId, p.agentPurge)
           return { accepted: true as const }
         })()
@@ -271,19 +263,16 @@ export class RemoteRpc {
       },
       'ui.respond': async (_c, p) => ({ accepted: ui.respond(p) }),
       'ui.cancel': async (_c, p) => ({ accepted: ui.cancel(p.id) }),
-      'canvas.list': async (caller, p) => canvas.list(caller, p.sessionKey, p.allSessions === true),
-      'canvas.open': async (caller, p) => canvas.open(caller, p.sessionKey, p.boardId, p.cursor),
-      'canvas.unwatch': async (caller, p) => {
-        canvas.unwatch(caller, p.boardId)
-        return {}
-      },
-      'canvas.create': async (caller, p) => canvas.create(caller, p),
-      'canvas.patch': async (caller, p) => canvas.patch(caller, p.sessionKey, p.boardId, p.patch),
-      'canvas.close': async (_c, p) => canvas.close(p.sessionKey, p.boardId, p.clearNonPinned),
-      'canvas.asset.upload': async (_c, p) => canvas.uploadAsset(p.sessionKey, p.name, p.mime, p.data),
-      'canvas.asset.get': async (_c, p) => canvas.getAsset(p.sessionKey, p.path),
-      'canvas.ephemeral': async (caller, p) => ({ accepted: canvas.publishEphemeral(caller, p) }),
-      'canvas.capture.respond': async (_c, p) => ({ accepted: canvas.respondCapture(p.requestId, p.mime, p.data) }),
+      'canvas.list': async () => { throw new RpcFail('not_supported', 'canvas_removed') },
+      'canvas.open': async () => { throw new RpcFail('not_supported', 'canvas_removed') },
+      'canvas.unwatch': async () => { throw new RpcFail('not_supported', 'canvas_removed') },
+      'canvas.create': async () => { throw new RpcFail('not_supported', 'canvas_removed') },
+      'canvas.patch': async () => { throw new RpcFail('not_supported', 'canvas_removed') },
+      'canvas.close': async () => { throw new RpcFail('not_supported', 'canvas_removed') },
+      'canvas.asset.upload': async () => { throw new RpcFail('not_supported', 'canvas_removed') },
+      'canvas.asset.get': async () => { throw new RpcFail('not_supported', 'canvas_removed') },
+      'canvas.ephemeral': async () => { throw new RpcFail('not_supported', 'canvas_removed') },
+      'canvas.capture.respond': async () => { throw new RpcFail('not_supported', 'canvas_removed') },
       'link.configure': async (caller, p) =>
         caller.configureLink?.(p.tier, p.rttMs, p.patchFlushMs) ?? {
           tier: p.tier,

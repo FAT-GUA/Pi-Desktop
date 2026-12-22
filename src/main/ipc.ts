@@ -24,7 +24,6 @@ import { registerWslHandlers } from './ipc/handlers/wsl'
 import { registerSshHandlers } from './ipc/handlers/ssh'
 import { registerDesktopChromeHandlers } from './ipc/handlers/desktop-chrome'
 import { registerBrowserHandlers } from './ipc/handlers/browser'
-import { registerCanvasHandlers } from './ipc/handlers/canvas'
 import { registerMcpHandlers } from './ipc/handlers/mcp'
 import { registerModelRouterHandlers } from './ipc/handlers/model-routers'
 import { registerRemoteHandlers } from './ipc/handlers/remote'
@@ -66,7 +65,6 @@ export function registerAllHandlers(): void {
   registerSshHandlers()
   registerDesktopChromeHandlers()
   registerBrowserHandlers()
-  registerCanvasHandlers()
   registerRemoteHandlers()
   registerLinkHandlers()
   registerGoogleAiPlanHandlers()

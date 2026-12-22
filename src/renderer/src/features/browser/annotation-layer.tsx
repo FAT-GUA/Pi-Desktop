@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useWorkbenchDraft } from '@renderer/lib/workbench-drafts'
-import { useUIStore } from '@renderer/stores/ui-store'
 import { attachReference, quoteOrigin } from '@renderer/features/composer/workbench-reference'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -136,7 +135,6 @@ export function AnnotationLayer({
   onExit: () => void
 }) {
   const { t } = useTranslation('browser')
-  const canvasEnabled = useUIStore(s => s.rightPanelPrefs.canvas !== false)
   const rootRef = useRef<HTMLDivElement>(null)
   const [saved, save] = useWorkbenchDraft<AnnotationDraft>(draftKey)
   const [snapshot, setSnapshot] = useState(saved?.snapshot ?? initialSnapshot)
@@ -364,7 +362,7 @@ export function AnnotationLayer({
     setComment('')
   }
 
-  const finish = async (toBoard = false) => {
+  const finish = async () => {
     if (finishing || pending) return
     const current = quoteOrigin()
     const hasStrokesOnly = items.length === 0 && strokes.filter((s) => s.frame === frame).length > 0
@@ -425,21 +423,13 @@ export function AnnotationLayer({
       }
       const text = formatAnnotationsForComposer(page, exportItems, labels)
       const name = page.title || page.url
-      if (toBoard) {
-        const { importPageSnapshot } = await import('./page-snapshot')
-        if (!current() || !(await importPageSnapshot(png, name, page.url, text, canvas.width, canvas.height))) {
-          setFinishing(false)
-          return toast.message(t('common:workbench.moved'))
-        }
-      } else {
-        const file = await saveImageAttachment(png, 'browser-annotations.png')
-        if (!current()) {
-          setFinishing(false)
-          return toast.message(t('common:workbench.moved'))
-        }
-        attachReference({ ...file, name, kind: 'image', reference: { text, format: 'image',
-          source: { type: 'browser', url: page.url, tabId, capture: 'annotation' } } })
+      const file = await saveImageAttachment(png, 'browser-annotations.png')
+      if (!current()) {
+        setFinishing(false)
+        return toast.message(t('common:workbench.moved'))
       }
+      attachReference({ ...file, name, kind: 'image', reference: { text, format: 'image',
+        source: { type: 'browser', url: page.url, tabId, capture: 'annotation' } } })
       onExit()
     } catch (error) {
       console.error('[browser] annotations export failed:', error)
@@ -722,8 +712,6 @@ export function AnnotationLayer({
         <button type="button" className="rounded px-2 py-0.5 hover:bg-[var(--bg-hover)]" onClick={onExit}>
           {t('annotate.exit')}
         </button>
-        {canvasEnabled && <button type="button" className="rounded-md px-1.5 py-1 hover:bg-[var(--bg-hover)] disabled:opacity-40"
-          disabled={totalReady === 0 || !!pending || finishing} onClick={() => void finish(true)}>{t('common:workbench.board')}</button>}
         <button
           type="button"
           disabled={totalReady === 0 || !!pending || finishing}

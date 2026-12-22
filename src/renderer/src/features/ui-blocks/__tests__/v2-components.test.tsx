@@ -3,7 +3,6 @@ import '@testing-library/jest-dom/vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@renderer/lib/i18n'
-import { useCanvasStore } from '@renderer/features/canvas/canvas-store'
 import { clearBlockStateForTests } from '../block-state'
 import UIBlockRuntime from '../runtime'
 
@@ -22,7 +21,6 @@ describe('pi-ui V2 Live Panel, new components & enhanced charts', () => {
     clearBlockStateForTests()
     sendPromptMock.mockReset()
     sendPromptMock.mockResolvedValue(true)
-    useCanvasStore.setState({ surfaces: [], activeSurfaceId: null })
   })
 
   it('renders an interactive Live Panel where slider updates stat, formula, SVG scene and editable ask prompt', async () => {
@@ -80,7 +78,7 @@ describe('pi-ui V2 Live Panel, new components & enhanced charts', () => {
     expect(screen.getByText('已完成节点')).toBeInTheDocument()
   })
 
-  it('supports flat top-level props and opens any block in the right-side AI Canvas', () => {
+  it('supports flat top-level props', () => {
     const raw = JSON.stringify({
       component: 'stat-grid',
       id: 'latency-kpi',
@@ -91,16 +89,6 @@ describe('pi-ui V2 Live Panel, new components & enhanced charts', () => {
     expect(screen.getByText('P99 延迟')).toBeInTheDocument()
     // tone: 'positive' colours negative delta green ('up') while keeping downward arrow
     expect(container.querySelector('.uib-delta')?.getAttribute('data-trend')).toBe('up')
-
-    fireEvent.click(screen.getByRole('button', { name: '在画布打开' }))
-    expect(useCanvasStore.getState().surfaces).toHaveLength(1)
-    expect(useCanvasStore.getState().surfaces[0]).toMatchObject({
-      kind: 'board',
-      title: '延迟指标',
-    })
-    expect(
-      (useCanvasStore.getState().surfaces[0].payload as { nodes: Array<{ type: string }> }).nodes[0]?.type,
-    ).toBe('ui-block')
   })
 
   it('renders native SVG radar, funnel, radial, and 100% stacked percent charts cleanly', () => {

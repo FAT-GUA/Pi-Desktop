@@ -40,10 +40,6 @@ extraFiles:
     to: resources/build/icon.ico
 
 extraResources:
-  - from: scripts/blender-review.py
-    to: scripts/blender-review.py
-  - from: scripts/canvas-review.py
-    to: scripts/canvas-review.py
   # pi Chrome extension (loaded unpacked by the user for "My Chrome")
   - from: resources/chrome-extension
     to: chrome-extension
@@ -51,9 +47,6 @@ extraResources:
       - "**/*"
 
 win:
-  extraResources:
-    - from: native/canvas-window/canvas-window.node
-      to: canvas-window.node
   target:
     - target: nsis
       arch:

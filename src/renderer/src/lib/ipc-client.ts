@@ -2,11 +2,6 @@ import type { AppEvent } from '@shared/app-events'
 import type { AppUpdateAvailableInfo, AppUpdateDownloadProgress } from '@shared/app-update'
 import type { WorkerExitInfo } from '@renderer/lib/worker-exit-runtime'
 import type { BrowserEvent } from '@shared/browser-types'
-import type { CanvasEvent } from '@shared/canvas-types'
-import type {
-  CanvasLibraryChange, CanvasLibraryChangeResult, CanvasLibraryCleanup, CanvasLibraryCleanupResult,
-  CanvasLibraryList, CanvasLibraryListResult, CanvasLibraryOpen, CanvasLibraryOpenResult, CanvasLibraryRefreshReview,
-} from '@shared/canvas-library'
 import type { PromptPolishStreamEvent } from '@shared/prompt-polish-types'
 
 declare global {
@@ -27,7 +22,6 @@ declare global {
       onGitWorkspaceChanged: (callback: (payload: { cwd: string }) => void) => () => void
       onBrowserEvent?: (callback: (event: BrowserEvent) => void) => () => void
       bindWindowReview?: (id: string, ready: (ok: boolean, offscreen?: boolean) => void) => () => void
-      onCanvasEvent?: (callback: (event: CanvasEvent) => void) => () => void
       onPromptPolishEvent?: (callback: (event: PromptPolishStreamEvent) => void) => () => void
       onCloseRequested?: (callback: (info: { isStreaming: boolean; terminals?: number }) => void) => () => void
       onNotificationOpenSession?: (
@@ -60,14 +54,6 @@ class IpcClientImpl {
 
 export const ipcClient = new IpcClientImpl()
 
-export const canvasLibraryClient = {
-  list: (req: CanvasLibraryList): Promise<CanvasLibraryListResult> => ipcClient.invoke('canvas.library.list', req),
-  open: (req: CanvasLibraryOpen): Promise<CanvasLibraryOpenResult> => ipcClient.invoke('canvas.library.open', req),
-  change: (req: CanvasLibraryChange): Promise<CanvasLibraryChangeResult> => ipcClient.invoke('canvas.library.change', req),
-  cleanup: (req: CanvasLibraryCleanup): Promise<CanvasLibraryCleanupResult> => ipcClient.invoke('canvas.library.cleanup', req),
-  refreshReview: (req: CanvasLibraryRefreshReview): Promise<CanvasLibraryOpenResult> => ipcClient.invoke('canvas.library.refreshReview', req),
-}
-
 export function onAppEvent(callback: (event: AppEvent) => void): () => void {
   if (!window.piDesktop) {
     console.warn('[IPC] piDesktop not available, event subscription disabled')
@@ -79,11 +65,6 @@ export function onAppEvent(callback: (event: AppEvent) => void): () => void {
 export function onBrowserEvent(callback: (event: BrowserEvent) => void): () => void {
   if (!window.piDesktop?.onBrowserEvent) return () => {}
   return window.piDesktop.onBrowserEvent(callback)
-}
-
-export function onCanvasEvent(callback: (event: CanvasEvent) => void): () => void {
-  if (!window.piDesktop?.onCanvasEvent) return () => {}
-  return window.piDesktop.onCanvasEvent(callback)
 }
 
 export function onPromptPolishEvent(callback: (event: PromptPolishStreamEvent) => void): () => void {

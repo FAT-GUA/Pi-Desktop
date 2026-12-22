@@ -16,8 +16,6 @@ import {
 } from '../../agent-purge-service'
 import { bumpPromptAbortEpoch, getPromptAbortEpoch } from '../../prompt-abort-epoch'
 import { noteBrowserTarget } from '../../browser/targets'
-import { windowTasks } from '../../canvas/window-task'
-import { canvasResource } from '../../canvas/canvas-resources'
 import { remoteTap } from '../../remote/tap'
 
 /** Matches the composer's paste limit, so a re-read can never return more than was written. */
@@ -73,19 +71,15 @@ export function registerPromptHandlers(): void {
     // Tabs are browsing state, not consent. Keep an explicit [] authoritative on every dispatch.
     const caps = req.capabilities ?? []
     noteBrowserTarget(req.sessionFile, caps)
-    const permit = caps.includes('canvas') && event && event.senderFrame === event.sender.mainFrame
-      ? windowTasks.permit(req.sessionFile, event.sender.id) : undefined
-    const scriptsDir = caps.includes('canvas') ? canvasResource('scripts') : undefined
     await workerManager.setCapabilities(
-      capabilitySectionMap(caps, permit ? scriptsDir : undefined, { staticScripts: scriptsDir }),
+      capabilitySectionMap(caps),
       capabilityToolFamilies(caps),
       req.sessionFile,
       activePurge,
     )
-    return permit
   }
 
-  registerHandler('ipc:capabilities.catalog', async () => ({ capabilities: capabilityCatalog(canvasResource('scripts')) }))
+  registerHandler('ipc:capabilities.catalog', async () => ({ capabilities: capabilityCatalog() }))
 
   registerHandlerWithSchema('ipc:prompt.send', promptTextSchema, async (req, event) => {
     const abortEpochAtEntry = getPromptAbortEpoch(req.sessionFile)
@@ -109,7 +103,7 @@ export function registerPromptHandlers(): void {
         modelFallbackMessage: bind?.modelFallbackMessage,
       }
     }
-    const permit = await applyCapabilities(req, true, event)
+    await applyCapabilities(req, true, event)
     if (isCancelledBeforeDispatch()) {
       if (!purgeExisted && req.agentPurge?.enabled && req.sessionFile && !sessionFileHasPriorTurns(req.sessionFile)) {
         removePurgedSession(req.sessionFile)
@@ -122,9 +116,7 @@ export function registerPromptHandlers(): void {
         modelFallbackMessage: bind?.modelFallbackMessage,
       }
     }
-    await workbenchReferences.dispatch(req, () => permit
-      ? workerManager.sendPrompt(req.text, req.sessionFile, permit)
-      : workerManager.sendPrompt(req.text, req.sessionFile))
+    await workbenchReferences.dispatch(req, () => workerManager.sendPrompt(req.text, req.sessionFile))
     const activePurge = getActivePurgeForSession(req.sessionFile)
     if (!purgeExisted && activePurge && req.sessionFile) {
       remoteTap.settingsChanged('purge', req.sessionFile)

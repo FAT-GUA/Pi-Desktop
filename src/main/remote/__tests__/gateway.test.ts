@@ -503,18 +503,18 @@ describe('settings', () => {
     expect(host.calls.settingsNotified).toEqual(['capabilities', 'cacheWarming'])
   })
 
-  it('switches browser modes with a single settings change and preserves the canvas', async () => {
+  it('switches browser modes with a single settings change and preserves other capabilities', async () => {
     const c = await pairNew()
     host.capabilityCatalog = () => [
+      { id: 'pi-ui', available: true, promptTokens: 100, tools: 0 },
       { id: 'browser', available: true, promptTokens: 1200, tools: 12 },
       { id: 'chrome', available: true, promptTokens: 1300, tools: 12 },
-      { id: 'canvas', available: true, promptTokens: 1000, tools: 4 },
     ]
-    host.setSessionCapabilities(session, ['canvas', 'chrome'])
-    expect(await c.call('capability.set', { sessionKey: session, id: 'browser', on: true })).toEqual({ enabled: ['canvas', 'browser'] })
+    host.setSessionCapabilities(session, ['pi-ui', 'chrome'])
+    expect(await c.call('capability.set', { sessionKey: session, id: 'browser', on: true })).toEqual({ enabled: ['pi-ui', 'browser'] })
     expect(host.calls.settingsNotified).toEqual(['capabilities'])
-    expect(await c.call('capability.set', { sessionKey: session, id: 'chrome', on: true })).toEqual({ enabled: ['canvas', 'chrome'] })
-    expect(host.sessionCapabilities(session)).toEqual(['canvas', 'chrome'])
+    expect(await c.call('capability.set', { sessionKey: session, id: 'chrome', on: true })).toEqual({ enabled: ['pi-ui', 'chrome'] })
+    expect(host.sessionCapabilities(session)).toEqual(['pi-ui', 'chrome'])
   })
 
   it('desktop setting changes reach connected phones', async () => {

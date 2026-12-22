@@ -2,7 +2,6 @@ import { resolve } from 'path'
 import type { Plugin } from 'vite'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import react from '@vitejs/plugin-react'
-import { canvasOfflineAssetsPlugin } from './src/main/canvas/offline-assets-plugin'
 
 const PHOSPHOR_DEF_RE = /@phosphor-icons[\\/]react[\\/]dist[\\/]defs[\\/]([^\\/]+)\.es\.js$/
 const PHOSPHOR_WEIGHT_ENTRY_RE =
@@ -70,7 +69,7 @@ function rendererBundleDietPlugin(): Plugin {
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin({ exclude: ['@earendil-works/pi-ai'] }), canvasOfflineAssetsPlugin(__dirname)],
+    plugins: [externalizeDepsPlugin({ exclude: ['@earendil-works/pi-ai'] })],
     resolve: {
       alias: {
         '@shared': resolve('packages/shared'),

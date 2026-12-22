@@ -5,7 +5,6 @@ import {
   Folder,
   GitFork,
   Globe,
-  Layers,
   RefreshCw,
   Settings,
   Terminal,
@@ -19,7 +18,6 @@ import { isPanelVisibleInRightDock, useRightDockStore } from '@renderer/stores/r
 import { useRightPanelHidden } from '@renderer/lib/use-right-panel-hidden'
 import { showChatPage } from '@renderer/lib/show-chat-page'
 import { useBrowserStore } from '@renderer/features/browser/browser-store'
-import { selectCanvasSession, selectVisibleSurfaces, useCanvasStore } from '@renderer/features/canvas/canvas-store'
 import { terminalActions, useTerminalStore } from '@renderer/features/terminal/terminal-store'
 import { openTerminalTab } from '@renderer/features/terminal/terminal-drawer'
 
@@ -52,12 +50,6 @@ export function LeftActivityRail({
   const terminalOpen = useTerminalStore((s) => s.open)
   const terminalTabs = useTerminalStore((s) => s.tabs.length)
   const browserAgentBusy = useBrowserStore((s) => Boolean(s.agentAction))
-  const canvasScope = useUIStore(selectCanvasSession)
-  const canvasSurfaces = useCanvasStore((s) => s.surfaces)
-  const canvasHasAi = useMemo(
-    () => selectVisibleSurfaces(canvasSurfaces, canvasScope, false).some((item) => item.source === 'ai'),
-    [canvasSurfaces, canvasScope],
-  )
   const railVisible = useUIStore((s) => s.uiCustomization.shellActivityRailVisible)
   const railStyle = useUIStore((s) => s.uiCustomization.shellActivityRailStyle)
 
@@ -68,7 +60,7 @@ export function LeftActivityRail({
     void activePanel
     if (rightHidden || launchpadOpen) return new Set<string>()
     const set = new Set<string>()
-    for (const id of ['files', 'review', 'canvas', 'browser', 'worktrees']) {
+    for (const id of ['files', 'review', 'browser', 'worktrees']) {
       if (isPanelVisibleInRightDock(id)) set.add(id)
     }
     return set
@@ -171,22 +163,6 @@ export function LeftActivityRail({
                 ) : null}
               </button>
             ) : null}
-
-            {enabled.canvas !== false && (
-              <button
-                type="button"
-                onClick={() => openOrTogglePanel('canvas')}
-                aria-pressed={visiblePanels.has('canvas')}
-                title={t('common:topbar.stageCanvas')}
-                aria-label={t('common:topbar.stageCanvas')}
-                className={railBtn(visiblePanels.has('canvas'))}
-              >
-                <Layers className={iconCls} strokeWidth={1.6} />
-                {canvasHasAi && !visiblePanels.has('canvas') ? (
-                  <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[var(--brand)]" aria-hidden />
-                ) : null}
-              </button>
-            )}
 
             {enabled.browser !== false && (
               <button

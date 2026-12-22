@@ -11,7 +11,6 @@ import zhFiles from './zh/files.json'
 import zhUpdate from './zh/update.json'
 import zhBrowser from './zh/browser.json'
 import zhSsh from './zh/ssh.json'
-import zhCanvas from './zh/canvas.json'
 
 export const zhResources = {
   common: zhCommon,
@@ -27,5 +26,4 @@ export const zhResources = {
   update: zhUpdate,
   browser: zhBrowser,
   ssh: zhSsh,
-  canvas: zhCanvas,
 }

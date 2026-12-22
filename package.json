@@ -13,7 +13,6 @@
     "dev": "electron-vite dev",
     "dev:alert-trace": "set PI_ALERT_TRACE=1&& set PI_AUDIO_TRACE=1&& electron-vite dev",
     "build": "electron-vite build",
-    "build:canvas-window": "node scripts/build-canvas-window.mjs",
     "preview": "electron-vite preview",
     "start": "electron-vite preview",
     "test:scripts": "node scripts/run-contract-tests.mjs",

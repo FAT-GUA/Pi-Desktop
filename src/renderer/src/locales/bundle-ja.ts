@@ -11,7 +11,6 @@ import jaFiles from './ja/files.json'
 import jaUpdate from './ja/update.json'
 import jaBrowser from './ja/browser.json'
 import jaSsh from './ja/ssh.json'
-import jaCanvas from './ja/canvas.json'
 
 export const jaResources = {
   common: jaCommon,
@@ -27,5 +26,4 @@ export const jaResources = {
   update: jaUpdate,
   browser: jaBrowser,
   ssh: jaSsh,
-  canvas: jaCanvas,
 }

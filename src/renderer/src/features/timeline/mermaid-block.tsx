@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { cn } from '@renderer/lib/utils'
 import { Check, CloudDownload, Copy } from '@renderer/components/icons'
-import { downloadSvgAsPng } from '@renderer/features/canvas/svg-png-export'
+import { downloadSvgAsPng } from '@renderer/lib/svg-png-export'
 import type { MermaidResult, MermaidTheme } from './mermaid-render'
 
 const MAX_CACHE = 60

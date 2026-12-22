@@ -16,7 +16,6 @@ import {
   DEFAULT_UI_CUSTOMIZATION,
   MID_TURN_PROSE_STYLES,
   SHELL_ACTIVITY_RAIL_STYLES,
-  SHELL_CANVAS_HEADER_MODES,
   SHELL_RIGHT_TAB_STYLES,
   type ComposerToolbarItemId,
   type UiCustomization,
@@ -244,13 +243,6 @@ export function AppearanceLayoutSections({ ui, onUiChange }: UiProps) {
             value={ui.shellRightTabStyle}
             onChange={(shellRightTabStyle) => onUiChange({ shellRightTabStyle })}
             options={SHELL_RIGHT_TAB_STYLES.map((id) => ({ id, label: t(`${W}.shellRightTabStyles.${id}`) }))}
-          />
-        </SettingRow>
-        <SettingRow label={t(`${W}.shellCanvasHeaderLabel`)} hoverSlot="ai-canvas-tabs">
-          <Seg
-            value={ui.shellCanvasHeaderMode}
-            onChange={(shellCanvasHeaderMode) => onUiChange({ shellCanvasHeaderMode })}
-            options={SHELL_CANVAS_HEADER_MODES.map((id) => ({ id, label: t(`${W}.shellCanvasHeaderModes.${id}`) }))}
           />
         </SettingRow>
         <SwitchRow

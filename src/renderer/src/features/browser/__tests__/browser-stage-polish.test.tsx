@@ -6,7 +6,6 @@ import { useUIStore } from '@renderer/stores/ui-store'
 import { useRightDockStore } from '@renderer/stores/right-dock-store'
 import { buildSuggestions } from '../address-suggestions'
 import { sendToComposer } from '../browser-composer'
-import { canAppendSnapshot } from '../page-snapshot'
 import { useSessionCapabilitiesStore } from '@renderer/lib/session-capabilities'
 import { useBrowserStore } from '../browser-store'
 import { BrowserPanel } from '../browser-panel'
@@ -50,16 +49,6 @@ describe('RightDock Browser Panel, Omnibox & HUD polish', () => {
     sendToComposer({ text: 'Inspect this element' })
     expect(useSessionCapabilitiesStore.getState().byKey).toEqual({})
     expect(useUIStore.getState().browserChatExpand).toBe(false)
-  })
-
-  it('allows unsaved and autosaved captures without editing external or other sessions’ boards', () => {
-    const dir = 'C:/vault/a/boards'
-    expect(canAppendSnapshot(undefined, dir)).toBe(true)
-    expect(canAppendSnapshot(String.raw`c:\vault\a\boards\test.canvas.json`, dir)).toBe(true)
-    expect(canAppendSnapshot('C:/vault/b/boards/test.canvas.json', dir)).toBe(false)
-    expect(canAppendSnapshot('C:/vault/a/boards-copy/test.canvas.json', dir)).toBe(false)
-    expect(canAppendSnapshot('C:/project/test.canvas.json', dir)).toBe(false)
-    expect(canAppendSnapshot('C:/project/test.canvas.json', undefined)).toBe(false)
   })
 
   it('merges open tabs, bookmarks, dev servers, and history in unified Omnibox suggestions', () => {

@@ -687,12 +687,6 @@ export function RightDock({
         browserChatExpand: false,
         canvasChatExpand: false,
       }))
-    } else if (topActive === 'canvas') {
-      useUIStore.setState((s) => ({
-        canvasChatExpand: !s.canvasChatExpand,
-        browserChatExpand: false,
-        filesPreviewChatExpand: false,
-      }))
     } else {
       useUIStore.setState((s) => ({
         browserChatExpand: !s.browserChatExpand,

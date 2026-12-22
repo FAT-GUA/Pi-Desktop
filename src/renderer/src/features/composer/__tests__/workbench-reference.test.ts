@@ -16,8 +16,8 @@ function roundTrip(attachment: AttachmentMeta) {
 describe('workbench references', () => {
   it('keeps the captured image rather than sending a live board or desktop-only identifiers', () => {
     const attachment: ReferenceAttachment = { path: 'C:/work/pi-clipboard-snapshot.png', kind: 'image', name: '选区',
-      reference: { text: '引用 <a> & b', format: 'image', source: { type: 'canvas', surfaceId: 'canvas-id', title: 'A',
-        nodeIds: ['opaque-node'], updatedAt: 12, region: { minX: 10, maxX: 100, minY: 40, maxY: 90 } } } }
+      reference: { text: '引用 <a> & b', format: 'image', source: { type: 'browser', tabId: 'tab-1',
+        url: 'https://example.com', capture: 'annotation' } } }
     const result = roundTrip(attachment)
     expect(result.attachments[0].reference).toEqual(attachment.reference)
     expect(result.payload).toBe('引用 <a> & b\nC:/work/pi-clipboard-snapshot.png\n解释这部分')

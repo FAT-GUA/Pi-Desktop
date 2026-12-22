@@ -1,9 +1,5 @@
 import { Component, memo, useMemo, useState, type CSSProperties, type ErrorInfo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PanelRight } from '@renderer/components/icons'
-import { selectCanvasSession, useCanvasStore } from '@renderer/features/canvas/canvas-store'
-import { useRightDockStore } from '@renderer/stores/right-dock-store'
-import { useUIStore } from '@renderer/stores/ui-store'
 import { parseBlockSource, type BlockSource } from './engine'
 import { claimEntryAnimation, contentHash } from './block-state'
 import { LiveBlock } from './live/live-block'
@@ -50,36 +46,12 @@ function ResolvedBlock({
     [block.component, block.id, raw],
   )
 
-  const openInCanvas = () => {
-    const title =
-      typeof block.root.props.title === 'string' && block.root.props.title.trim()
-        ? block.root.props.title.trim()
-        : block.id || block.component
-    const sessionFile = selectCanvasSession(useUIStore.getState())
-    useCanvasStore.getState().presentSurface({
-      id: `uib-${block.id || contentHash(raw)}`,
-      title,
-      kind: 'ui-block',
-      source: 'user',
-      sessionFile,
-      focus: true,
-      payload: {
-        component: block.component,
-        props: block.root.props,
-        raw,
-      },
-    })
-    useRightDockStore.getState().activatePanelSmart('canvas')
-    useUIStore.getState().revealRightPanel()
-  }
-
   // Live blocks (panel / state / computed / children) stream node-by-node immediately.
   if (block.live) {
     return (
       <UIBlockBoundary raw={raw}>
         <div className="uib-root group/uib" data-component={block.component}>
           <LiveBlock block={block} blockKey={blockKey} streaming={streaming} />
-          {!streaming && !inCanvas ? <OpenInCanvasBar onOpen={openInCanvas} /> : null}
         </div>
       </UIBlockBoundary>
     )
@@ -99,7 +71,6 @@ function ResolvedBlock({
       raw={raw}
       streaming={streaming}
       inCanvas={inCanvas}
-      onOpenInCanvas={openInCanvas}
     />
   )
 }
@@ -110,14 +81,12 @@ function StaticResolvedBlock({
   raw,
   streaming,
   inCanvas,
-  onOpenInCanvas,
 }: {
   block: BlockSource
   blockKey: string
   raw: string
   streaming: boolean
   inCanvas: boolean
-  onOpenInCanvas: () => void
 }) {
   const definition = UI_BLOCK_REGISTRY.get(block.component)
   const result = useMemo(
@@ -143,21 +112,8 @@ function StaticResolvedBlock({
         }
       >
         <Rendered props={result.value} blockKey={blockKey} animate={entry.animate} />
-        {!streaming && !inCanvas ? <OpenInCanvasBar onOpen={onOpenInCanvas} /> : null}
       </div>
     </UIBlockBoundary>
-  )
-}
-
-function OpenInCanvasBar({ onOpen }: { onOpen: () => void }) {
-  const { t } = useTranslation()
-  return (
-    <div className="uib-open-canvas-row">
-      <button type="button" onClick={onOpen} className="uib-open-canvas-btn">
-        <PanelRight className="h-3 w-3" />
-        <span>{t('timeline:uiBlock.openInCanvas')}</span>
-      </button>
-    </div>
   )
 }
 

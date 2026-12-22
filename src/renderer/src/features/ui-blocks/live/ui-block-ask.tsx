@@ -3,7 +3,6 @@ import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { RotateCcw, Send } from '@renderer/components/icons'
 import { sendComposerPrompt } from '@renderer/lib/send-composer-prompt'
-import { quoteCanvasToComposer } from '@renderer/features/canvas/canvas-store'
 
 const ASK_MAX_LENGTH = 2000
 const ASK_MAX_HEIGHT = 140
@@ -41,8 +40,7 @@ export function UIBlockAsk({ suggestion }: { suggestion: string }) {
     try {
       const ok = await sendComposerPrompt(text)
       if (!ok) {
-        quoteCanvasToComposer(text)
-        toast.message(t('timeline:uiBlock.ask.inserted'))
+        toast.error(t('timeline:uiBlock.ask.sendFailed', { defaultValue: '发送失败' }))
       }
       setEdited(false)
       setDraft(suggestion)
