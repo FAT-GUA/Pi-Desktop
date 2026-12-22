@@ -1,5 +1,5 @@
-appId: com.pi.desktop
-productName: pi Desktop
+appId: com.fatgua.pi-desktop-humanities
+productName: Pi-Desktop-Humanities
 directories:
   buildResources: build
   output: dist
@@ -84,12 +84,14 @@ mac:
 
 linux:
   target:
+    - rpm
     - AppImage
-    - deb
   icon: build/icon.png
   category: Development
+  executableName: pi-desktop-humanities
+  syncDesktopName: true
   artifactName: ${productName}-${version}-${arch}.${ext}
-  maintainer: pi-desktop
+  maintainer: FAT-GUA
 
 publish:
   provider: github

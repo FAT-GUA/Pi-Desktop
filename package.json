@@ -1,9 +1,9 @@
 {
-  "name": "pi-desktop",
-  "version": "0.8.4",
-  "description": "pi Desktop - 桌面端 AI Agent GUI",
+  "name": "pi-desktop-humanities",
+  "version": "0.0.1",
+  "description": "Pi-Desktop Humanities - 面向人文社科研究者的本地 AI 科研工作台",
   "main": "./out/main/index.js",
-  "author": "pi-desktop",
+  "author": "FAT-GUA",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -119,5 +119,6 @@
     "@google/genai@1.52.0": true,
     "protobufjs@7.6.6": true,
     "electron@43.7.7": true
-  }
+  },
+  "desktopName": "pi-desktop-humanities.desktop"
 }

@@ -40,7 +40,7 @@ function ensureNotificationIdentity(): void {
   if (appUserModelIdSet) return
   appUserModelIdSet = true
   if (process.platform === 'win32') {
-    app.setAppUserModelId('com.earendil.pi-desktop')
+    app.setAppUserModelId('com.fatgua.pi-desktop-humanities')
   }
 }
 
