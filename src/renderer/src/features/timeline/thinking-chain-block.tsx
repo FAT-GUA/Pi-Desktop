@@ -49,15 +49,8 @@ export function ThinkingChainBlock({
   const body = text.trim()
   const lineCount = body ? body.split(/\r?\n/).length : 0
   const isLive = !!streaming || placeholder
-  const livePreview = useMemo(() => {
-    if (!isLive || placeholder || !body) return ''
-    const lines = body
-      .split(/\r?\n/)
-      .map((l) => l.replace(/^[#*>-]+\s*/, '').replace(/\*\*/g, '').trim())
-      .filter(Boolean)
-    const tail = lines.at(-1) ?? ''
-    return tail.length > 72 ? `${tail.slice(0, 72)}…` : tail
-  }, [body, isLive, placeholder])
+  // Thinking content stays collapsed; do not stream its preview into the row header.
+  const livePreview = ''
 
   useEffect(() => {
     if (startedAt != null && startedAtRef.current == null) {

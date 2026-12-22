@@ -66,7 +66,7 @@ export function PiSettingsPanel() {
   const [installing, setInstalling] = useState(false)
   const [installOutput, setInstallOutput] = useState<string[]>([])
   const [switching, setSwitching] = useState(false)
-  const [envTarget, setEnvTarget] = useState<'builtin' | 'global' | 'user'>('builtin')
+  const [envTarget, setEnvTarget] = useState<'builtin' | 'global'>('builtin')
   const currentWorkspace = useUIStore((s) => s.currentWorkspace)
   const { draft: settingsDraft } = useSettingsDraft()
   const isWslRuntime = settingsDraft?.agentRuntime?.mode === 'wsl' && !!settingsDraft?.agentRuntime?.distro
@@ -127,7 +127,7 @@ export function PiSettingsPanel() {
     const refreshArg = opts?.refresh ? { refresh: true } : {}
     const status = await ipcClient.invoke('sdk.status', refreshArg)
     setSdkStatus(status)
-    setEnvTarget(status?.active?.kind || 'builtin')
+    setEnvTarget(status?.active?.kind === 'global' ? 'global' : 'builtin')
     const avail = await ipcClient.invoke('sdk.listAvailable', refreshArg)
     setRegistry(avail)
     setSelectedVersion((cur) => cur || (avail?.latest ?? ''))
@@ -159,7 +159,7 @@ export function PiSettingsPanel() {
         return
       }
       setSdkStatus((current) => current ? { ...current, active: res.active } : current)
-      setEnvTarget(res.active.kind)
+      setEnvTarget(res.active?.kind === 'global' ? 'global' : 'builtin')
       try {
         await Promise.all([
           reloadSdk({ refresh: true }),
@@ -186,7 +186,7 @@ export function PiSettingsPanel() {
           return
         }
         setSdkStatus((current) => current ? { ...current, active: res.active } : current)
-        setEnvTarget(res.active.kind)
+        setEnvTarget(res.active?.kind === 'global' ? 'global' : 'builtin')
         try {
           await Promise.all([
             reloadSdk({ refresh: true }),

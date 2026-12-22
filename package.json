@@ -1,7 +1,7 @@
 {
   "name": "pi-desktop-humanities",
   "version": "0.0.1",
-  "description": "Pi-Desktop Humanities - 面向人文社科研究者的本地 AI 科研工作台",
+  "description": "Pi Desktop - 面向人文社科研究者的本地 AI 科研工作台",
   "main": "./out/main/index.js",
   "author": "FAT-GUA",
   "license": "MIT",
@@ -31,7 +31,7 @@
     "regress:composer-undo": "node scripts/regression/composer-undo.mjs"
   },
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@earendil-works/pi-coding-agent": "1.11.0",
     "@fluentui/react-icons": "2.0.334",
     "@hugeicons/core-free-icons": "4.2.3",
     "@hugeicons/react": "1.1.9",

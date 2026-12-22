@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest'
-// pi's own tool_search ranking (not in the package's public exports, so imported by path).
-import { Bm25Ranker, createToolSearchDocument } from '../../node_modules/@earendil-works/pi-coding-agent/dist/extensions/tool-search/tool.js'
+import { searchCatalog, type DiscoveryCatalog } from '@earendil-works/pi-codemode/discovery'
 import { BROWSER_DEFERRED_TOOLS, BROWSER_NAMESPACE, BROWSER_TOOL_DEFS, leanSchema } from '@shared/browser-tools'
 
-// What tool_search ranks: the deferred browser tools, as the worker registers them.
-const documents = BROWSER_TOOL_DEFS.filter((d) => BROWSER_DEFERRED_TOOLS.includes(d.name)).map((d) =>
-  createToolSearchDocument({ name: d.name, description: d.description, parameters: leanSchema(d.parameters) }, BROWSER_NAMESPACE),
-)
-const search = (query: string, limit = 8) => new Bm25Ranker().rank(query, documents, limit).map((m: { name: string }) => m.name)
+// What tool_search ranks in pi 1.11+: the deferred browser tools, as the worker registers them.
+const catalog: DiscoveryCatalog = {
+  tools: BROWSER_TOOL_DEFS.filter((d) => BROWSER_DEFERRED_TOOLS.includes(d.name)).map((d) => ({
+    name: d.name,
+    description: d.description,
+    inputSchema: leanSchema(d.parameters),
+    namespace: BROWSER_NAMESPACE.name,
+  })),
+  namespaces: [{ name: BROWSER_NAMESPACE.name, description: BROWSER_NAMESPACE.description }],
+}
+const search = (query: string, limit = 8) => searchCatalog(catalog, query, limit).map((m) => m.name)
 
 describe('browser tools through tool_search', () => {
   it('loads exactly the tools named, when limit matches the count', () => {

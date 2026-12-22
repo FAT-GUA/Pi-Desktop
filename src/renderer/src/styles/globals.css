@@ -1748,6 +1748,7 @@
   .timeline-scroll-viewport {
     overscroll-behavior: contain;
     contain: layout style;
+    will-change: scroll-position;
   }
   /* 向下滚到底：最后一条停在输入框上方（留白 + scroll-padding）；向上滚：内容可穿过悬浮层由渐变+模糊处理 */
   /* 禁用 Chromium 原生 overflow-anchor，避免与元素级视口锚定叠加造成向上加载历史时双重补偿跳页 */

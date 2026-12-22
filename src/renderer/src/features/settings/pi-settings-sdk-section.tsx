@@ -6,7 +6,7 @@ import { cn } from '@renderer/lib/utils'
 import { btnOutline, btnPrimary, selectCls } from './settings-controls'
 import { type PiInfo, type SdkStatus } from './pi-settings-shared'
 
-type EnvKind = 'builtin' | 'global' | 'user'
+type EnvKind = 'builtin' | 'global'
 
 /**
  * pi runtime versions: one tile per environment (built-in / global npm / standalone), the active
@@ -42,12 +42,15 @@ export function PiSettingsSdkSection({
   isWslRuntime?: boolean
 }) {
   const { t } = useTranslation()
-  const active = sdkStatus?.active?.kind ?? 'builtin'
+  // 'user' is the upgraded built-in runtime slot (installed under userData);
+  // the UI presents it as the built-in runtime, not as a third environment.
+  const active = sdkStatus?.active?.kind === 'global' ? 'global' : 'builtin'
+  const builtinVersion = sdkStatus?.userVersion || sdkStatus?.builtinVersion || info?.sdkVersion
   const tiles: Array<{ kind: EnvKind; label: string; version?: string; missing: string; disabled: boolean }> = [
     {
       kind: 'builtin',
       label: t('settings:pi.kindBuiltin'),
-      version: sdkStatus?.builtinVersion || info?.sdkVersion,
+      version: builtinVersion,
       missing: '—',
       disabled: isWslRuntime,
     },
@@ -57,13 +60,6 @@ export function PiSettingsSdkSection({
       version: sdkStatus?.globalVersion,
       missing: t('settings:pi.notDetected'),
       disabled: !sdkStatus?.globalVersion,
-    },
-    {
-      kind: 'user',
-      label: t('settings:pi.kindUser'),
-      version: sdkStatus?.userVersion,
-      missing: t('settings:pi.notInstalled'),
-      disabled: !sdkStatus?.userVersion,
     },
   ]
   const canSwitch = !switching && !installing && envTarget !== active && !tiles.find((tile) => tile.kind === envTarget)?.disabled
