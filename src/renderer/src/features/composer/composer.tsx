@@ -557,11 +557,9 @@ export function Composer() {
               placeholder={
                 sessionPreview
                   ? t('composer:subagentPreviewReadOnly')
-                  : ephemeralSandboxDraft && !currentWorkspace
-                    ? t('composer:firstMsgIsTitle')
-                    : canCompose
-                      ? t('composer:placeholder')
-                      : t('composer:selectProjectFirst')
+                  : canCompose
+                    ? t('composer:placeholder')
+                    : t('composer:selectProjectFirst')
               }
               disabled={!canSendMessages}
             />
