@@ -254,6 +254,7 @@ export function SessionContextMenuPortal({
                       if (ok) {
                         toast.success(t('common:sidebar.archived'))
                         refreshList(target.workspacePath)
+                        window.dispatchEvent(new CustomEvent('pi-desktop:sidebar-reload'))
                       } else toast.error(t('common:sidebar.archiveFailed'))
                     })
                   }}

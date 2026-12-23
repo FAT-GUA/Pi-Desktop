@@ -18,7 +18,7 @@ export function ComposerMetricsInline({ metrics, isRunning }: { metrics: Metrics
   const pct = Math.max(0, Math.min(100, metrics.ctxPct ?? 0))
   const isHigh = pct >= 80
   const pctText = metrics.ctxPct == null ? '—' : `${Math.round(pct)}%`
-  const tpsLabel = metrics.tps != null && metrics.tps > 0 ? `${metrics.tps.toFixed(1)} t/s` : null
+  const tpsLabel = metrics.tps != null && metrics.tps > 0 ? `${Math.round(metrics.tps)} tps` : null
 
   if (!showCtx && (!tpsLabel || !showTps)) return null
 
@@ -57,18 +57,7 @@ export function ComposerMetricsInline({ metrics, isRunning }: { metrics: Metrics
       className="composer-metrics-inline flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums leading-none text-foreground-secondary/65"
     >
       {tpsLabel && isRunning && showTps ? (
-        <span
-          data-pi-slot="composer-tps"
-          title={t('composer:tpsHint')}
-          className="rounded px-1.5 py-0.5 text-[10.5px] font-normal text-white"
-          style={{
-            background:
-              (metrics.tps ?? 0) >= 50 ? '#53b3cb'
-                : (metrics.tps ?? 0) >= 30 ? '#9bc53d'
-                  : (metrics.tps ?? 0) >= 15 ? '#f9c22e'
-                    : '#e01a4f',
-          }}
-        >
+        <span data-pi-slot="composer-tps" title={t('composer:tpsHint')}>
           {tpsLabel}
         </span>
       ) : null}

@@ -23,6 +23,7 @@ import {
 } from '../../session-bind-state'
 import { setVisibleSessionFile } from '../../completion-notification-events'
 import { sessionPreviewProcess } from '../../session-preview-process'
+import { normalizeSessionFileKey } from '@shared/session-file-key'
 import { invalidateKnownRemoteProjects } from '../../remote-project-registry'
 import { remoteTap } from '../../remote/tap'
 import { listForkCandidatesFromSessionFile } from '../../session-fork-candidates'
@@ -71,7 +72,14 @@ export function registerSessionHandlers(): void {
       return runtime.mode === 'wsl' && !!runtime.distro
         && workspacePathsEqual(wslPathToWindows(runtime.distro, s.cwd), workspaceId)
     })
-    const formatted = ownedSessions.map((s: SessionOnDiskRow) => {
+    // Archived sessions are managed in Settings -> 归档 and must not appear in project lists.
+    const archivedKeys = new Set(
+      (configStore.get('archivedSessions') || []).map((file) => normalizeSessionFileKey(file)).filter(Boolean),
+    )
+    const visibleSessions = archivedKeys.size > 0
+      ? ownedSessions.filter((s) => !archivedKeys.has(normalizeSessionFileKey(s.path)))
+      : ownedSessions
+    const formatted = visibleSessions.map((s: SessionOnDiskRow) => {
       const preview = sessionPreviewText(s.firstMessage || '')
       return {
         sessionId: s.id,
