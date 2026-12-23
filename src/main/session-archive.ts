@@ -79,43 +79,94 @@ function removePinnedSession(sessionFile: string): void {
   if (changed) configStore.set('pinnedSessionMeta', meta)
 }
 
-export function archiveSession(input: ArchiveSessionInput): ArchivedSessionMeta {
+function buildArchiveMeta(input: ArchiveSessionInput, existing: ArchivedSessionMeta | undefined): ArchivedSessionMeta {
   const sessionFile = String(input.sessionFile || '').trim()
-  const key = keyOf(sessionFile)
-  if (!sessionFile || !key) throw new Error('missing_session_file')
-  const metaMap = { ...(configStore.get('archivedSessionMeta') || {}) }
-  const existing = metaMap[key] || metaMap[key.toLowerCase()]
-  const archivedAt = existing?.archivedAt || Date.now()
-  const meta: ArchivedSessionMeta = {
+  return {
     sessionFile: existing?.sessionFile || sessionFile,
     sessionId: input.sessionId || existing?.sessionId || '',
     workspacePath: input.workspacePath || existing?.workspacePath || '',
     title: input.title || existing?.title || basename(sessionFile).replace(/\.jsonl$/i, ''),
     kind: input.kind || existing?.kind || sandboxKind(input.workspacePath || existing?.workspacePath || ''),
-    archivedAt,
+    archivedAt: existing?.archivedAt || Date.now(),
     ...(input.updatedAt ?? existing?.updatedAt ? { updatedAt: input.updatedAt ?? existing?.updatedAt } : {}),
     ...(input.messageCount ?? existing?.messageCount ? { messageCount: input.messageCount ?? existing?.messageCount } : {}),
     ...(input.autoArchived || existing?.autoArchived ? { autoArchived: true } : {}),
   }
-  metaMap[key] = meta
-  const archived = configStore.get('archivedSessions') || []
-  if (!archived.some((item) => keyOf(item) === key)) {
-    configStore.set('archivedSessions', [...archived, meta.sessionFile])
+}
+
+/**
+ * Archive many sessions with a single config write pass. Scanning hundreds of sessions
+ * one-by-one used to rewrite the whole config store and rescan the sessions directory per
+ * session, freezing the main process for seconds.
+ */
+export function archiveSessionsBatch(inputs: ArchiveSessionInput[]): ArchivedSessionMeta[] {
+  if (inputs.length === 0) return []
+  const archivedCurrent = configStore.get('archivedSessions') || []
+  const archivedSet = new Set(archivedCurrent.map(keyOf).filter(Boolean))
+  const metaMap = { ...(configStore.get('archivedSessionMeta') || {}) }
+  const addedFiles: string[] = []
+  const out: ArchivedSessionMeta[] = []
+  const archivedKeys = new Set<string>()
+  const touchedProjects = new Set<string>()
+
+  for (const input of inputs) {
+    const sessionFile = String(input.sessionFile || '').trim()
+    const key = keyOf(sessionFile)
+    if (!sessionFile || !key) continue
+    const existing = metaMap[key] || metaMap[key.toLowerCase()]
+    const meta = buildArchiveMeta(input, existing)
+    metaMap[key] = meta
+    archivedKeys.add(key)
+    if (meta.workspacePath) touchedProjects.add(meta.workspacePath)
+    if (!archivedSet.has(key)) {
+      archivedSet.add(key)
+      addedFiles.push(meta.sessionFile)
+    }
+    out.push(meta)
   }
+  if (out.length === 0) return []
+
+  if (addedFiles.length > 0) configStore.set('archivedSessions', [...archivedCurrent, ...addedFiles])
   configStore.set('archivedSessionMeta', metaMap)
-  removePinnedSession(meta.sessionFile)
-  clearSessionProjectDiscoveryCache()
-  // When the archived session was the project's last visible session, delete the
-  // project from the sidebar list as well.
-  if (meta.workspacePath && filterProjectsWithVisibleSessions([meta.workspacePath]).length === 0) {
-    const recent = configStore.get('recentProjects') || []
-    const nextRecent = recent.filter((project) => !workspacePathsEqual(project, meta.workspacePath))
-    if (nextRecent.length !== recent.length) configStore.set('recentProjects', nextRecent)
-    if (workspacePathsEqual(configStore.get('currentProject') || '', meta.workspacePath)) {
-      configStore.set('currentProject', null)
+
+  // Drop pins pointing at archived sessions in one pass.
+  const pinned = configStore.get('pinnedSessions') || []
+  const nextPinned = pinned.filter((item) => !archivedKeys.has(keyOf(item)))
+  if (nextPinned.length !== pinned.length) configStore.set('pinnedSessions', nextPinned)
+  const pinMeta = { ...(configStore.get('pinnedSessionMeta') || {}) }
+  let pinMetaChanged = false
+  for (const k of Object.keys(pinMeta)) {
+    if (archivedKeys.has(keyOf(k)) || archivedKeys.has(keyOf(pinMeta[k]?.sessionFile))) {
+      delete pinMeta[k]
+      pinMetaChanged = true
     }
   }
-  return meta
+  if (pinMetaChanged) configStore.set('pinnedSessionMeta', pinMeta)
+
+  clearSessionProjectDiscoveryCache()
+
+  // One visibility pass for every touched project: remove all-archived projects from the list.
+  if (touchedProjects.size > 0) {
+    const all = [...touchedProjects]
+    const stillVisible = new Set(filterProjectsWithVisibleSessions(all))
+    const hidden = all.filter((p) => !stillVisible.has(p))
+    if (hidden.length > 0) {
+      const recent = configStore.get('recentProjects') || []
+      const nextRecent = recent.filter((project) => !hidden.some((h) => workspacePathsEqual(project, h)))
+      if (nextRecent.length !== recent.length) configStore.set('recentProjects', nextRecent)
+      const cur = configStore.get('currentProject') || ''
+      if (cur && hidden.some((h) => workspacePathsEqual(cur, h))) configStore.set('currentProject', null)
+    }
+  }
+  return out
+}
+
+export function archiveSession(input: ArchiveSessionInput): ArchivedSessionMeta {
+  const sessionFile = String(input.sessionFile || '').trim()
+  if (!sessionFile || !keyOf(sessionFile)) throw new Error('missing_session_file')
+  const metas = archiveSessionsBatch([input])
+  if (!metas[0]) throw new Error('missing_session_file')
+  return metas[0]
 }
 
 export function restoreSession(sessionFile: string): boolean {
@@ -124,6 +175,7 @@ export function restoreSession(sessionFile: string): boolean {
   const archived = configStore.get('archivedSessions') || []
   const nextArchived = archived.filter((item) => keyOf(item) !== key)
   const metaMap = { ...(configStore.get('archivedSessionMeta') || {}) }
+  const restoredMeta = metaMap[key] || metaMap[key.toLowerCase()]
   let changed = nextArchived.length !== archived.length
   for (const k of Object.keys(metaMap)) {
     if (keyOf(k) === key || keyOf(metaMap[k]?.sessionFile) === key) {
@@ -131,7 +183,6 @@ export function restoreSession(sessionFile: string): boolean {
       changed = true
     }
   }
-  const restoredMeta = metaMap[key] || metaMap[key.toLowerCase()]
   if (changed) {
     configStore.set('archivedSessions', nextArchived)
     configStore.set('archivedSessionMeta', metaMap)
@@ -173,33 +224,38 @@ export async function listArchivedSessions(query?: string): Promise<ArchivedSess
     if (!byKey.has(key) && meta?.sessionFile) byKey.set(key, meta)
   }
   const needle = String(query || '').trim().toLowerCase()
-  const out: ArchivedSessionEntry[] = []
+  const matched: ArchivedSessionMeta[] = []
   for (const meta of byKey.values()) {
     if (needle) {
       const haystack = `${meta.title} ${meta.sessionFile} ${meta.workspacePath} ${meta.sessionId}`.toLowerCase()
       if (!haystack.includes(needle)) continue
     }
-    let exists = false
-    let size: number | undefined
-    let modifiedAt: number | undefined
-    try {
-      const st = await stat(meta.sessionFile)
-      if (st.isFile()) {
-        exists = true
-        size = st.size
-        modifiedAt = st.mtimeMs
-      }
-    } catch {
-      exists = false
-    }
-    out.push({
-      ...meta,
-      exists,
-      ...(size !== undefined ? { size } : {}),
-      ...(modifiedAt !== undefined ? { modifiedAt } : {}),
-      ...(modifiedAt !== undefined && !meta.updatedAt ? { updatedAt: modifiedAt } : {}),
-    })
+    matched.push(meta)
   }
+  const out: ArchivedSessionEntry[] = await Promise.all(
+    matched.map(async (meta) => {
+      let exists = false
+      let size: number | undefined
+      let modifiedAt: number | undefined
+      try {
+        const st = await stat(meta.sessionFile)
+        if (st.isFile()) {
+          exists = true
+          size = st.size
+          modifiedAt = st.mtimeMs
+        }
+      } catch {
+        exists = false
+      }
+      return {
+        ...meta,
+        exists,
+        ...(size !== undefined ? { size } : {}),
+        ...(modifiedAt !== undefined ? { modifiedAt } : {}),
+        ...(modifiedAt !== undefined && !meta.updatedAt ? { updatedAt: modifiedAt } : {}),
+      }
+    }),
+  )
   out.sort((a, b) => (b.archivedAt || 0) - (a.archivedAt || 0))
   return out
 }
@@ -289,8 +345,24 @@ export async function scanAutoArchive(options: ArchiveScanOptions = {}): Promise
     )
     const cutoff = Date.now() - days * 86_400_000
     const archivedNow: string[] = []
-    for (const project of projects) {
-      const rows = await sessionPreviewProcess.listSessions(project).catch(() => [] as SessionOnDiskRow[])
+    const pending: ArchiveSessionInput[] = []
+    // Fetch project session lists with bounded concurrency (each is a round trip to the
+    // session-preview process); sequential fetching over ~50 projects took ~700ms.
+    const rowsByProject: SessionOnDiskRow[][] = projects.map(() => [])
+    let nextProject = 0
+    const fetchWorker = async () => {
+      for (;;) {
+        const index = nextProject++
+        if (index >= projects.length) return
+        rowsByProject[index] = await sessionPreviewProcess
+          .listSessions(projects[index])
+          .catch(() => [] as SessionOnDiskRow[])
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(8, projects.length) }, () => fetchWorker()))
+    for (let projectIndex = 0; projectIndex < projects.length; projectIndex++) {
+      const project = projects[projectIndex]
+      const rows = rowsByProject[projectIndex]
       for (const row of rows) {
         if (!row.path || !row.id) continue
         const key = keyOf(row.path)
@@ -298,7 +370,7 @@ export async function scanAutoArchive(options: ArchiveScanOptions = {}): Promise
         if (!Number.isFinite(row.messageCount ?? NaN) || (row.messageCount ?? 0) <= 0) continue
         const modified = rowTime(row)
         if (!modified || modified >= cutoff) continue
-        archiveSession({
+        pending.push({
           sessionFile: row.path,
           sessionId: row.id,
           workspacePath: row.cwd || project,
@@ -312,6 +384,7 @@ export async function scanAutoArchive(options: ArchiveScanOptions = {}): Promise
         archivedNow.push(key)
       }
     }
+    if (pending.length > 0) archiveSessionsBatch(pending)
     if (archivedNow.length === 0) return []
     return listArchivedSessions()
   } finally {

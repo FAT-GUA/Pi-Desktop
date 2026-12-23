@@ -41,6 +41,67 @@ function cwdFromSessionFile(file: string): string | null {
   return null
 }
 
+/** Per-file header cache: (mtime,size) → cwd, so repeated visibility checks don't re-read files. */
+let fileCwdCache: { sessionsDir: string; entries: Map<string, { mtimeMs: number; size: number; cwd: string | null }> } | null = null
+
+export function clearSessionProjectVisibilityCache(): void {
+  fileCwdCache = null
+}
+
+/** Pre-build the per-file cwd cache in the background so the first sidebar load is instant. */
+export function warmSessionProjectVisibility(): void {
+  try {
+    const sessionsDir = join(resolveActiveAgentDir(), 'sessions')
+    if (!statSync(sessionsDir).isDirectory()) return
+    loadSessionCwds(sessionsDir)
+  } catch {
+    /* best effort */
+  }
+}
+
+function loadSessionCwds(sessionsDir: string): Map<string, string | null> {
+  const previous = fileCwdCache && fileCwdCache.sessionsDir === sessionsDir ? fileCwdCache.entries : null
+  const nextEntries = new Map<string, { mtimeMs: number; size: number; cwd: string | null }>()
+  let dirs: string[]
+  try {
+    dirs = readdirSync(sessionsDir)
+  } catch {
+    fileCwdCache = { sessionsDir, entries: nextEntries }
+    return new Map()
+  }
+  const out = new Map<string, string | null>()
+  for (const name of dirs) {
+    const dir = join(sessionsDir, name)
+    let entries: string[]
+    try {
+      entries = readdirSync(dir).filter((file) => file.endsWith('.jsonl') && !file.endsWith('.progress.jsonl'))
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      const file = join(dir, entry)
+      let st
+      try {
+        st = statSync(file)
+      } catch {
+        continue
+      }
+      if (!st.isFile()) continue
+      const known = previous?.get(file)
+      let cwd: string | null
+      if (known && known.mtimeMs === st.mtimeMs && known.size === st.size) {
+        cwd = known.cwd
+      } else {
+        cwd = cwdFromSessionFile(file)
+      }
+      nextEntries.set(file, { mtimeMs: st.mtimeMs, size: st.size, cwd })
+      out.set(file, cwd)
+    }
+  }
+  fileCwdCache = { sessionsDir, entries: nextEntries }
+  return out
+}
+
 /**
  * Hide projects whose session files all live in the archive. Projects with no session
  * files yet (newly added empty folders) stay visible. Restoring an archived session
@@ -58,41 +119,20 @@ export function filterProjectsWithVisibleSessions(projects: string[]): string[] 
   } catch {
     return projects
   }
-  let dirs: string[]
-  try {
-    dirs = readdirSync(sessionsDir)
-  } catch {
-    return projects
-  }
+  if (!statSyncSafeDir(sessionsDir)) return projects
+
+  const cwds = loadSessionCwds(sessionsDir)
 
   // cwdKey -> { total, visible }
   const stats = new Map<string, { total: number; visible: number }>()
-  for (const name of dirs) {
-    const dir = join(sessionsDir, name)
-    let entries: string[]
-    try {
-      entries = readdirSync(dir).filter((file) => file.endsWith('.jsonl') && !file.endsWith('.progress.jsonl'))
-    } catch {
-      continue
-    }
-    for (const entry of entries) {
-      const file = join(dir, entry)
-      let isFile = false
-      try {
-        isFile = statSync(file).isFile()
-      } catch {
-        isFile = false
-      }
-      if (!isFile) continue
-      const cwd = cwdFromSessionFile(file)
-      if (!cwd) continue
-      const key = workspacePathKey(cwd)
-      const stat = stats.get(key) ?? { total: 0, visible: 0 }
-      stat.total += 1
-      const norm = normalizeSessionFileKey(file)
-      if (!norm || !archived.has(norm)) stat.visible += 1
-      stats.set(key, stat)
-    }
+  for (const [file, cwd] of cwds) {
+    if (!cwd) continue
+    const key = workspacePathKey(cwd)
+    const stat = stats.get(key) ?? { total: 0, visible: 0 }
+    stat.total += 1
+    const norm = normalizeSessionFileKey(file)
+    if (!norm || !archived.has(norm)) stat.visible += 1
+    stats.set(key, stat)
   }
 
   return projects.filter((project) => {
@@ -107,4 +147,12 @@ export function filterProjectsWithVisibleSessions(projects: string[]): string[] 
     if (!stat) return true
     return stat.visible > 0
   })
+}
+
+function statSyncSafeDir(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
 }

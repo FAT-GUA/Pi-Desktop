@@ -1823,6 +1823,7 @@
     "restored": "Restored {{count}} sessions",
     "restoreFailed": "Restore failed",
     "saved": "Auto-archive setting saved",
-    "saveFailed": "Save failed"
+    "saveFailed": "Save failed",
+    "showMore": "Show more ({{count}} left)"
   }
 }

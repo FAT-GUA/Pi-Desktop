@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { workspacePathsEqual } from '@shared/workspace-path'
 
@@ -32,16 +32,30 @@ function cwdFromSessionDir(dir: string): string | null {
     })
     .sort((a, b) => b.mtime - a.mtime)
   for (const entry of newestFirst) {
+    let fd: number | null = null
     try {
-      const fd = readFileSync(join(dir, entry.name), { encoding: 'utf8', flag: 'r' })
-      const newline = fd.indexOf('\n')
-      const firstLine = newline >= 0 ? fd.slice(0, newline) : fd.slice(0, 8192)
+      // Only read the header block: session transcripts can be tens of MB, and reading
+      // whole files once per project took ~650ms on every discovery pass.
+      fd = openSync(join(dir, entry.name), 'r')
+      const buf = Buffer.alloc(8192)
+      const bytes = readSync(fd, buf, 0, buf.length, 0)
+      const head = buf.toString('utf8', 0, bytes)
+      const newline = head.indexOf('\n')
+      const firstLine = newline >= 0 ? head.slice(0, newline) : head
       const parsed = JSON.parse(firstLine) as { type?: string; cwd?: unknown }
       if (parsed?.type === 'session' && typeof parsed.cwd === 'string' && parsed.cwd.trim()) {
         return parsed.cwd
       }
     } catch {
       /* try older session file */
+    } finally {
+      if (fd !== null) {
+        try {
+          closeSync(fd)
+        } catch {
+          /* ignore */
+        }
+      }
     }
   }
   return null

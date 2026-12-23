@@ -33,6 +33,7 @@ export function ArchiveSettingsPanel() {
   const [entries, setEntries] = useState<ArchivedSessionEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
+  const [visibleLimit, setVisibleLimit] = useState(60)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [deleteTargets, setDeleteTargets] = useState<string[] | null>(null)
 
@@ -236,7 +237,7 @@ export function ArchiveSettingsPanel() {
               {t('settings:archive.selectAll')}
             </label>
             <ul className="divide-y divide-border/40">
-              {visible.map((entry) => (
+              {visible.slice(0, visibleLimit).map((entry) => (
                 <li key={entry.sessionFile} className="flex items-start gap-3 px-3 py-2.5">
                   <input
                     type="checkbox"
@@ -284,6 +285,13 @@ export function ArchiveSettingsPanel() {
                 </li>
               ))}
             </ul>
+            {visible.length > visibleLimit ? (
+              <div className="flex justify-center border-t border-border/40 px-3 py-2">
+                <button type="button" className="workbench-button" onClick={() => setVisibleLimit((n) => n + 120)}>
+                  {t('settings:archive.showMore', { count: visible.length - visibleLimit })}
+                </button>
+              </div>
+            ) : null}
           </>
         )}
       </SettingsSection>

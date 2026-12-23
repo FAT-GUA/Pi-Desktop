@@ -1818,6 +1818,7 @@
     "restored": "已恢复 {{count}} 个会话",
     "restoreFailed": "恢复失败",
     "saved": "自动归档设置已保存",
-    "saveFailed": "保存失败"
+    "saveFailed": "保存失败",
+    "showMore": "显示更多（还有 {{count}} 条）"
   }
 }
