@@ -405,5 +405,6 @@
       "failed": "提示词润色失败，请重试。"
     }
   },
-  "placeholderHint": "对话 · / 命令 · 图片和文本文件"
+  "placeholderHint": "对话 · / 命令 · 图片和文本文件",
+  "runtimeMissing": "请先在 设置 → 运行时 安装 Pi 运行时"
 }

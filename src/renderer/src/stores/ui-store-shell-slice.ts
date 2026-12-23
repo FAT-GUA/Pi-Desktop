@@ -58,6 +58,8 @@ type ShellSlice = Pick<
   | 'setSidebarWidth'
   | 'sidebarCollapsed'
   | 'setSidebarCollapsed'
+  | 'runtimeInstalled'
+  | 'setRuntimeInstalled'
   | 'toggleSidebar'
   | 'sidebarActiveSessionsDrawer'
   | 'setSidebarActiveSessionsDrawer'
@@ -174,6 +176,8 @@ export function createShellSlice(set: StoreSet, get: StoreGet): ShellSlice {
     setSidebarWidth: (width) => set({ sidebarWidth: Math.min(Math.max(width, 200), 360) }),
     sidebarCollapsed: false,
     setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
+    runtimeInstalled: null,
+    setRuntimeInstalled: (runtimeInstalled) => set({ runtimeInstalled }),
     toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
     sidebarActiveSessionsDrawer: true,
     setSidebarActiveSessionsDrawer: (on) => set({ sidebarActiveSessionsDrawer: on }),

@@ -374,10 +374,13 @@ export async function forkWorkerForCwd(
     })
     sdkPath = sdk.entryPath
   } else {
+    const activeSdk = resolveActiveSdk(app.getPath('userData'))
+    if (activeSdk.kind === 'builtin') {
+      throw new Error(mainLabel(getMainUiLanguage(), 'runtime.notInstalled'))
+    }
     const forked = utilityProcess.fork(resolveUtilityEntry('worker.mjs'), [], { stdio: 'pipe' })
     transport = createUtilityProcessTransport(forked)
-    const activeSdk = resolveActiveSdk(app.getPath('userData'))
-    sdkPath = activeSdk.kind === 'builtin' ? null : activeSdk.entryPath
+    sdkPath = activeSdk.entryPath
   }
   const slot = createSlot(poolKey, cwd, runtime, transport, opts?.sessionFile ?? null)
   const initPromise = new Promise<WorkerInitResult>((resolve, reject) => {

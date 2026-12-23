@@ -288,6 +288,8 @@ export interface UIState {
   setSidebarWidth: (w: number) => void
   sidebarCollapsed: boolean
   setSidebarCollapsed: (collapsed: boolean) => void
+  runtimeInstalled: boolean | null
+  setRuntimeInstalled: (installed: boolean | null) => void
   toggleSidebar: () => void
   /** Show the pull-up drawer of running / unread / last-1h sessions at the bottom of the left sidebar. */
   sidebarActiveSessionsDrawer: boolean

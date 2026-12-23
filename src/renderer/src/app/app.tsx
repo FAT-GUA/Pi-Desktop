@@ -317,6 +317,17 @@ export default function App() {
   }, [currentWorkspace])
 
   useEffect(() => {
+    const refreshRuntime = () => {
+      void ipcClient.invoke('sdk.status').then((status) => {
+        useUIStore.getState().setRuntimeInstalled(!!status?.globalVersion)
+      }).catch(() => {})
+    }
+    refreshRuntime()
+    const timer = window.setInterval(refreshRuntime, 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
     const unsubEvents = onAppEvent((event) => {
       if (event.type === 'sdk-runtime-changed' || event.type === 'adapter-catalog-changed') {
         invalidateAdapterSnapshots()
@@ -325,7 +336,12 @@ export default function App() {
         void loadNormalizedRightPanelPrefs().then(({ catalog, prefs, order }) => {
           if (useUIStore.getState().currentWorkspace === workspace) useUIStore.getState().applyRightPanelRuntime(catalog, prefs, order)
         }).catch(logFailure('right panel prefs reload'))
-        if (event.type === 'sdk-runtime-changed') void handleSdkRuntimeChanged()
+        if (event.type === 'sdk-runtime-changed') {
+          void ipcClient.invoke('sdk.status').then((status) => {
+            useUIStore.getState().setRuntimeInstalled(!!status?.globalVersion)
+          }).catch(() => {})
+          void handleSdkRuntimeChanged()
+        }
         return
       }
       if (event.type === 'remote-settings-changed') {

@@ -98,7 +98,8 @@ export function Composer() {
     ephemeralSandboxDraft,
     pendingNewSessionPlaceholder: pendingNew,
   })
-  const canCompose = !!currentWorkspace || ephemeralSandboxDraft
+  const runtimeInstalled = useUIStore((s) => s.runtimeInstalled)
+  const canCompose = (!!currentWorkspace || ephemeralSandboxDraft) && runtimeInstalled !== false
   const readOnlySubagentPreview = useMemo(
     () => isSubagentSessionPreview(subagentSessionGroup, historySessionFile),
     [historySessionFile, subagentSessionGroup],
@@ -557,9 +558,11 @@ export function Composer() {
               placeholder={
                 sessionPreview
                   ? t('composer:subagentPreviewReadOnly')
-                  : canCompose
-                    ? t('composer:placeholder')
-                    : t('composer:selectProjectFirst')
+                  : runtimeInstalled === false
+                    ? t('composer:runtimeMissing')
+                    : canCompose
+                      ? t('composer:placeholder')
+                      : t('composer:selectProjectFirst')
               }
               disabled={!canSendMessages}
             />

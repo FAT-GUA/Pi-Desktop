@@ -406,5 +406,6 @@
       "failed": "Prompt polish failed. Please try again."
     }
   },
-  "placeholderHint": "Chat · / commands · Images & text files"
+  "placeholderHint": "Chat · / commands · Images & text files",
+  "runtimeMissing": "Install the Pi runtime in Settings → Runtime first"
 }

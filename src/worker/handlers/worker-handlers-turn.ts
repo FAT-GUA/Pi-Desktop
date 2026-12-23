@@ -2,7 +2,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   preferUnpackedAsarPath,
   preparePiCliEntry,
-  resolveBuiltinSdkEntry,
 } from '../worker-cli-entry.js'
 import { widenHttpConnectTimeout } from '../worker-http-connect.js'
 import { errorMessage } from '@shared/error-message'
@@ -20,47 +19,24 @@ import {
   availableThinkingLevels,
 } from '../worker-runtime.js'
 
-async function loadBuiltinSdk() {
-  try {
-    const rawBuiltinEntry = fileURLToPath(import.meta.resolve('@earendil-works/pi-coding-agent'))
-    const preferredEntry = preferUnpackedAsarPath(rawBuiltinEntry)
-    if (preferredEntry !== rawBuiltinEntry) {
-      return import(pathToFileURL(preferredEntry).href)
-    }
-  } catch {
-    // Fall back to standard bare specifier import when resolve is unavailable in test mocks.
-  }
-  return import('@earendil-works/pi-coding-agent')
-}
-
 export async function handleInit(msg: WorkerIncomingMessage, reply: WorkerReply): Promise<void> {
         try {
           console.log('[Worker] Initializing st.session for:', msg.cwd)
           st.activeSdkPath = typeof msg.sdkPath === 'string' && msg.sdkPath ? msg.sdkPath : null
-          let sdkFallback = false
-          try {
-            if (st.activeSdkPath) {
-              const { isAbsolute } = await import('node:path')
-              if (isAbsolute(st.activeSdkPath)) {
-                st.sdk = await import(pathToFileURL(preferUnpackedAsarPath(st.activeSdkPath)).href)
-              } else {
-                st.sdk = await import(st.activeSdkPath)
-              }
+          const sdkFallback = false
+          if (!st.activeSdkPath) throw new Error('Pi runtime not installed')
+          {
+            const { isAbsolute } = await import('node:path')
+            if (isAbsolute(st.activeSdkPath)) {
+              st.sdk = await import(pathToFileURL(preferUnpackedAsarPath(st.activeSdkPath)).href)
             } else {
-              st.sdk = await loadBuiltinSdk()
+              st.sdk = await import(st.activeSdkPath)
             }
-          } catch (e: unknown) {
-            console.error('[Worker] Dynamic import SDK failed, fallback to builtin:', errorMessage(e))
-            st.activeSdkPath = null
-            st.sdk = await loadBuiltinSdk()
-            sdkFallback = true
           }
           if (!st.sdk) throw new Error('SDK load failed')
           let resolvedEntry: string | null = null
           try {
-            resolvedEntry = st.activeSdkPath
-              ? preferUnpackedAsarPath(st.activeSdkPath)
-              : resolveBuiltinSdkEntry()
+            resolvedEntry = preferUnpackedAsarPath(st.activeSdkPath)
             await preparePiCliEntry(resolvedEntry)
             widenHttpConnectTimeout(resolvedEntry)
           } catch (e) {
