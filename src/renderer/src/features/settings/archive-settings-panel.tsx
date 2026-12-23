@@ -6,7 +6,7 @@ import { ipcClient } from '@renderer/lib/ipc-client'
 import { SettingsPageHeader } from '@renderer/features/settings/settings-shell'
 import { SettingsSection } from '@renderer/features/settings/settings-page-shared'
 import { ConfirmDialog } from '@renderer/features/settings/confirm-dialog'
-import { loadArchivedState } from '@renderer/lib/session-archive'
+import { loadArchivedState, scanAutoArchive } from '@renderer/lib/session-archive'
 import {
   SESSION_AUTO_ARCHIVE_DAYS,
   normalizeSessionAutoArchiveDays,
@@ -82,12 +82,27 @@ export function ArchiveSettingsPanel() {
     })
   }
 
+  const runScanNow = useCallback(async () => {
+    if (days > 0) await scanAutoArchive().catch(() => 0)
+    await loadArchivedState()
+    await loadEntries()
+    window.dispatchEvent(new CustomEvent('pi-desktop:sidebar-reload'))
+  }, [days, loadEntries])
+
   const changeDays = async (value: SessionAutoArchiveDays) => {
     setDays(value)
     try {
       const res = await ipcClient.invoke('settings.set', { key: 'sessionAutoArchiveDays', value })
-      if (res?.key) toast.success(t('settings:archive.saved'))
-      else toast.error(t('settings:archive.saveFailed'))
+      if (!res?.key) {
+        toast.error(t('settings:archive.saveFailed'))
+        return
+      }
+      toast.success(t('settings:archive.saved'))
+      // Apply the new threshold right away: scan, then refresh the archived list + sidebar.
+      if (value > 0) await scanAutoArchive().catch(() => 0)
+      await loadArchivedState()
+      await loadEntries()
+      window.dispatchEvent(new CustomEvent('pi-desktop:sidebar-reload'))
     } catch {
       toast.error(t('settings:archive.saveFailed'))
     }
@@ -197,7 +212,7 @@ export function ArchiveSettingsPanel() {
               className="w-full rounded-md border border-border bg-background py-1.5 pl-8 pr-2 text-[12px] text-foreground outline-none focus:border-primary/60"
             />
           </div>
-          <button type="button" className="workbench-button" onClick={() => void loadEntries()}>
+          <button type="button" className="workbench-button" onClick={() => void runScanNow()}>
             {t('settings:archive.refresh')}
           </button>
         </div>
