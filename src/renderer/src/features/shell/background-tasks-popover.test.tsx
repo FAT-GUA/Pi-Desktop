@@ -42,6 +42,7 @@ describe('StatusBar background terminal tasks trigger & popover', () => {
     })
     useAdapterStatusBarStore.setState({ pillsBySession: {} })
     useUIStore.setState({
+      uiCustomization: { ...useUIStore.getState().uiCustomization, shellStatusBarVisible: true },
       currentWorkspace: '/proj',
       historySessionFile: '/sessions/s1.jsonl',
       sessions: [

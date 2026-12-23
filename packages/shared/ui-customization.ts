@@ -373,7 +373,6 @@ export interface PiSlotDescriptor {
 
 export const PI_UI_SLOTS: readonly PiSlotDescriptor[] = [
   { slot: 'shell-top-bar', category: 'shell', labelKey: 'shellTopBar', sampleCss: '[data-pi-slot="shell-top-bar"] {\n  height: 32px;\n}' },
-  { slot: 'left-activity-rail', category: 'shell', labelKey: 'leftActivityRail', sampleCss: '[data-pi-slot="left-activity-rail"] {\n  background: var(--surface-frame);\n}' },
   { slot: 'sidebar-header', category: 'shell', labelKey: 'sidebarHeader', sampleCss: '[data-pi-slot="sidebar-header"] {\n  padding-inline: 16px;\n}' },
   { slot: 'shell-sidebar', category: 'shell', labelKey: 'shellSidebar', sampleCss: '[data-pi-slot="shell-sidebar"] {\n  font-size: 13px;\n}' },
   { slot: 'main-chat-header', category: 'shell', labelKey: 'mainChatHeader', sampleCss: '[data-pi-slot="main-chat-header"] {\n  height: 44px;\n}' },
@@ -384,8 +383,6 @@ export const PI_UI_SLOTS: readonly PiSlotDescriptor[] = [
   { slot: 'shell-right-panel', category: 'panels', labelKey: 'shellRightPanel', sampleCss: '[data-pi-slot="shell-right-panel"] {\n  background: var(--bg-base);\n}' },
   { slot: 'right-dock-tabs', category: 'panels', labelKey: 'rightDockTabs', sampleCss: '[data-pi-slot="right-dock-tabs"] {\n  padding-inline: 12px;\n}' },
   { slot: 'right-dock-launchpad', category: 'panels', labelKey: 'rightDockLaunchpad', sampleCss: '[data-pi-slot="right-dock-launchpad"] {\n  padding-top: 14vh;\n}' },
-  { slot: 'ai-canvas-panel', category: 'panels', labelKey: 'aiCanvasPanel', sampleCss: '[data-pi-slot="ai-canvas-panel"] {\n  background: var(--bg-base);\n}' },
-  { slot: 'ai-canvas-tabs', category: 'panels', labelKey: 'aiCanvasTabs', sampleCss: '[data-pi-slot="ai-canvas-tabs"] {\n  height: 34px;\n}' },
   { slot: 'composer-dock', category: 'composer', labelKey: 'composerDock', sampleCss: '[data-pi-slot="composer-dock"] {\n  padding-bottom: 12px;\n}' },
   { slot: 'composer-accessory', category: 'composer', labelKey: 'composerAccessory', sampleCss: '[data-pi-slot="composer-accessory"] {\n  opacity: 0.9;\n}' },
   { slot: 'composer-shell', category: 'composer', labelKey: 'composerShell', sampleCss: '[data-pi-slot="composer-shell"] {\n  --composer-shell-radius: 10px;\n}' },
@@ -452,16 +449,6 @@ export const PI_CSS_RECIPES: readonly CssRecipeDescriptor[] = [
 .prose-chat h2 {
   padding-bottom: 0.28em;
   border-bottom: 1px solid color-mix(in srgb, var(--border-base) 55%, transparent);
-}`,
-  },
-  {
-    id: 'glass-activity-rail',
-    labelKey: 'glassActivityRail',
-    css: `/* Soft capsule elevation for far-left activity rail icons */
-[data-pi-slot="left-activity-rail"] button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--brand) 14%, var(--bg-base));
-  color: var(--brand);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }`,
   },
   {

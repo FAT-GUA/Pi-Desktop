@@ -259,29 +259,6 @@ export function MainChatHeader({
           </div>
         ) : null}
 
-        {hasDiffChanges && gitDiffStat ? (
-          <button
-            type="button"
-            data-pi-slot="header-diff-toggle"
-            title={t('common:panel.reviewDesc')}
-            onClick={() => usePanelIntentStore.getState().toggleRightPanelTab('review', !rightHidden)}
-            className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 font-mono text-[11px] font-medium tabular-nums text-foreground-secondary transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
-          >
-            <FileDiff className="h-3.5 w-3.5 shrink-0 opacity-75" />
-            {gitDiffStat.additions > 0 || gitDiffStat.deletions > 0 ? (
-              <span className="flex items-center gap-1">
-                {gitDiffStat.additions > 0 ? (
-                  <span style={{ color: 'var(--diff-added)' }}>+{gitDiffStat.additions}</span>
-                ) : null}
-                {gitDiffStat.deletions > 0 ? (
-                  <span style={{ color: 'var(--diff-removed)' }}>-{gitDiffStat.deletions}</span>
-                ) : null}
-              </span>
-            ) : (
-              <span>{gitDiffStat.files}</span>
-            )}
-          </button>
-        ) : null}
 
         {rightHidden ? (
           <button

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useTransition } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { useUIStore } from '@renderer/stores/ui-store'
@@ -88,6 +88,7 @@ const WIDE_PAGES: SettingsPage[] = ['appearance', 'rightPanels', 'archive', 'pi'
 
 export function SettingsPage() {
   const { t } = useTranslation()
+  const [, startPageTransition] = useTransition()
   const [page, setPage] = useState<SettingsPage>(() => {
     const pending = consumePendingSettingsPage()
     return pending === 'adapters' ? 'extensions' : (pending as SettingsPage) || 'general'
@@ -157,7 +158,8 @@ export function SettingsPage() {
                   label={t(`settings:nav.${p.key}`)}
                   onClick={() => {
                     setConfigExt(null)
-                    setPage(p.key)
+                    // Heavy panels (models/usage/...) mount in a transition so the click never blocks.
+                    startPageTransition(() => setPage(p.key))
                   }}
                 />
               ))}

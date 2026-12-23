@@ -197,65 +197,6 @@
   "modelPickerKeys": "↑↓ 选择 · Enter 切换 · Esc 关闭",
   "thinkingChip": "思考：{{level}}（Shift+Tab 切换）",
   "contextRing": "上下文 {{used}} / {{total}}（{{pct}}%）",
-  "tools": {
-    "button": "工具",
-    "title": "本会话启用",
-    "turnOff": "关闭{{name}}",
-    "comingSoon": "即将支持",
-    "toolCount": "{{count}} 个工具",
-    "toolCountDeferred": "{{count}} 个工具（{{core}} 个常驻，其余按需加载）",
-    "tokens": "每次请求约 +{{n}} tokens",
-    "note": "从下一条消息起生效，关闭立即撤销。新会话默认全关。",
-    "noteRunning": "当前回合不受影响，从下一条消息起生效。",
-    "items": {
-      "pi-ui": {
-        "name": "pi-ui 可视化",
-        "desc": "用图表、指标卡、表格等结构化块作答",
-        "short": "可视化"
-      },
-      "canvas": {
-        "name": "AI 画布投射",
-        "desc": "在画布展示工程、应用窗口、媒体或交互原型",
-        "auto": "自主投射任务窗口",
-        "autoHint": "先用应用原生预览，否则只投射本会话新任务启动的独立窗口。画面仅在本机显示，不发送给模型。",
-        "short": "画布"
-      },
-      "browser": {
-        "name": "浏览器操控",
-        "desc": "读取并操作内置浏览器的页面",
-        "short": "浏览器"
-      },
-      "chrome": {
-        "name": "我的 Chrome",
-        "desc": "在你自己的 Chrome（沿用登录状态）的独立窗口里操作网页",
-        "short": "Chrome"
-      }
-    },
-    "reasons": {
-      "browser-panel-off": "先在「设置 → 右侧面板」打开浏览器",
-      "chrome-off": "先在「设置 → 浏览器」打开「我的 Chrome」并配对扩展"
-    },
-    "enabledTitle": "已启用：{{names}}",
-    "cacheWarming": {
-      "group": "全部会话",
-      "name": "缓存保活",
-      "desc": "仅对声明了缓存寿命的模型生效",
-      "off": "关闭",
-      "streaming": "运行时",
-      "idle": "空闲也保活"
-    },
-    "browserMode": {
-      "label": "浏览器",
-      "off": "关",
-      "builtin": "内置",
-      "chrome": "我的 Chrome",
-      "desc": {
-        "off": "AI 不使用浏览器",
-        "builtin": "在右侧内置浏览器面板里读取和操作网页",
-        "chrome": "在你自己的 Chrome（沿用登录状态）的独立窗口里操作网页"
-      }
-    }
-  },
   "thinkingShort": "思考 {{level}}",
   "thinkingPrefix": "思考",
   "queueRestored": "已拉回 {{count}} 条排队消息到输入框",
@@ -362,48 +303,6 @@
       "wsl": "WSL 模式下请在 WSL 终端里运行 Pi，用 /login 登录"
     },
     "importNotFound": "找不到这个文件"
-  },
-  "polish": {
-    "buttonTitle": "上下文感知提示词润色",
-    "buttonShort": "润色",
-    "panelLabel": "提示词润色预览",
-    "gathering": "正在整理上下文…",
-    "gatheringHint": "提取最近对话与工作区锚点，不改动主会话",
-    "analyzing": "正在推演四问深度分析…",
-    "analysisToggle": "四问深度分析（仅审阅，不写入输入框）",
-    "analysisLabel": "润色前四问深度分析",
-    "streaming": "正在润色提示词…",
-    "waitingFirstToken": "等待模型首字输出…",
-    "streamingHint": "按 Esc 仅取消润色，编辑原文自动中断",
-    "readyTitle": "润色完成（审阅后采纳）",
-    "readyHint": "Tab 采纳到输入框 · Esc 放弃 · 不会自动发送",
-    "errorTitle": "润色失败",
-    "styleGroup": "润色风格",
-    "styles": {
-      "concise": "精简",
-      "structured": "结构化",
-      "clarify": "消歧",
-      "deep": "深入"
-    },
-    "diff": "对比",
-    "retry": "重试",
-    "accept": "采纳",
-    "cancel": "取消",
-    "discard": "放弃",
-    "appliedNotice": "已写入润色内容（未发送）",
-    "restoreOriginal": "还原原文",
-    "anchorsRecovered": "已自动保留 {{count}} 处附件/代码锚点",
-    "skipSlash": "斜杠命令无需润色",
-    "skipShell": "Shell 命令（! / !!）无需润色",
-    "skipTooShort": "极短确认语或无文本草稿无需润色",
-    "errors": {
-      "noModel": "未检测到可用凭据的模型，请先在设置 → 模型中配置供应商。",
-      "modelNotFound": "设置的润色模型当前不可用，请检查模型配置或改回自动。",
-      "emptyOutput": "模型未返回有效润色文本，请重试。",
-      "timeout": "润色请求超时，请稍后重试或切换更快的模型。",
-      "cancelled": "已取消润色。",
-      "failed": "提示词润色失败，请重试。"
-    }
   },
   "placeholderHint": "对话 · / 命令 · 图片和文本文件",
   "runtimeMissing": "请先在 设置 → 运行时 安装 Pi 运行时"

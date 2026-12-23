@@ -116,30 +116,16 @@ export function openExternalFilePath(absPath: string, line?: number): boolean {
   return true
 }
 
-/** Open Review panel (git scope by default) and optionally focus a file. */
+/** Open a workspace file in the right-side Files panel preview. */
 export function openReviewGitForPath(relPath: string): void {
   const store = useUIStore.getState()
-  const raw = normalizeRelPath(relPath, store.currentWorkspace) || relPath.replace(/\\/g, '/').trim()
-  if (!raw) return
-  showRightPanelTab('review')
-  window.dispatchEvent(new CustomEvent('pi-desktop:review-scope', { detail: 'git' }))
-  window.dispatchEvent(
-    new CustomEvent('pi-desktop:review-focus-file', {
-      detail: { path: raw },
-    }),
-  )
+  const absPath = normalizeRelPath(relPath, store.currentWorkspace) || relPath.replace(/\\/g, '/').trim()
+  if (!absPath) return
+  if (openWorkspaceRelativePath(absPath)) return
+  showRightPanelTab('files')
 }
 
-/** Open Review panel on session/turn file list and focus a path. */
+/** Open a session file (from the turn activity list) in the Files panel preview. */
 export function openReviewSessionForPath(relPath: string): void {
-  const store = useUIStore.getState()
-  const raw = normalizeRelPath(relPath, store.currentWorkspace) || relPath.replace(/\\/g, '/').trim()
-  if (!raw) return
-  showRightPanelTab('review')
-  window.dispatchEvent(new CustomEvent('pi-desktop:review-scope', { detail: 'session' }))
-  window.dispatchEvent(
-    new CustomEvent('pi-desktop:review-focus-file', {
-      detail: { path: raw },
-    }),
-  )
+  openReviewGitForPath(relPath)
 }

@@ -146,16 +146,6 @@ export function CommandPalette({
         },
       },
       {
-        id: 'panel-review',
-        label: t('common:commandPalette.openPanel', { panel: t('common:panel.review') }),
-        icon: GitBranch,
-        keywords: 'review diff git',
-        run: () => {
-          openRightPanel('review')
-          onClose()
-        },
-      },
-      {
         id: 'git-switch-branch',
         label: t('common:branches.palette'),
         icon: GitBranch,

@@ -135,8 +135,8 @@
     "filesChangedTitle": "Изменено файлов: {{count}}",
     "showMoreFiles": "Показать ещё {{count}}",
     "showFewerFiles": "Показать меньше",
-    "filesReviewLink": "файлов: {{count}} → Review",
-    "review": "Review",
+    "filesReviewLink": "Файлов: {{count}} → Открыть",
+    "review": "Открыть",
     "openFileHint": "{{path}}\nКлик — Files, правый клик — Review",
     "verbRead": "Чтение {{detail}}",
     "skillContext": "Загружен контекст скилла · {{name}}",
@@ -201,7 +201,6 @@
     "milestone": "Веха",
     "progress": "Прогресс",
     "dependsOn": "Зависит от",
-    "openInCanvas": "Открыть на холсте",
     "plot": {
       "title": "График функции",
       "unknownVar": "Неизвестная переменная {{name}}",
@@ -408,7 +407,7 @@
     "entryNotFound": "Узел сообщения не найден в файле сессии",
     "failed": "Не удалось изменить сообщение"
   },
-  "openPathHint": "Открыть в Files · Shift+клик — Review",
+  "openPathHint": "Открыть в файлах",
   "slashSentToPi": "Отправлено в Pi",
   "slashExecutedDetail": "Команда выполнена (см. вывод ассистента/инструментов ниже)",
   "slashExecFailed": "Ошибка выполнения: {{error}}",

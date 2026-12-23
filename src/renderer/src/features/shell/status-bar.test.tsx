@@ -24,7 +24,7 @@ const foreground = { sessionId: 'foreground', sessionFile: '/sessions/foreground
 beforeEach(() => {
   vi.clearAllMocks()
   __resetRefreshWorkspaceSessionListsForTests()
-  useUIStore.setState({ currentWorkspace: '/project-a', sessions: [foreground], sessionAttention: { [file]: 'working' } })
+  useUIStore.setState({ uiCustomization: { ...useUIStore.getState().uiCustomization, shellStatusBarVisible: true }, currentWorkspace: '/project-a', sessions: [foreground], sessionAttention: { [file]: 'working' } })
   useBackgroundTasksStore.setState({ tasksBySession: {}, activeAdapterBySession: {}, loading: false })
   mocks.invoke.mockImplementation(async (channel) => {
     if (channel === 'desktop.status') return { rss: 256 * 1024 ** 2, total: 16 * 1024 ** 3, workers: [{ sessionFile: file, cwd: workspace, running: true }] }

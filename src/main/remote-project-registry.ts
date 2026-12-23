@@ -21,7 +21,7 @@ import { getAgentRuntimeConfig } from './wsl/runtime-config'
 import { awaitWslVm } from './wsl/wsl-env'
 import { normalizeWorkspaceCwd } from './wsl/workspace-path'
 
-const REFRESH_TTL_MS = 4_000
+const REFRESH_TTL_MS = 15_000
 const BROWSE_ENTRY_CAP = 300
 const GIT_PROBE_CAP = 120
 const GIT_PROBE_CONCURRENCY = 16
@@ -228,6 +228,11 @@ export async function refreshKnownRemoteProjects(force = false): Promise<void> {
 
 export function invalidateKnownRemoteProjects(): void {
   refreshedAt = 0
+}
+
+/** True once at least one project registry refresh has completed. */
+export function isKnownRemoteProjectsWarm(): boolean {
+  return refreshedAt > 0
 }
 
 async function detectWindowsDrives(): Promise<string[]> {

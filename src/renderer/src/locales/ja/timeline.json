@@ -125,8 +125,8 @@
     "failedTools": "{{count}} 件失敗",
     "showMoreFiles": "残り {{count}} 件を表示",
     "showFewerFiles": "折りたたむ",
-    "filesReviewLink": "{{count}} ファイル → レビュー",
-    "review": "レビュー",
+    "filesReviewLink": "{{count}} 個のファイル → 表示",
+    "review": "表示",
     "openFileHint": "{{path}}\nクリックでファイルを表示 · 右クリックでレビュー",
     "verbRead": "{{detail}} を読み取り",
     "skillContext": "スキルのコンテキストを読み込み · {{name}}",
@@ -197,7 +197,6 @@
     "milestone": "マイルストーン",
     "progress": "進捗",
     "dependsOn": "依存先",
-    "openInCanvas": "キャンバスで開く",
     "plot": {
       "title": "関数グラフ",
       "unknownVar": "不明な変数 {{name}}",
@@ -386,7 +385,7 @@
     "entryNotFound": "編集するメッセージがセッションファイルに見つかりませんでした",
     "failed": "メッセージを編集できませんでした"
   },
-  "openPathHint": "ファイルパネルで開く · Shift+クリックでレビュー",
+  "openPathHint": "ファイルで開く",
   "slashSentToPi": "Pi に送信しました",
   "slashExecutedDetail": "コマンドを実行しました（アシスタントやツールの出力は下に表示されます）",
   "slashExecFailed": "実行に失敗しました：{{error}}",

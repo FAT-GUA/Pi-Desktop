@@ -200,7 +200,7 @@ describe('RichInput height reset', () => {
     const input = container.querySelector('.rich-input') as HTMLDivElement
 
     expect(input.style.height).toBe('112px')
-    expect(input).toHaveClass('min-h-[2.5rem]')
+    expect(input).toHaveClass('min-h-[2rem]')
   })
 
   it('scrolls the caret into view when a programmatic insert pushes it below the fold', () => {

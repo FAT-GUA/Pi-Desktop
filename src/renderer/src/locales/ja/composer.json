@@ -197,65 +197,6 @@
   "modelPickerKeys": "↑↓ で選択 · Enter で切り替え · Esc で閉じる",
   "thinkingChip": "思考：{{level}}（Shift+Tab で切り替え）",
   "contextRing": "コンテキスト {{used}} / {{total}}（{{pct}}%）",
-  "tools": {
-    "button": "ツール",
-    "title": "このチャットで有効",
-    "turnOff": "{{name}} をオフにする",
-    "comingSoon": "準備中",
-    "toolCount": "ツール {{count}} 個",
-    "toolCountDeferred": "ツール {{count}} 個（{{core}} 個は常に読み込み、残りは必要に応じて読み込み）",
-    "tokens": "リクエストごとに約 {{n}} トークン追加",
-    "note": "有効化は次のメッセージから適用されます。無効化はすぐに反映されます。新しいチャットではすべてオフです。",
-    "noteRunning": "変更は次のメッセージから適用されます。現在のターンには影響しません。",
-    "items": {
-      "pi-ui": {
-        "name": "pi-ui のビジュアル表示",
-        "desc": "グラフ、KPI カード、表などを使って回答します",
-        "short": "ビジュアル"
-      },
-      "canvas": {
-        "name": "AI キャンバス",
-        "desc": "設計資料、アプリ、メディアや試作品をキャンバスに表示します",
-        "auto": "作業ウィンドウを自動表示",
-        "autoHint": "ネイティブプレビューを優先し、なければこの会話の新規タスクが起動した独立ウィンドウのみを投影します。映像は端末内に留まり、モデルには送信されません。",
-        "short": "キャンバス"
-      },
-      "browser": {
-        "name": "ブラウザー操作",
-        "desc": "内蔵ブラウザーのページを読み取り、操作します",
-        "short": "ブラウザー"
-      },
-      "chrome": {
-        "name": "My Chrome",
-        "desc": "ご自身の Chrome の別ウィンドウで、ログイン状態のままページを操作します",
-        "short": "Chrome"
-      }
-    },
-    "reasons": {
-      "browser-panel-off": "先に設定 → 右パネルからブラウザーを有効にしてください",
-      "chrome-off": "先に設定 → ブラウザーで My Chrome をオンにし、拡張機能をペアリングしてください"
-    },
-    "enabledTitle": "有効：{{names}}",
-    "cacheWarming": {
-      "group": "すべてのチャット",
-      "name": "キャッシュの維持",
-      "desc": "キャッシュに有効期限があるモデルのみ",
-      "off": "オフ",
-      "streaming": "実行中のみ",
-      "idle": "待機中も維持"
-    },
-    "browserMode": {
-      "label": "ブラウザー",
-      "off": "オフ",
-      "builtin": "内蔵ブラウザー",
-      "chrome": "My Chrome",
-      "desc": {
-        "off": "AI はブラウザーを使用しません",
-        "builtin": "内蔵ブラウザーのパネルでページを読み取り、操作します",
-        "chrome": "ご自身の Chrome の別ウィンドウで、ログイン状態のままページを操作します"
-      }
-    }
-  },
   "thinkingShort": "思考 {{level}}",
   "thinkingPrefix": "思考",
   "queueRestored_other": "送信待ちのメッセージ {{count}} 件を入力欄に戻しました",
@@ -362,48 +303,6 @@
       "wsl": "WSL モードでは、WSL のターミナルで Pi を開き、/login を実行してください"
     },
     "importNotFound": "指定されたファイルが見つかりません"
-  },
-  "polish": {
-    "buttonTitle": "コンテキスト対応プロンプト推敲",
-    "buttonShort": "推敲",
-    "panelLabel": "プロンプト推敲プレビュー",
-    "gathering": "コンテキストを収集中…",
-    "gatheringHint": "直近の会話とワークスペース情報を参照しています（セッション履歴は変更しません）",
-    "analyzing": "4つの深掘り観点を分析中…",
-    "analysisToggle": "推敲前の4問分析（確認用・入力欄には挿入されません）",
-    "analysisLabel": "推敲前の4問深掘り分析",
-    "streaming": "プロンプトを推敲中…",
-    "waitingFirstToken": "最初のトークンを待機中…",
-    "streamingHint": "Esc で推敲のみ中止します。入力欄を編集すると自動中止されます",
-    "readyTitle": "推敲が完了しました",
-    "readyHint": "Tab で入力欄に反映 · Esc で破棄 · 自動送信しません",
-    "errorTitle": "推敲に失敗しました",
-    "styleGroup": "推敲スタイル",
-    "styles": {
-      "concise": "簡潔",
-      "structured": "構造化",
-      "clarify": "明確化",
-      "deep": "深掘り"
-    },
-    "diff": "差分",
-    "retry": "再試行",
-    "accept": "反映",
-    "cancel": "中止",
-    "discard": "破棄",
-    "appliedNotice": "推敲結果を反映しました（未送信）",
-    "restoreOriginal": "元の文に戻す",
-    "anchorsRecovered": "添付・コードアンカーを {{count}} 件自動保護しました",
-    "skipSlash": "スラッシュコマンドは推敲の対象外です",
-    "skipShell": "シェルコマンド（! / !!）は推敲の対象外です",
-    "skipTooShort": "短い相づちや本文のない下書きは推敲の対象外です",
-    "errors": {
-      "noModel": "利用可能な認証済みモデルが見つかりません。「設定 → モデル」でプロバイダーを設定してください。",
-      "modelNotFound": "指定された推敲モデルが利用できません。別のモデルを選ぶか「自動」に戻してください。",
-      "emptyOutput": "モデルから有効な推敲結果が返りませんでした。再試行してください。",
-      "timeout": "推敲リクエストがタイムアウトしました。再試行するか高速なモデルを選択してください。",
-      "cancelled": "推敲を中止しました。",
-      "failed": "プロンプトの推敲に失敗しました。再試行してください。"
-    }
   },
   "placeholderHint": "チャット · / コマンド · 画像とテキスト",
   "runtimeMissing": "先に 設定 → ランタイム で Pi ランタイムをインストールしてください"

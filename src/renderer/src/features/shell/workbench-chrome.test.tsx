@@ -28,7 +28,7 @@ const worker = { sessionFile: session.sessionFile, running: true, cwd: '/project
 
 beforeEach(() => {
   vi.clearAllMocks()
-  useUIStore.setState({ currentWorkspace: '/project', sessions: [session], sessionAttention: { [session.sessionFile]: 'needs-you' } })
+  useUIStore.setState({ uiCustomization: { ...useUIStore.getState().uiCustomization, shellStatusBarVisible: true }, currentWorkspace: '/project', sessions: [session], sessionAttention: { [session.sessionFile]: 'needs-you' } })
   mocks.switchSession.mockResolvedValue(undefined)
   mocks.activateWorkspace.mockResolvedValue(undefined)
   mocks.invoke.mockImplementation(async (method: string) => {

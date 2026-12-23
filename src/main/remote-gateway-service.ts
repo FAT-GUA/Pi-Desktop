@@ -2,7 +2,7 @@ import QRCode from 'qrcode'
 import type { Role } from '@shared/remote'
 import { RemoteGateway, type GatewayStatus } from './remote/gateway'
 import { createElectronRemoteHost } from './remote-host-electron'
-import { refreshKnownRemoteProjects } from './remote-project-registry'
+import { isKnownRemoteProjectsWarm, refreshKnownRemoteProjects } from './remote-project-registry'
 import { detectTailnetName } from './remote/tailnet'
 import { remoteTap } from './remote/tap'
 
@@ -30,9 +30,14 @@ async function refreshTailnet(gw: RemoteGateway): Promise<void> {
 
 export type RemoteStatus = GatewayStatus & { qrSvg?: string }
 
+let qrCache: { link: string; svg: string } | null = null
+
 async function withQr(status: GatewayStatus): Promise<RemoteStatus> {
   if (!status.pairing) return status
+  // The pairing link only changes on regenerate; reuse the rendered SVG across status polls.
+  if (qrCache?.link === status.pairing.link) return { ...status, qrSvg: qrCache.svg }
   const qrSvg = await QRCode.toString(status.pairing.link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' })
+  qrCache = { link: status.pairing.link, svg: qrSvg }
   return { ...status, qrSvg }
 }
 
@@ -53,8 +58,16 @@ export async function stopRemoteGateway(): Promise<void> {
 
 export async function remoteStatus(): Promise<RemoteStatus> {
   const gw = instance()
-  await refreshKnownRemoteProjects()
-  if (gw.listening) await refreshTailnet(gw)
+  // The very first status waits for project discovery so the panel opens populated;
+  // after that, discovery and tailnet probes refresh in the background so status
+  // polls (every few seconds while the panel is open) return immediately.
+  const warm = isKnownRemoteProjectsWarm()
+  if (warm) void refreshKnownRemoteProjects()
+  else await refreshKnownRemoteProjects()
+  if (gw.listening) {
+    if (warm) void refreshTailnet(gw)
+    else await refreshTailnet(gw)
+  }
   return withQr(gw.status(gw.auth.config.enabled))
 }
 

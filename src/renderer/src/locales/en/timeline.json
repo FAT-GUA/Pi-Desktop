@@ -141,8 +141,8 @@
     "filesChangedTitle_other": "{{count}} Files Changed",
     "showMoreFiles": "Show {{count}} more",
     "showFewerFiles": "Show less",
-    "filesReviewLink": "{{count}} files → Review",
-    "review": "Review",
+    "filesReviewLink": "{{count}} files → View",
+    "review": "View",
     "openFileHint": "{{path}}\nClick Files · Right-click Review",
     "verbRead": "Read {{detail}}",
     "skillContext": "Loaded Skill context · {{name}}",
@@ -207,7 +207,6 @@
     "milestone": "Milestone",
     "progress": "Progress",
     "dependsOn": "Depends on",
-    "openInCanvas": "Open in canvas",
     "plot": {
       "title": "Function plot",
       "unknownVar": "Unknown variable {{name}}",
@@ -409,7 +408,7 @@
     "entryNotFound": "Target message entry was not found in the session file",
     "failed": "Failed to edit message"
   },
-  "openPathHint": "Open in Files · Shift+Click for Review",
+  "openPathHint": "Open in Files",
   "slashSentToPi": "Sent to Pi",
   "slashExecutedDetail": "Command executed (see assistant/tool output below)",
   "slashExecFailed": "Execution failed: {{error}}",

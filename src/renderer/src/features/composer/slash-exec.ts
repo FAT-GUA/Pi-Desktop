@@ -215,7 +215,6 @@ export async function executeSlashCommand(
       }
       return true
     }
-    case 'review': { showRightPanelTab('review'); toast.info(i18n.t('composer:toast.panelSwitched', { panel: i18n.t('common:panel.review') })); return true }
     case 'run': { showRightPanelTab('run'); toast.info(i18n.t('composer:toast.panelSwitched', { panel: i18n.t('common:panel.run') })); return true }
     case 'tree': { setActivePanel('tree'); return true }
     case 'settings': { openSettingsPage('general'); return true }

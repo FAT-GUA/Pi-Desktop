@@ -74,7 +74,19 @@ const isCgnat = (ip: string) => {
  * ZeroTier, WireGuard) for use away from the LAN. Proxy TUNs and container bridges are skipped: a
  * phone would spend a connect timeout on each before reaching a real address.
  */
-export function hostAddresses(interfaces = networkInterfaces()): { host: string; kind: EndpointKind }[] {
+// `os.networkInterfaces()` walks every interface synchronously (~100ms on hosts with
+// many virtual interfaces) and status polls call it twice. Cache it briefly.
+const HOST_INTERFACES_TTL_MS = 10_000
+let hostInterfacesCache: { at: number; value: ReturnType<typeof networkInterfaces> } | null = null
+
+function currentHostInterfaces(): ReturnType<typeof networkInterfaces> {
+  if (!hostInterfacesCache || Date.now() - hostInterfacesCache.at > HOST_INTERFACES_TTL_MS) {
+    hostInterfacesCache = { at: Date.now(), value: networkInterfaces() }
+  }
+  return hostInterfacesCache.value
+}
+
+export function hostAddresses(interfaces = currentHostInterfaces()): { host: string; kind: EndpointKind }[] {
   const rank = (ip: string) => (ip.startsWith('192.168.') ? 0 : ip.startsWith('10.') ? 1 : ip.startsWith('172.') ? 2 : 3)
   const lan: string[] = []
   const overlay = new Map<string, EndpointKind>()
@@ -94,7 +106,7 @@ export function hostAddresses(interfaces = networkInterfaces()): { host: string;
 }
 
 /** LAN and overlay addresses for the pairing QR, best first. */
-export function lanAddresses(interfaces = networkInterfaces()): string[] {
+export function lanAddresses(interfaces = currentHostInterfaces()): string[] {
   return hostAddresses(interfaces).map((a) => a.host)
 }
 

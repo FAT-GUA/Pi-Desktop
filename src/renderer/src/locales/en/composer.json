@@ -197,65 +197,6 @@
   "modelPickerKeys": "↑↓ select · Enter switch · Esc close",
   "thinkingChip": "Thinking: {{level}} (Shift+Tab to cycle)",
   "contextRing": "Context {{used}} / {{total}} ({{pct}}%)",
-  "tools": {
-    "button": "Tools",
-    "title": "On for this chat",
-    "turnOff": "Turn off {{name}}",
-    "comingSoon": "Coming soon",
-    "toolCount": "{{count}} tools",
-    "toolCountDeferred": "{{count}} tools ({{core}} always loaded, rest on demand)",
-    "tokens": "~{{n}} more tokens per request",
-    "note": "Applies from your next message; turning off removes it at once. New chats start with everything off.",
-    "noteRunning": "The current turn is unaffected; changes apply from your next message.",
-    "items": {
-      "pi-ui": {
-        "name": "pi-ui visuals",
-        "desc": "Answers with charts, KPI cards, tables and other blocks",
-        "short": "Visuals"
-      },
-      "canvas": {
-        "name": "AI Canvas",
-        "desc": "Show projects, application windows, media or prototypes on Canvas",
-        "auto": "Auto-show task windows",
-        "autoHint": "Prefer native previews, then separate windows launched by new tasks in this chat. Frames stay local and never go to the model.",
-        "short": "Canvas"
-      },
-      "browser": {
-        "name": "Browser control",
-        "desc": "Reads and operates pages in the built-in browser",
-        "short": "Browser"
-      },
-      "chrome": {
-        "name": "My Chrome",
-        "desc": "Operates pages in your own Chrome (your sign-ins), in a separate window",
-        "short": "Chrome"
-      }
-    },
-    "reasons": {
-      "browser-panel-off": "Turn on the Browser panel in Settings → Right panels first",
-      "chrome-off": "Turn on My Chrome in Settings → Browser and pair the extension first"
-    },
-    "enabledTitle": "On: {{names}}",
-    "cacheWarming": {
-      "group": "All chats",
-      "name": "Cache warming",
-      "desc": "Only for models with a cache lifetime",
-      "off": "Off",
-      "streaming": "Running",
-      "idle": "Also idle"
-    },
-    "browserMode": {
-      "label": "Browser",
-      "off": "Off",
-      "builtin": "Built-in",
-      "chrome": "My Chrome",
-      "desc": {
-        "off": "The AI does not use a browser",
-        "builtin": "Reads and operates pages in the built-in browser panel",
-        "chrome": "Operates pages in your own Chrome (your sign-ins), in a separate window"
-      }
-    }
-  },
   "thinkingShort": "Thinking {{level}}",
   "thinkingPrefix": "Thinking",
   "queueRestored_one": "Pulled {{count}} queued message back into the input",
@@ -363,48 +304,6 @@
       "wsl": "In WSL mode, sign in with /login in Pi inside a WSL terminal"
     },
     "importNotFound": "That file could not be found"
-  },
-  "polish": {
-    "buttonTitle": "Context-aware prompt polish",
-    "buttonShort": "Polish",
-    "panelLabel": "Prompt polish preview",
-    "gathering": "Gathering context…",
-    "gatheringHint": "Reading recent conversation and workspace facts without touching the session",
-    "analyzing": "Analyzing 4 expert questions…",
-    "analysisToggle": "4-question deep analysis (preview only, not inserted)",
-    "analysisLabel": "Pre-rewrite 4-question deep analysis",
-    "streaming": "Polishing prompt…",
-    "waitingFirstToken": "Waiting for first token…",
-    "streamingHint": "Press Esc to cancel polish only; typing in the draft cancels automatically",
-    "readyTitle": "Polished draft ready",
-    "readyHint": "Tab to apply to editor · Esc to discard · Never auto-sends",
-    "errorTitle": "Polish failed",
-    "styleGroup": "Polish style",
-    "styles": {
-      "concise": "Concise",
-      "structured": "Structured",
-      "clarify": "Clarify",
-      "deep": "Deep"
-    },
-    "diff": "Diff",
-    "retry": "Retry",
-    "accept": "Apply",
-    "cancel": "Cancel",
-    "discard": "Discard",
-    "appliedNotice": "Polished text applied (not sent)",
-    "restoreOriginal": "Restore original",
-    "anchorsRecovered": "Preserved {{count}} attachment/code anchor(s) automatically",
-    "skipSlash": "Slash commands do not need polishing",
-    "skipShell": "Shell commands (! / !!) do not need polishing",
-    "skipTooShort": "Very short acknowledgments or text-free drafts do not need polishing",
-    "errors": {
-      "noModel": "No model with configured credentials is available. Configure a provider in Settings → Models.",
-      "modelNotFound": "The configured polish model is unavailable. Pick another model or switch back to Auto.",
-      "emptyOutput": "The model returned an empty rewrite. Please try again.",
-      "timeout": "Prompt polish timed out. Retry or pick a faster model in Settings.",
-      "cancelled": "Prompt polish cancelled.",
-      "failed": "Prompt polish failed. Please try again."
-    }
   },
   "placeholderHint": "Chat · / commands · Images & text files",
   "runtimeMissing": "Install the Pi runtime in Settings → Runtime first"

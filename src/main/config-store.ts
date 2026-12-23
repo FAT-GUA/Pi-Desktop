@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import Store from 'electron-store'
 import type { BackgroundSettings } from '@shared/background'
 import type { CustomCssOverride, CustomTheme } from '@shared/custom-theme'
@@ -183,6 +184,43 @@ const store = new Store<StoreSchema>({
   },
 })
 
+// conf's `store` getter re-reads and re-parses the whole JSON file on every `get()` call;
+// with a multi-hundred-KB config that costs ~2ms per read and throttled the whole main
+// process. Keep an in-memory snapshot validated by the file's stat stamp.
+let snapshotCache: { mtimeMs: number; size: number; data: StoreSchema } | null = null
+
+function readSnapshot(): StoreSchema {
+  try {
+    const st = statSync(store.path)
+    if (snapshotCache && snapshotCache.mtimeMs === st.mtimeMs && snapshotCache.size === st.size) {
+      return snapshotCache.data
+    }
+  } catch {
+    /* file missing: fall through */
+  }
+  const data = store.store as StoreSchema
+  try {
+    const st = statSync(store.path)
+    snapshotCache = { mtimeMs: st.mtimeMs, size: st.size, data }
+  } catch {
+    snapshotCache = null
+  }
+  return data
+}
+
+function invalidateSnapshot(): void {
+  snapshotCache = null
+}
+
+function cfgGet<K extends keyof StoreSchema>(key: K): StoreSchema[K] {
+  return structuredClone(readSnapshot()[key])
+}
+
+function cfgSet<K extends keyof StoreSchema>(key: K, value: StoreSchema[K]): void {
+  cfgSet(key, value)
+  invalidateSnapshot()
+}
+
 // Voice input was removed: drop its leftover settings and the encrypted Codex token.
 for (const legacyKey of ['asrConfig', 'codexAccessTokenEnc'] as const) {
   const legacy = store as unknown as { has: (k: string) => boolean; delete: (k: string) => void }
@@ -191,82 +229,82 @@ for (const legacyKey of ['asrConfig', 'codexAccessTokenEnc'] as const) {
 
 export const configStore = {
   get<K extends keyof StoreSchema>(key: K): StoreSchema[K] {
-    return store.get(key)
+    return cfgGet(key)
   },
 
   getAll(): Partial<StoreSchema> {
-    return store.store
+    return readSnapshot()
   },
 
   set<K extends keyof StoreSchema>(key: K, value: StoreSchema[K]): void {
-    store.set(key, value)
+    cfgSet(key, value)
   },
 
   addRecentProject(path: string): void {
-    store.set(
+    cfgSet(
       'recentProjects',
-      nextRecentProjects(store.get('recentProjects'), path, store.get('recentProjectsFixedOrder')),
+      nextRecentProjects(cfgGet('recentProjects'), path, cfgGet('recentProjectsFixedOrder')),
     )
-    const hidden = store.get('hiddenWorktrees') || []
+    const hidden = cfgGet('hiddenWorktrees') || []
     if (hidden.some((p: string) => workspacePathsEqual(p, path))) {
-      store.set('hiddenWorktrees', hidden.filter((p: string) => !workspacePathsEqual(p, path)))
+      cfgSet('hiddenWorktrees', hidden.filter((p: string) => !workspacePathsEqual(p, path)))
     }
   },
 
   removeRecentProject(path: string): void {
-    const recent = (store.get('recentProjects') || []).filter((p: string) => !workspaceRealPathsEqual(p, path))
-    store.set('recentProjects', recent)
+    const recent = (cfgGet('recentProjects') || []).filter((p: string) => !workspaceRealPathsEqual(p, path))
+    cfgSet('recentProjects', recent)
   },
 
   hideWorktree(path: string): void {
-    const hidden = store.get('hiddenWorktrees') || []
+    const hidden = cfgGet('hiddenWorktrees') || []
     if (!hidden.some((p: string) => workspacePathsEqual(p, path))) {
-      store.set('hiddenWorktrees', uniqueWorkspacePaths([...hidden, path]))
+      cfgSet('hiddenWorktrees', uniqueWorkspacePaths([...hidden, path]))
     }
   },
 
   setProjectDisplayName(path: string, name: string, isRepositoryGroup = false): void {
     const key = projectDisplayNameKey(path, isRepositoryGroup)
     if (!key) return
-    const names = { ...(store.get('projectDisplayNames') || {}) }
+    const names = { ...(cfgGet('projectDisplayNames') || {}) }
     const trimmed = name.trim()
     if (trimmed) names[key] = trimmed
     else delete names[key]
-    store.set('projectDisplayNames', names)
+    cfgSet('projectDisplayNames', names)
   },
 
   setExtensionOverride(extensionId: string, enabled: boolean): void {
-    const overrides = store.get('extensionOverrides')
+    const overrides = cfgGet('extensionOverrides')
     overrides[extensionId] = enabled
-    store.set('extensionOverrides', overrides)
+    cfgSet('extensionOverrides', overrides)
   },
 
   setSkillOverride(key: string, enabled: boolean): void {
-    const overrides = { ...store.get('skillOverrides') }
+    const overrides = { ...cfgGet('skillOverrides') }
     if (enabled) delete overrides[key]
     else overrides[key] = false
-    store.set('skillOverrides', overrides)
+    cfgSet('skillOverrides', overrides)
   },
 
   getSkillOverrides(): Record<string, boolean> {
-    return store.get('skillOverrides') || {}
+    return cfgGet('skillOverrides') || {}
   },
 
   getExtensionConfig(workspaceId: string, extensionId: string): Record<string, unknown> | undefined {
     const key = `${workspaceId}:${extensionId}`
-    return store.get('extensionConfigs')[key]
+    return cfgGet('extensionConfigs')[key]
   },
 
   setExtensionConfig(workspaceId: string, extensionId: string, config: Record<string, unknown>): void {
-    const configs = store.get('extensionConfigs')
+    const configs = cfgGet('extensionConfigs')
     configs[`${workspaceId}:${extensionId}`] = config
-    store.set('extensionConfigs', configs)
+    cfgSet('extensionConfigs', configs)
   },
 
   /** 右侧栏开关与排序一次写入，避免分两次 set 导致只持久化一半 */
   setRightPanelLayout(prefs: Record<string, boolean>, order: string[]): void {
-    store.set('rightPanelPrefs', prefs)
-    store.set('rightPanelOrder', order)
+    cfgSet('rightPanelPrefs', prefs)
+    cfgSet('rightPanelOrder', order)
   },
 }
 

@@ -38,7 +38,7 @@ type RemoteStatus = {
   projectInfo?: Record<string, { label?: string; temporary?: boolean; branch?: string; repo?: string }>
 }
 
-const POLL_MS = 3000
+const POLL_MS = 6000
 const projectName = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p
 const sameProject = (a: string, b: string) => a.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase() === b.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
 
@@ -110,7 +110,14 @@ export function MobileSettingsPanel() {
     return projectGroups(list, status?.projectInfo ?? {}, t('settings:mobile.temporaryChats'), t('settings:mobile.otherProjects'))
   }, [status?.trustedProjects, status?.projectInfo, projectQuery, t])
 
-  if (!status) return <div className="text-[12.5px] text-foreground-secondary">{t('settings:mobile.loading')}</div>
+  if (!status) {
+    return (
+      <>
+        <SettingsPageHeader title={t('settings:mobile.title')} description={t('settings:mobile.description')} />
+        <div className="text-[12.5px] text-foreground-secondary">{t('settings:mobile.loading')}</div>
+      </>
+    )
+  }
 
   const statusLine = status.error
     ? t(status.error === 'port_in_use' ? 'settings:mobile.portInUse' : 'settings:mobile.startFailed', { port: status.port, error: status.error })

@@ -61,13 +61,15 @@ export function ModelsSettingsPanel() {
   const catalogLoading = useUpstreamModelCatalogStore((s) => s.loading)
 
   const load = useCallback(async () => {
-    const res = await ipcClient.invoke('pi.models.get', {})
+    const modelsPromise = Promise.resolve()
+      .then(() => ipcClient.invoke('model.list', { scope: 'settings' }))
+      .catch(() => ({ models: [] }))
+    const [res, snapshot] = await Promise.all([ipcClient.invoke('pi.models.get', {}), modelsPromise])
     setFilePath(res?.path || '')
     setParseError(res?.parseError || null)
     setSchemaError(res?.schemaError || null)
     setLoadWarnings(res?.warnings?.length ? res.warnings : [])
     setSaveError(null)
-    const snapshot = await ipcClient.invoke('model.list', { scope: 'settings' }).catch(() => ({ models: [] }))
     setSettingsModels(snapshot?.models || [])
     const cfg = res?.config ?? { providers: {} }
     setBaseline(cloneConfig(cfg))
@@ -432,7 +434,15 @@ export function ModelsSettingsPanel() {
   }
 
   if (loading && !draft) {
-    return <p className="text-base text-muted-foreground">{t('models.loadingModels')}</p>
+    return (
+      <div className="space-y-5">
+        <SettingsPageHeader
+          title={t('models.providerLabel')}
+          description={t('models.description', { path: filePath || '~/.pi/agent/models.json' })}
+        />
+        <p className="text-sm text-muted-foreground">{t('models.loadingModels')}</p>
+      </div>
+    )
   }
 
   return (
