@@ -346,7 +346,7 @@ export async function installVersion(
       })
     })
     invalidateSdkManagerCaches()
-    const root = resolveGlobalSdkPath()
+    const root = resolveUserSdkPath(app.getPath('userData'))
     if (!root) throw new Error(mainLabel(getMainUiLanguage(), 'sdk.entryMissing'))
     writeActive({ kind: 'user' })
     invalidateSdkManagerCaches()
