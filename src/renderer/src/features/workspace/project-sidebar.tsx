@@ -95,9 +95,9 @@ export function ProjectSidebar({
   const [repositoryOpen, setRepositoryOpen] = useState<Record<string, boolean>>({})
   const [sandboxes, setSandboxes] = useState<SandboxEntry[]>([])
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => new Set())
-  const [recentProjectsFixedOrder, setRecentProjectsFixedOrder] = useState(true)
+  const [recentProjectsFixedOrder, setRecentProjectsFixedOrder] = useState(false)
   const [projectDrop, setProjectDrop] = useState<{ key: string; edge: DropEdge } | null>(null)
-  const fixedOrderRef = useRef(true)
+  const fixedOrderRef = useRef(false)
   // Temporary chats start collapsed (remembered); they open by themselves when the active
   // conversation lives there (new temp chat / opened sandbox) so it is never hidden.
   const [sectionOpen, setSectionOpenState] = useState(() => readSectionOpen())
@@ -364,7 +364,7 @@ export function ProjectSidebar({
     ipcClient
       .invoke('settings.get', { key: 'recentProjectsFixedOrder' })
       .then((res) => {
-        const v = res?.settings?.recentProjectsFixedOrder !== false
+        const v = res?.settings?.recentProjectsFixedOrder === true
         fixedOrderRef.current = v
         setRecentProjectsFixedOrder(v)
       })

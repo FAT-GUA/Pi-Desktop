@@ -154,7 +154,7 @@ export async function loadSettingsDraftFromDisk(i18nLanguage: string): Promise<S
     includePrereleaseUpdates: s.includePrereleaseUpdates === true,
     alertSoundEnabled: s.alertSoundEnabled !== false,
     alertNotificationEnabled: s.alertNotificationEnabled !== false,
-    alertOnExtensionUi: s.alertOnExtensionUi !== false,
+    alertOnExtensionUi: s.alertOnExtensionUi === true,
     alertOnRunIdle: s.alertOnRunIdle !== false,
     alertOnBackgroundRunIdle: s.alertOnBackgroundRunIdle === true,
     alertOnRunFailed: s.alertOnRunFailed !== false,

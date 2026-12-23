@@ -138,7 +138,7 @@ export function GeneralSettings() {
     setCompletionNotificationDelivery,
   } = useSettingsDraft()
   const [recentProjects, setRecentProjects] = useState<string[]>([])
-  const [fixedOrder, setFixedOrder] = useState(true)
+  const [fixedOrder, setFixedOrder] = useState(false)
   const activeSessionsDrawer = useUIStore((s) => s.sidebarActiveSessionsDrawer)
   const setActiveSessionsDrawer = useUIStore((s) => s.setSidebarActiveSessionsDrawer)
   const [updateCheck, setUpdateCheck] = useState<string | null>(null)

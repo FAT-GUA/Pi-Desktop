@@ -124,7 +124,7 @@ const store = new Store<StoreSchema>({
   name: 'pi-desktop',
   defaults: {
     recentProjects: [],
-    recentProjectsFixedOrder: true,
+    recentProjectsFixedOrder: false,
     currentProject: null,
     windowBounds: null,
     theme: 'system',
@@ -153,7 +153,7 @@ const store = new Store<StoreSchema>({
     ignoredUpdateVersion: '',
     alertSoundEnabled: true,
     alertNotificationEnabled: true,
-    alertOnExtensionUi: true,
+    alertOnExtensionUi: false,
     alertOnRunIdle: true,
     alertOnBackgroundRunIdle: false,
     alertOnRunFailed: true,
