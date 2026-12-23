@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, AlertCircle, Loader2, Copy, FolderOpen } from '@renderer/components/icons'
+import { Check, AlertCircle, Copy, FolderOpen } from '@renderer/components/icons'
 import { showAuth } from '@renderer/features/cli/cli-actions'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { btnCompact } from './settings-controls'
@@ -43,41 +43,10 @@ function PathValue({ path, status }: { path: string; status?: ReactNode }) {
   )
 }
 
-function PiPathRow() {
-  const { t } = useTranslation()
-  const [path, setPath] = useState('')
-  const [ok, setOk] = useState<boolean | null>(null)
-  const [error, setError] = useState(false)
-  useEffect(() => {
-    void ipcClient.invoke('desktop.whichPi', {}).then((res) => {
-      setOk(res?.ok === true)
-      setPath(String(res?.path || ''))
-    }).catch(() => setError(true))
-  }, [])
-  const status = ok === null && !error
-    ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-foreground-secondary" />
-    : ok
-      ? <Check className="h-3.5 w-3.5 shrink-0 text-[var(--success-semantic)]" />
-      : <AlertCircle className="h-3.5 w-3.5 shrink-0 text-foreground-secondary" />
-  return (
-    <SettingRow label={t('settings:pi.pathTitle')} description={t('settings:pi.pathDesc')}>
-      {ok && path ? (
-        <PathValue path={path} status={status} />
-      ) : (
-        <span className="flex items-center gap-1.5 text-[12px] text-foreground-secondary" role="status">
-          {status}
-          {error ? t('common:operationFailed') : ok === null ? t('common:loading') : t('settings:pi.pathMissing')}
-        </span>
-      )}
-    </SettingRow>
-  )
-}
-
 export function PiSettingsEnvAuthRows({ info, ui }: { info: PiInfo | null; ui: PiSettingsSnapshot }) {
   const { t } = useTranslation()
   return (
     <>
-      <PiPathRow />
       <SettingRow label={t('settings:pi.agentDir')} description={t('settings:pi.agentDirDesc')}>
         <PathValue path={info?.agentDir || '~/.pi/agent'} />
       </SettingRow>

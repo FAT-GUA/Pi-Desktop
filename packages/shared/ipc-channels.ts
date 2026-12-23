@@ -282,7 +282,6 @@ export const IPC_INVOKE_CHANNELS = [
   'ipc:desktop.pickFolder',
   'ipc:desktop.appName',
   'ipc:desktop.setBadge',
-  'ipc:desktop.whichPi',
   'ipc:remote.status',
   'ipc:remote.setEnabled',
   'ipc:remote.setPort',

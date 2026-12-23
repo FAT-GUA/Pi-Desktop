@@ -429,13 +429,4 @@ export function registerDesktopChromeHandlers(): void {
     return { ok: true }
   })
 
-  registerHandler('ipc:desktop.whichPi', async () => {
-    try {
-      const cmd = process.platform === 'win32' ? 'where' : 'which'
-      const out = execFileSync(cmd, ['pi'], { encoding: 'utf8' }).trim().split(/\r?\n/)[0]
-      return { ok: !!out, path: out || '' }
-    } catch {
-      return { ok: false, path: '' }
-    }
-  })
 }
