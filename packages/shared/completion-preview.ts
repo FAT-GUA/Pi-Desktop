@@ -170,8 +170,8 @@ export function normalizeCompletionPreviewMode(raw: unknown): CompletionPreviewM
 }
 
 export function normalizeCompletionDelivery(raw: unknown): CompletionDeliveryMode {
-  if (raw === 'custom' || raw === 'system') return raw
-  return 'auto'
+  if (raw === 'auto' || raw === 'custom' || raw === 'system') return raw
+  return 'system'
 }
 
 export function normalizeDndUntil(raw: unknown, now = Date.now()): number | null {
