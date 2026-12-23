@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { shell } from 'electron'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { registerWorkspaceFsHandlers } from './workspace-fs'
 
 const mocks = vi.hoisted(() => ({
@@ -39,10 +42,13 @@ describe('workspace shell file operations', () => {
     await expect(mocks.handlers.get('ipc:shell.openPath')!({ path: '/home/user/missing.pdf' })).resolves.toEqual({ ok: false, error: 'File not found' })
   })
 
-  it('preserves native Linux and host-runtime paths', async () => {
+  it('launches xdg-open detached for native Linux files', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
-    await mocks.handlers.get('ipc:shell.openPath')!({ path: '/home/user/report.pdf' })
-    expect(shell.openPath).toHaveBeenLastCalledWith('/home/user/report.pdf')
+    const dir = mkdtempSync(join(tmpdir(), 'pi-open-'))
+    const file = join(dir, 'report.pdf')
+    writeFileSync(file, 'x')
+    await expect(mocks.handlers.get('ipc:shell.openPath')!({ path: file })).resolves.toEqual({ ok: true })
+    await expect(mocks.handlers.get('ipc:shell.openPath')!({ path: join(dir, 'missing.pdf') })).resolves.toMatchObject({ ok: false })
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     mocks.runtime.mode = 'host'
     await mocks.handlers.get('ipc:shell.openPath')!({ path: 'C:\\report.pdf' })

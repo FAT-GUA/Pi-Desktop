@@ -103,6 +103,7 @@ export function openWorkspaceRelativePath(relPath: string, line?: number): boole
 export function openExternalFilePath(absPath: string, line?: number): boolean {
   const store = useUIStore.getState()
   if (!absPath || !isAbsoluteFsPath(absPath) || !store.currentWorkspace) return false
+  if (absPath.replace(/\\/g, '/').startsWith('//') && (outsideWorkspaceShare(absPath, store.currentWorkspace) || !wslWindowsPathDistro(absPath))) return false
   useUIStore.setState({
     workspaceFileToOpen: {
       workspaceRoot: store.currentWorkspace,

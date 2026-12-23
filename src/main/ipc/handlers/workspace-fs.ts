@@ -1,4 +1,5 @@
 import { lstat, open, realpath, stat } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path'
@@ -97,6 +98,29 @@ export function registerWorkspaceFsHandlers(): void {
   registerHandlerWithSchema('ipc:shell.openPath', shellOpenPathSchema, async (req) => {
     const p = shellPath(String(req.path || ''))
     if (!p) return { ok: false }
+    if (process.platform === 'linux') {
+      // Electron's shell.openPath waits for the launched handler (xdg-open may exec WPS/editor
+      // directly), so the IPC promise can hang for the whole app lifetime. Verify the file and
+      // launch xdg-open detached instead so the click returns immediately.
+      const info = await stat(p).catch(() => null)
+      if (!info) return { ok: false, error: 'not_found' }
+      if (info.isDirectory()) {
+        try {
+          const error = await shell.openPath(p)
+          return error ? { ok: false, error } : { ok: true }
+        } catch (e) {
+          return { ok: false, error: String(e) }
+        }
+      }
+      try {
+        const child = spawn('xdg-open', [p], { detached: true, stdio: 'ignore' })
+        child.on('error', () => {})
+        child.unref()
+        return { ok: true }
+      } catch (e) {
+        return { ok: false, error: String(e) }
+      }
+    }
     try {
       const error = await shell.openPath(p)
       return error ? { ok: false, error } : { ok: true }

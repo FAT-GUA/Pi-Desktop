@@ -1099,7 +1099,7 @@
     content: attr(data-placeholder);
     position: absolute;
     top: 5px;
-    left: 0;
+    left: 3px;
     color: var(--text-secondary);
     opacity: 0.45;
     pointer-events: none;

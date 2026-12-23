@@ -129,11 +129,11 @@ describe('Markdown file links', () => {
     expect(useUIStore.getState().workspaceFileToOpen).toBeNull()
   })
 
-  it('opens files outside the workspace using the system viewer', () => {
+  it('previews text files outside the workspace in the Files panel', () => {
     render(<MarkdownView>{'[report](/home/user/other/report.md)'}</MarkdownView>)
     fireEvent.click(screen.getByRole('link', { name: 'report' }))
-    expect(ipcClient.invoke).toHaveBeenCalledWith('shell.openPath', { path: '/home/user/other/report.md' })
-    expect(useUIStore.getState().workspaceFileToOpen).toBeNull()
+    expect(useUIStore.getState().workspaceFileToOpen).toMatchObject({ rel: '/home/user/other/report.md', external: true })
+    expect(ipcClient.invoke).not.toHaveBeenCalled()
   })
 
   it('previews and reveals a source citation on the first and repeated clicks without rereading', async () => {
@@ -170,8 +170,7 @@ describe('Markdown file links', () => {
   ])('opens a cross-project source citation without its line number: %s', (href, expected) => {
     render(<MarkdownView>{`[source](${href})`}</MarkdownView>)
     fireEvent.click(screen.getByRole('link'))
-    expect(ipcClient.invoke).toHaveBeenCalledWith('shell.openPath', { path: expected })
-    expect(useUIStore.getState().workspaceFileToOpen).toBeNull()
+    expect(useUIStore.getState().workspaceFileToOpen).toMatchObject({ rel: expected, external: true })
   })
 
   it.each([
@@ -267,8 +266,7 @@ describe('Markdown file links', () => {
   it('preserves case-sensitive Linux workspace boundaries', () => {
     render(<MarkdownView>{'[report](/home/user/Project/report.md)'}</MarkdownView>)
     fireEvent.click(screen.getByRole('link'))
-    expect(useUIStore.getState().workspaceFileToOpen).toBeNull()
-    expect(ipcClient.invoke).toHaveBeenCalledWith('shell.openPath', { path: '/home/user/Project/report.md' })
+    expect(useUIStore.getState().workspaceFileToOpen).toMatchObject({ rel: '/home/user/Project/report.md', external: true })
   })
 
   it.each([false, true])('falls back to in-panel preview when system open fails (rejected: %s)', async (rejected) => {
@@ -344,11 +342,8 @@ describe('Markdown file links', () => {
     vi.mocked(ipcClient.invoke).mockResolvedValueOnce({ ok: false, error: 'no association' })
     await act(async () => fireEvent.click(screen.getByText('图 纸.docx')))
     expect(ipcClient.invoke).toHaveBeenCalledWith('shell.openPath', { path: 'D:/work/图 纸.docx' })
-    expect(toast.error).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ action: expect.objectContaining({ onClick: expect.any(Function) }) }))
-    const action = vi.mocked(toast.error).mock.calls[0]?.[1]?.action
-    if (!action || typeof action !== 'object' || !('onClick' in action)) throw new Error('missing reveal action')
-    await act(async () => { Reflect.apply(action.onClick, action, []) })
-    expect(ipcClient.invoke).toHaveBeenLastCalledWith('shell.showItemInFolder', { path: 'D:/work/图 纸.docx' })
+    expect(useUIStore.getState().workspaceFileToOpen).toMatchObject({ rel: '图 纸.docx' })
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('offers opening, opening with the default app, revealing, and copying from a keyboard accessible menu', async () => {
@@ -424,12 +419,11 @@ describe('Markdown file links', () => {
     expect(ipcClient.invoke).not.toHaveBeenCalled()
   })
 
-  it('opens files outside the workspace from the menu with the system viewer', async () => {
+  it('opens files outside the workspace from the menu in the Files panel preview', async () => {
     render(<MarkdownView>{'[report](../other/report.md)'}</MarkdownView>)
     fireEvent.contextMenu(screen.getByRole('link'))
     await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Open file' })) })
-    expect(ipcClient.invoke).toHaveBeenCalledExactlyOnceWith('shell.openPath', { path: '//wsl.localhost/Ubuntu/home/user/other/report.md' })
-    expect(useUIStore.getState().workspaceFileToOpen).toBeNull()
+    expect(useUIStore.getState().workspaceFileToOpen).toMatchObject({ rel: '//wsl.localhost/Ubuntu/home/user/other/report.md', external: true })
   })
 
   it('resolves menu paths from the previewed Markdown file directory', async () => {
