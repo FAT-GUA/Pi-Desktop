@@ -24,6 +24,7 @@ import {
 import { setVisibleSessionFile } from '../../completion-notification-events'
 import { sessionPreviewProcess } from '../../session-preview-process'
 import { normalizeSessionFileKey } from '@shared/session-file-key'
+import { isSessionArchived } from '../../session-archive'
 import { invalidateKnownRemoteProjects } from '../../remote-project-registry'
 import { remoteTap } from '../../remote/tap'
 import { listForkCandidatesFromSessionFile } from '../../session-fork-candidates'
@@ -125,6 +126,7 @@ export function registerSessionHandlers(): void {
 
   registerHandler('ipc:session.setPendingBind', async (req) => {
     const sessionFile = req.sessionFile ?? null
+    if (sessionFile && isSessionArchived(sessionFile)) return { ok: false, error: 'session_archived' }
     setPendingWorkerSessionFile(sessionFile)
     if (sessionFile) {
       const hasLiveSlot = workerManager.focusExistingSession(sessionFile)

@@ -14,6 +14,7 @@ import {
   hydrateSessionView,
 } from '@renderer/lib/session-shell'
 import { sessionFilesEqual } from '@renderer/lib/session-file-key'
+import { isSessionArchived } from '@renderer/lib/session-archive'
 
 async function openExistingSessionView(
   sessionId: string,
@@ -21,6 +22,12 @@ async function openExistingSessionView(
   navToken: number | undefined,
   bindWorker: boolean,
 ): Promise<void> {
+  // Archived sessions are read-only history in Settings -> 归档; never bind or auto-open them.
+  if (bindWorker && isSessionArchived(sessionFile)) {
+    const store = useUIStore.getState()
+    store.setHistoryLoading(false)
+    return
+  }
   captureVisibleLiveSessionTimeline()
   useExtensionUIStore.getState().parkForSessionSwitch()
   useExtensionUIStore.getState().restoreForSession(sessionFile)

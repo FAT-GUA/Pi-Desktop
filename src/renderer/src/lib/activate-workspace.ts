@@ -138,6 +138,14 @@ export async function activateWorkspace(path: string, options?: ActivateWorkspac
     if (!assertSessionNavigation(navToken)) return
     // Never auto-open an archived session when switching to a project.
     sessions = (rows || []).filter((s) => !s.sessionFile || !isSessionArchived(s.sessionFile))
+    if (sessions.length === 0) {
+      // Every session of this project is archived (or it has none): show the blank
+      // new-chat home instead of restoring the previously viewed (archived) session.
+      store.clearPendingNewSessionPlaceholder()
+      enterBlankSession('pending-project')
+      void refreshComposerRunDisplay()
+      return
+    }
   } catch (error) {
     console.error('[activateWorkspace] session.list failed:', error)
     if (!assertSessionNavigation(navToken)) return
