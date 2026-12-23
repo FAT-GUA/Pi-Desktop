@@ -52,8 +52,12 @@ describe('desktop.gitWorktrees ownership and valid checkouts', () => {
     ] })
   })
 
-  it('rejects an unregistered directory instead of silently querying another project', async () => {
-    await expect(mocks.handlers.get('ipc:desktop.gitWorktrees')!({ workspaceId: '/unregistered' })).rejects.toThrow()
+  it('returns an empty listing for an unregistered directory instead of querying another project', async () => {
+    await expect(mocks.handlers.get('ipc:desktop.gitWorktrees')!({ workspaceId: '/unregistered' })).resolves.toEqual({
+      ok: true,
+      repositoryPath: null,
+      trees: [],
+    })
     expect(mocks.runGit).not.toHaveBeenCalled()
   })
 })

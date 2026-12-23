@@ -257,7 +257,9 @@ export function registerDesktopChromeHandlers(): void {
   registerHandlerWithSchema('ipc:desktop.gitWorktrees', z.object({ workspaceId: z.string().min(1) }), async ({ workspaceId }) => {
     const known = [configStore.get('currentProject'), ...(configStore.get('recentProjects') || [])]
     const cwd = known.find((path) => workspacePathsEqual(path, workspaceId))
-    if (!cwd) throw new Error('Workspace must be opened before listing worktrees')
+    // 自动发现但尚未记录在配置里的项目（或已移除的项目）直接视为非 Git 目录，
+    // 不向上抛错，避免侧栏出现“部分工作副本读取失败”的提示。
+    if (!cwd) return { ok: true, repositoryPath: null, trees: [] }
     const listing = await listGitWorktrees(cwd)
     const rawHidden = configStore.get('hiddenWorktrees')
     const hidden = Array.isArray(rawHidden) ? rawHidden : []
