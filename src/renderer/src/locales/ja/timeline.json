@@ -26,7 +26,8 @@
     "openDefault": "既定のアプリで開く",
     "revealExplorer": "エクスプローラーで表示",
     "revealFinder": "Finder で表示",
-    "fileLabel": "ファイル：{{name}}"
+    "fileLabel": "ファイル：{{name}}",
+    "fileMissing": "ファイルが存在しないか移動されました：{{path}}"
   },
   "collapse": "折りたたむ",
   "expand": "{{count}} 行を展開",

@@ -158,7 +158,10 @@ export function FilePreviewRouter({
   }, [absPath, workspaceRoot, relativePath, mode, readText, maxBytes, refreshKey])
 
   const openExternal = () => void ipcClient.invoke('shell.openPath', { path: absPath }).then((result) => {
-    if (!result?.ok) toast.error(t('common:sidebar.revealFailed'))
+    if (!result?.ok) {
+      if (result?.error === 'not_found') toast.error(t('preview.deleted'))
+      else toast.error(t('common:sidebar.revealFailed'))
+    }
   }).catch(() => toast.error(t('common:sidebar.revealFailed')))
   const wrap = (node: ReactNode) => (
     <div className={cn('flex min-h-0 min-w-0 flex-col', fill && 'flex-1')}>
@@ -179,7 +182,7 @@ export function FilePreviewRouter({
   if (loading) return wrap(<p className="px-3 py-6 text-[12px] text-foreground-secondary/80">{t('preview.loading')}</p>)
   if (loadError) {
     const key = loadError === 'too_large' ? 'tooLarge' : loadError === 'binary' ? 'binary' : loadError === 'not_found' ? 'deleted' : 'error'
-    return wrap(<div className="space-y-2 px-3 py-6 text-[12px] text-foreground-secondary"><p>{t(`preview.${key}`)}</p><button type="button" className="text-accent hover:underline" onClick={openExternal}>{t('preview.openInSystem')}</button></div>)
+    return wrap(<div className="space-y-2 px-3 py-6 text-[12px] text-foreground-secondary"><p>{t(`preview.${key}`)}</p>{loadError === 'not_found' ? null : <button type="button" className="text-accent hover:underline" onClick={openExternal}>{t('preview.openInSystem')}</button>}</div>)
   }
   if (mode === 'image') return wrap(imageUrl ? <ZoomableFileImage src={imageUrl} alt={relativePath} /> : null)
   if (mode === 'pdf' || mode === 'binary' || mode === 'sheet') return wrap(<div className="space-y-2 px-3 py-6 text-[12px] text-foreground-secondary"><p>{t(mode === 'pdf' ? 'preview.pdf' : 'preview.binary')}</p><button type="button" className="text-accent hover:underline" onClick={openExternal}>{t('preview.openInSystem')}</button></div>)

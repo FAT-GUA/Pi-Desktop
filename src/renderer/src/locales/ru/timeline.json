@@ -30,7 +30,8 @@
     "openDefault": "Открыть в приложении по умолчанию",
     "revealExplorer": "Показать в проводнике",
     "revealFinder": "Показать в Finder",
-    "fileLabel": "Файл: {{name}}"
+    "fileLabel": "Файл: {{name}}",
+    "fileMissing": "Файл не существует или был перемещён: {{path}}"
   },
   "collapse": "Свернуть",
   "expand": "Показать строк: {{count}}",

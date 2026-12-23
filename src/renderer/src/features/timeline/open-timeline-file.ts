@@ -45,6 +45,10 @@ export async function openTimelineFile(path: string, line?: number, external = f
   }
   const result = await ipcClient.invoke('shell.openPath', { path: abs }).catch(() => null)
   if (!result?.ok) {
+    if (result?.error === 'not_found') {
+      toast.error(i18n.t('timeline:link.fileMissing', { path: abs }))
+      return
+    }
     // Last resort: show the file (or a binary placeholder) in the Files panel instead of failing.
     if (openWorkspaceRelativePath(abs, line)) return
     if (openExternalFilePath(abs, line)) return

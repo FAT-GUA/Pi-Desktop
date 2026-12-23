@@ -30,7 +30,8 @@
     "openDefault": "Open with default app",
     "revealExplorer": "Show in Explorer",
     "revealFinder": "Reveal in Finder",
-    "fileLabel": "File: {{name}}"
+    "fileLabel": "File: {{name}}",
+    "fileMissing": "The file does not exist or was moved: {{path}}"
   },
   "collapse": "Collapse",
   "expand": "Expand {{count}} lines",
