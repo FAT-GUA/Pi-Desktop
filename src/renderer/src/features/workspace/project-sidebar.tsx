@@ -27,7 +27,7 @@ import { useProjectContextMenu } from './use-project-context-menu'
 import { enterBlankSession } from '@renderer/lib/blank-session-transition'
 import { refreshWorkspaceSessionLists } from '@renderer/lib/refresh-workspace-session-lists'
 import { SIDEBAR_RELOAD_EVENT } from '@renderer/lib/reload-current-session-data'
-import { sessionFilesEqual } from '@renderer/lib/session-file-key'
+import { normalizeSessionFileKey, sessionFilesEqual } from '@renderer/lib/session-file-key'
 import {
   diskProjectName,
   isSandboxPath,
@@ -535,6 +535,21 @@ export function ProjectSidebar({
     return next
   }, [sessionsByWorkspace, currentWorkspace, currentKey, sessionsWorkspace, sessions])
 
+  // Hide projects whose loaded session rows are all archived (covers stale recentProjects
+  // before the main-process filter refreshes the list).
+  const allArchivedWorkspaceKeys = useMemo(() => {
+    const archived = new Set(archivedSessions.map((f) => normalizeSessionFileKey(f)).filter(Boolean))
+    const keys = new Set<string>()
+    if (archived.size === 0) return keys
+    for (const [key, rows] of Object.entries(mergedSessionsByWorkspace)) {
+      if (!Array.isArray(rows) || rows.length === 0) continue
+      if (rows.every((row) => !row.sessionFile || archived.has(normalizeSessionFileKey(row.sessionFile)))) {
+        keys.add(key)
+      }
+    }
+    return keys
+  }, [mergedSessionsByWorkspace, archivedSessions])
+
   const visiblePaths = useMemo(() => {
     if (!searchActive) return null
     return new Set(diskPaths.filter((path) => {
@@ -889,7 +904,8 @@ export function ProjectSidebar({
           ) : (
             <div className="space-y-2">
               {projectGroups.map((group) => {
-                const projects = visiblePaths ? group.projects.filter((project) => visiblePaths.has(project.path)) : group.projects
+                const projects = (visiblePaths ? group.projects.filter((project) => visiblePaths.has(project.path)) : group.projects)
+                  .filter((project) => !allArchivedWorkspaceKeys.has(workspacePathKey(project.path)))
                 if (!projects.length) return null
                 if (!group.repositoryPath) {
                   return projects.map((project) =>

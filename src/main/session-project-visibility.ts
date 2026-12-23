@@ -96,7 +96,14 @@ export function filterProjectsWithVisibleSessions(projects: string[]): string[] 
   }
 
   return projects.filter((project) => {
+    // Project folder no longer exists: drop it from the sidebar.
+    try {
+      if (!statSync(project).isDirectory()) return false
+    } catch {
+      return false
+    }
     const stat = stats.get(workspacePathKey(project))
+    // No session files yet (new empty project): keep visible.
     if (!stat) return true
     return stat.visible > 0
   })
