@@ -151,7 +151,7 @@ describe('repository / checkout / session sidebar', () => {
     expect(scope).toHaveAttribute('aria-checked', 'true')
   })
 
-  it('searches other known checkouts only in all-project search and opens the right directory', async () => {
+  it('searches other known checkouts only in all-project search without opening a session on project click', async () => {
     const { container } = sidebar()
     await screen.findByText('/copies/feature question')
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
@@ -162,7 +162,7 @@ describe('repository / checkout / session sidebar', () => {
     await screen.findByText('/repo question')
     await screen.findByText('/notes question')
     fireEvent.click(container.querySelector('[data-workspace="/repo"] .sidebar-project-hit')!)
-    expect(mocks.activate).toHaveBeenCalledWith('/repo')
+    expect(mocks.activate).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('switch', { name: 'All projects' }))
     expect(screen.queryByText('/repo question')).toBeNull()
     expect(screen.queryByText('/notes question')).toBeNull()
@@ -311,7 +311,7 @@ describe('repository / checkout / session sidebar', () => {
 
     fireEvent.click(notesHit)
     expect(notesCollapse()).toHaveAttribute('data-open', 'true')
-    expect(mocks.activate).toHaveBeenCalledWith('/notes')
+    expect(mocks.activate).not.toHaveBeenCalled()
 
     mocks.activate.mockClear()
     fireEvent.click(notesHit)

@@ -634,6 +634,17 @@ export function ProjectSidebar({
     },
   }
 
+  const toggleProjectExpanded = (key: string, path: string) => {
+    const willExpand = !expandedPaths.has(key)
+    setExpandedPaths((previous) => {
+      const next = new Set(previous)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+    if (willExpand && !(key in mergedSessionsByWorkspace)) void loadWorkspaceSessions(path)
+  }
+
   const renderProject = (project: GitWorktree, grouped: boolean, repositoryPath?: string | null, siblingPaths?: string[], headerDragProps?: SidebarDragProps) => {
     const { path } = project
     const key = workspacePathKey(path)
@@ -650,26 +661,11 @@ export function ProjectSidebar({
       active={workspacePathsEqual(path, currentWorkspace)}
       open={open}
       onOpenProject={() => {
-        if (!searchActive && expandedPaths.has(key)) {
-          setExpandedPaths((previous) => {
-            const next = new Set(previous)
-            next.delete(key)
-            return next
-          })
-          return
-        }
-        setExpandedPaths((previous) => new Set(previous).add(key))
-        void switchDiskProject(path)
+        // Clicking a project only expands/collapses its session list; it never opens a session.
+        toggleProjectExpanded(key, path)
       }}
       onToggleOpen={() => {
-        const willExpand = !expandedPaths.has(key)
-        setExpandedPaths((previous) => {
-          const next = new Set(previous)
-          if (next.has(key)) next.delete(key)
-          else next.add(key)
-          return next
-        })
-        if (willExpand && !(key in mergedSessionsByWorkspace)) void loadWorkspaceSessions(path)
+        toggleProjectExpanded(key, path)
       }}
       onNewSession={() => void handleNewSessionInProject(path)}
       headerDragProps={headerDragProps}
