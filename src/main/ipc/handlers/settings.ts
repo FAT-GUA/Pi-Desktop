@@ -11,6 +11,8 @@ import { settingsSetSchema } from '../schemas'
 import { remoteTap } from '../../remote/tap'
 import { isSandboxWorkspacePath } from '../../sandbox-workspaces'
 import { resolveUiLanguage } from '../../ui-language'
+import { discoverSessionProjects } from '../../session-project-discovery'
+import { workspacePathsEqual } from '@shared/workspace-path'
 
 function isSandboxPathSafe(path: string): boolean {
   try {
@@ -20,13 +22,18 @@ function isSandboxPathSafe(path: string): boolean {
   }
 }
 
-function readCleanRecentProjects(): string[] {
+async function readCleanRecentProjects(): Promise<string[]> {
   const raw = configStore.get('recentProjects') || []
   const cleaned = raw.filter((p) => typeof p === 'string' && !!p.trim() && !isSandboxPathSafe(p))
   if (cleaned.length !== raw.length) {
     configStore.set('recentProjects', cleaned)
   }
-  return cleaned
+  // Auto-include project folders that already have sessions in ~/.pi/agent/sessions,
+  // so users do not have to add each folder manually before its sessions appear.
+  const discovered = (await discoverSessionProjects()).filter(
+    (p) => !cleaned.some((existing) => workspacePathsEqual(existing, p)),
+  )
+  return discovered.length > 0 ? [...cleaned, ...discovered] : cleaned
 }
 
 export function registerSettingsHandlers(): void {
@@ -34,12 +41,12 @@ export function registerSettingsHandlers(): void {
     if (req.key) {
       const key = req.key as keyof StoreSchema
       if (key === 'recentProjects') {
-        return { settings: { recentProjects: readCleanRecentProjects() } }
+        return { settings: { recentProjects: await readCleanRecentProjects() } }
       }
       return { settings: { [req.key]: configStore.get(key) } }
     }
     const all = { ...configStore.getAll() }
-    all.recentProjects = readCleanRecentProjects()
+    all.recentProjects = await readCleanRecentProjects()
     return { settings: all }
   })
 
