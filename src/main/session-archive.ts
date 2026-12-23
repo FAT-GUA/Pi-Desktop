@@ -14,6 +14,7 @@ import type {
 } from '@shared/session-archive'
 import { normalizeSessionAutoArchiveDays } from '@shared/session-archive'
 import type { SessionOnDiskRow } from './ipc/sdk-session'
+import { clearSessionProjectDiscoveryCache } from './session-project-discovery'
 
 export interface ArchiveSessionInput {
   sessionFile: string
@@ -99,6 +100,7 @@ export function archiveSession(input: ArchiveSessionInput): ArchivedSessionMeta 
   }
   configStore.set('archivedSessionMeta', metaMap)
   removePinnedSession(meta.sessionFile)
+  clearSessionProjectDiscoveryCache()
   return meta
 }
 
@@ -118,6 +120,7 @@ export function restoreSession(sessionFile: string): boolean {
   if (changed) {
     configStore.set('archivedSessions', nextArchived)
     configStore.set('archivedSessionMeta', metaMap)
+    clearSessionProjectDiscoveryCache()
   }
   return changed
 }
@@ -216,6 +219,7 @@ export async function deleteArchivedSessions(sessionFiles: string[]): Promise<{
       }
     }
     if (pinMetaChanged) configStore.set('pinnedSessionMeta', pinMeta)
+    clearSessionProjectDiscoveryCache()
   }
   return { deleted, failed }
 }

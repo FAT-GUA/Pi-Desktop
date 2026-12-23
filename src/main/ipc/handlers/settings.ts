@@ -12,6 +12,7 @@ import { remoteTap } from '../../remote/tap'
 import { isSandboxWorkspacePath } from '../../sandbox-workspaces'
 import { resolveUiLanguage } from '../../ui-language'
 import { discoverSessionProjects } from '../../session-project-discovery'
+import { filterProjectsWithVisibleSessions } from '../../session-project-visibility'
 import { workspacePathsEqual } from '@shared/workspace-path'
 
 function isSandboxPathSafe(path: string): boolean {
@@ -33,7 +34,18 @@ async function readCleanRecentProjects(): Promise<string[]> {
   const discovered = (await discoverSessionProjects()).filter(
     (p) => !cleaned.some((existing) => workspacePathsEqual(existing, p)),
   )
-  return discovered.length > 0 ? [...cleaned, ...discovered] : cleaned
+  const merged = filterProjectsWithVisibleSessions(discovered.length > 0 ? [...cleaned, ...discovered] : cleaned)
+  // Drop projects whose sessions are all archived (restoring a session brings it back
+  // through discovery/filtering automatically).
+  if (merged.length !== cleaned.length) {
+    const saved = (configStore.get('recentProjects') || []).filter((p) =>
+      merged.some((m) => workspacePathsEqual(m, p)),
+    )
+    if (saved.length !== (configStore.get('recentProjects') || []).length) {
+      configStore.set('recentProjects', saved)
+    }
+  }
+  return merged
 }
 
 export function registerSettingsHandlers(): void {

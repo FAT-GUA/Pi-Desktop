@@ -14,6 +14,7 @@ import { isSubagentSessionPreview } from '@renderer/lib/subagent-session-preview
 import { enterBlankSession, resetBlankSessionProjection } from '@renderer/lib/blank-session-transition'
 import { loadWorkspaceSessionList } from '@renderer/lib/refresh-workspace-session-lists'
 import { workspacePathsEqual } from '@shared/workspace-path'
+import { isSessionArchived } from '@renderer/lib/session-archive'
 
 export type ActivateWorkspaceOptions = {
   preferHome?: boolean
@@ -135,7 +136,8 @@ export async function activateWorkspace(path: string, options?: ActivateWorkspac
     if (!assertSessionNavigation(navToken)) return
     const rows = await loadWorkspaceSessionList(path)
     if (!assertSessionNavigation(navToken)) return
-    sessions = rows || []
+    // Never auto-open an archived session when switching to a project.
+    sessions = (rows || []).filter((s) => !s.sessionFile || !isSessionArchived(s.sessionFile))
   } catch (error) {
     console.error('[activateWorkspace] session.list failed:', error)
     if (!assertSessionNavigation(navToken)) return
