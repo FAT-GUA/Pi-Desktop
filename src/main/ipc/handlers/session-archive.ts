@@ -5,12 +5,14 @@ import {
   sessionArchivedListSchema,
   sessionArchivedScanSchema,
   sessionRestoreSchema,
+  sessionRestoreBatchSchema,
 } from '../schemas'
 import {
   archiveSession,
   deleteArchivedSessions,
   listArchivedSessions,
   restoreSession,
+  restoreSessionsBatch,
   scanAutoArchive,
 } from '../../session-archive'
 
@@ -24,6 +26,11 @@ export function registerSessionArchiveHandlers(): void {
     ok: true,
     restored: restoreSession(req.sessionFile),
   }))
+
+  registerHandlerWithSchema('ipc:session.restoreBatch', sessionRestoreBatchSchema, async (req) => {
+    const result = restoreSessionsBatch(req.sessionFiles)
+    return { ok: true, restored: result.restored, changed: result.changed }
+  })
 
   registerHandlerWithSchema('ipc:session.archived.list', sessionArchivedListSchema, async (req) => ({
     entries: await listArchivedSessions(req.query),

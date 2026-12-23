@@ -167,6 +167,7 @@ export const IPC_INVOKE_CHANNELS = [
   'ipc:session.delete',
   'ipc:session.archive',
   'ipc:session.restore',
+  'ipc:session.restoreBatch',
   'ipc:session.archived.list',
   'ipc:session.archived.delete',
   'ipc:session.archived.scan',

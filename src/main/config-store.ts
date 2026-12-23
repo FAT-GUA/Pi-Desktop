@@ -104,6 +104,8 @@ export interface StoreSchema {
   archivedSessions: string[]
   /** 归档会话元数据快照（支持跨项目查看、搜索、恢复和清理） */
   archivedSessionMeta: Record<string, ArchivedSessionMeta>
+  /** Manual restore times: auto-archive waits a full N-day grace period after a restore. */
+  sessionArchiveRestoredAt: Record<string, number>
   /** 自动归档阈值（天）；0 = 关闭 */
   sessionAutoArchiveDays: SessionAutoArchiveDays
   /** 从侧栏列表中移除/隐藏的 Git worktree 路径 */
@@ -174,6 +176,7 @@ const store = new Store<StoreSchema>({
     pinnedSessionMeta: {},
     archivedSessions: [],
     archivedSessionMeta: {},
+    sessionArchiveRestoredAt: {},
     sessionAutoArchiveDays: 0,
     hiddenWorktrees: [],
     agentRuntime: { mode: 'host', distro: null },

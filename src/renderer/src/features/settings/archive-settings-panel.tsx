@@ -111,11 +111,10 @@ export function ArchiveSettingsPanel() {
 
   const restore = async (files: string[]) => {
     if (files.length === 0) return
-    let restored = 0
-    for (const sessionFile of files) {
-      const res = await ipcClient.invoke('session.restore', { sessionFile }).catch(() => null)
-      if (res?.ok) restored += 1
-    }
+    const res = await ipcClient
+      .invoke('session.restoreBatch', { sessionFiles: files })
+      .catch(() => null)
+    const restored = res?.ok ? (res.restored?.length ?? 0) : 0
     setSelected(new Set())
     await loadArchivedState()
     await loadEntries()

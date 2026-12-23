@@ -115,6 +115,10 @@ export const sessionRestoreSchema = z.object({
   sessionFile: z.string().min(1),
 })
 
+export const sessionRestoreBatchSchema = z.object({
+  sessionFiles: z.array(z.string().min(1)).min(1).max(5000),
+})
+
 export const sessionArchivedListSchema = z.object({
   query: z.string().optional(),
 })
@@ -357,6 +361,7 @@ const settingsValueSchemas: Record<string, z.ZodTypeAny> = {
       autoArchived: z.boolean().optional(),
     }),
   ),
+  sessionArchiveRestoredAt: z.record(z.number()).default({}),
   sessionAutoArchiveDays: z.union([
     z.literal(0),
     z.literal(7),
