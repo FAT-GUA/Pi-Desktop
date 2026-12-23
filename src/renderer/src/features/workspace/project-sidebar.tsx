@@ -129,11 +129,15 @@ export function ProjectSidebar({
     restoreSearchFocus.current = false
   }, [searchOpen])
 
-  const projectPaths = useMemo(() => projectFolderOrder(
-    recentProjects.filter((path) => !isSandboxPath(path)),
-    currentWorkspace && !isSandboxPath(currentWorkspace) ? currentWorkspace : null,
-    recentProjectsFixedOrder,
-  ), [recentProjects, currentWorkspace, recentProjectsFixedOrder])
+  const projectPaths = useMemo(() => {
+    const base = recentProjects.filter((path) => !isSandboxPath(path))
+    const current = currentWorkspace && !isSandboxPath(currentWorkspace) ? currentWorkspace : null
+    // Main already drops projects whose sessions are all archived. Do not re-add the
+    // current workspace when it is not in that list, otherwise an all-archived project
+    // would stay visible (and its archived session would stay reachable).
+    const currentVisible = current && base.some((path) => workspacePathsEqual(path, current)) ? current : null
+    return projectFolderOrder(base, currentVisible, recentProjectsFixedOrder)
+  }, [recentProjects, currentWorkspace, recentProjectsFixedOrder])
   const { listings, missingPaths, failed: worktreesFailed, refresh: refreshWorktrees } = useProjectWorktrees(projectPaths)
   const projectGroups = useMemo(() => groupSidebarProjects(
     projectPaths.filter((path) => !missingPaths.has(workspacePathKey(path))), listings,
@@ -388,6 +392,19 @@ export function ProjectSidebar({
     refreshSandboxes()
     reloadSidebarSettings()
   }, [refreshSandboxes, reloadSidebarSettings])
+
+  // Archive / restore / delete mutations dispatch this event; refresh archived state first so
+  // archived sessions leave the conversation view and all-archived projects leave the list.
+  useEffect(() => {
+    const onReload = () => {
+      void loadArchivedState().then(() => {
+        reloadSidebarSettings()
+        refreshSessionsAfterMutation()
+      })
+    }
+    window.addEventListener('pi-desktop:sidebar-reload', onReload)
+    return () => window.removeEventListener('pi-desktop:sidebar-reload', onReload)
+  }, [reloadSidebarSettings, refreshSessionsAfterMutation])
 
   useEffect(() => {
     const onSettingsChanged = (event: Event) => {

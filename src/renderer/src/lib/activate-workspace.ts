@@ -26,6 +26,11 @@ export type ActivateWorkspaceOptions = {
  * 切换工作区：先更新 UI，workspace.open 在后台；快切用 navToken 丢弃过期结果。
  */
 export async function activateWorkspace(path: string, options?: ActivateWorkspaceOptions): Promise<void> {
+  // Archived sessions are read-only history: never navigate into one, even when a stale
+  // sidebar row or drawer still passes an explicit sessionId/sessionFile.
+  if (options?.sessionFile && isSessionArchived(options.sessionFile)) {
+    options = { ...options, sessionId: undefined, sessionFile: undefined }
+  }
   const leavingWorkspace = useUIStore.getState().currentWorkspace
   if (
     !options?.preferHome &&
@@ -194,6 +199,7 @@ export async function switchSessionInPlace(sessionId: string, sessionFile?: stri
     console.warn('[switchSessionInPlace] missing sessionFile for', sessionId)
     return
   }
+  if (isSessionArchived(file)) return
 
   // A delayed completion notification may target the session still draining its stream.
   // Keep its live projection and any in-flight hydration intact on repeated opens.

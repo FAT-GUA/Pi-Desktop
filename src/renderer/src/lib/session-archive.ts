@@ -1,12 +1,25 @@
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { normalizeSessionFileKey } from '@renderer/lib/session-file-key'
+import { enterBlankSession } from '@renderer/lib/blank-session-transition'
 import type { ArchivedSessionMeta } from '@shared/session-archive'
 
 export function isSessionArchived(sessionFile: string | null | undefined): boolean {
   const key = normalizeSessionFileKey(sessionFile)
   if (!key) return false
   return useUIStore.getState().archivedSessions.some((item) => normalizeSessionFileKey(item) === key)
+}
+
+/**
+ * An archived session must never stay in the conversation view: when the session that
+ * is currently open becomes archived, drop it and fall back to the blank new-chat home.
+ */
+export function closeArchivedCurrentSession(): boolean {
+  const st = useUIStore.getState()
+  const file = st.historySessionFile
+  if (!file || !isSessionArchived(file)) return false
+  enterBlankSession('pending-project')
+  return true
 }
 
 export async function loadArchivedState(): Promise<void> {
@@ -21,6 +34,7 @@ export async function loadArchivedState(): Promise<void> {
     ? (metaRes.settings.archivedSessionMeta as Record<string, ArchivedSessionMeta>)
     : {}
   useUIStore.getState().setArchivedSessions(list, meta)
+  closeArchivedCurrentSession()
 }
 
 export async function archiveSession(sessionFile: string, meta: Omit<ArchivedSessionMeta, 'archivedAt'> & { archivedAt?: number }): Promise<boolean> {
@@ -34,6 +48,7 @@ export async function archiveSession(sessionFile: string, meta: Omit<ArchivedSes
   if (!res?.ok) return false
   const archivedMeta = (res.meta as ArchivedSessionMeta | undefined) || { ...meta, archivedAt: Date.now() }
   useUIStore.getState().archiveSessionLocal(sessionFile, archivedMeta)
+  closeArchivedCurrentSession()
   return true
 }
 
