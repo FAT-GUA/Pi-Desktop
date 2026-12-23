@@ -217,7 +217,7 @@ function cfgGet<K extends keyof StoreSchema>(key: K): StoreSchema[K] {
 }
 
 function cfgSet<K extends keyof StoreSchema>(key: K, value: StoreSchema[K]): void {
-  cfgSet(key, value)
+  store.set(key, value)
   invalidateSnapshot()
 }
 
