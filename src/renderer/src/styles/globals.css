@@ -3501,8 +3501,6 @@ html[data-canvas-capturing='1'] .canvas-hide-on-capture {
 }
 
 /* ── Settings visual system: seamless L-frame + quiet rounded paper workspace ── */
-.settings-page-enter { animation: settings-page-in 90ms ease-out both; }
-@keyframes settings-page-in { from { opacity: 0.7; } }
 .settings-section + .settings-section { margin-top: 18px; }
 .settings-main {
   --settings-divider: var(--shell-hairline);
