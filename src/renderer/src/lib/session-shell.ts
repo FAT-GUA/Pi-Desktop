@@ -17,7 +17,7 @@
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { normalizeSessionFileKey, sessionFilesEqual } from '@renderer/lib/session-file-key'
 import { assertSessionNavigation } from '@renderer/lib/session-navigation'
-import { fetchSessionHistoryTail } from '@renderer/lib/session-history'
+import { fetchSessionHistoryTail, invalidateSessionHistoryCache } from '@renderer/lib/session-history'
 import {
   clearSessionDiskAuthoritative,
   isSessionDiskAuthoritative,
@@ -366,12 +366,53 @@ export async function hydrateSessionView(
     try {
       // A running turn can persist a fuller reply before its terminal event reaches us.
       // Disk-first IPC — never spawns a worker.
+      // Authoritative fresh check: an archived session must never be hydrated into the view
+      // (cached rows included), regardless of any stale renderer state.
+      const archivedCheck = await ipcClient
+        .invoke('session.isArchived', { sessionFile: sessionKey })
+        .catch(() => null)
+      if (!stillValid()) {
+        restorePhaseIfUnfinished()
+        return
+      }
+      if (archivedCheck?.archived) {
+        invalidateSessionHistoryCache(sessionKey)
+        patchSessionState(sessionKey, {
+          timelineItems: [],
+          streamingAssistantId: null,
+          historyTotalCount: 0,
+          historyLoadedCount: 0,
+        })
+        const m = meta.get(sessionKey)
+        if (m) meta.set(sessionKey, { ...m, phase: 'empty' })
+        if (focused()) {
+          bindViewToUiStore(getSessionView(sessionKey)!)
+          useUIStore.getState().setHistoryLoading(false)
+        }
+        return
+      }
+
       const diskAuthoritative = isSessionDiskAuthoritative(sessionKey)
       const hist = await fetchSessionHistoryTail(sessionKey, 80, {
         bypassCache: !hadRows || diskAuthoritative || sessionTurnActive(sessionKey),
       })
       if (!stillValid()) {
         restorePhaseIfUnfinished()
+        return
+      }
+
+      if (hist.archived) {
+        invalidateSessionHistoryCache(sessionKey)
+        patchSessionState(sessionKey, {
+          timelineItems: [],
+          streamingAssistantId: null,
+          historyTotalCount: 0,
+          historyLoadedCount: 0,
+        })
+        if (focused()) {
+          bindViewToUiStore(getSessionView(sessionKey)!)
+          useUIStore.getState().setHistoryLoading(false)
+        }
         return
       }
 

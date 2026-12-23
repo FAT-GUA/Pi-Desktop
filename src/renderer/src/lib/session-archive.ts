@@ -2,6 +2,7 @@ import { ipcClient } from '@renderer/lib/ipc-client'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { normalizeSessionFileKey } from '@renderer/lib/session-file-key'
 import { enterBlankSession } from '@renderer/lib/blank-session-transition'
+import { invalidateSessionHistoryCache } from '@renderer/lib/session-history'
 import type { ArchivedSessionMeta } from '@shared/session-archive'
 
 export function isSessionArchived(sessionFile: string | null | undefined): boolean {
@@ -18,6 +19,7 @@ export function closeArchivedCurrentSession(): boolean {
   const st = useUIStore.getState()
   const file = st.historySessionFile
   if (!file || !isSessionArchived(file)) return false
+  invalidateSessionHistoryCache(file)
   enterBlankSession('pending-project')
   return true
 }

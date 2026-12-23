@@ -1,4 +1,5 @@
 import { configStore } from '../../config-store'
+import { filterProjectsWithVisibleSessions } from '../../session-project-visibility'
 import { workerManager } from '../../worker-manager'
 import {
   bindSandboxSessionAsync,
@@ -36,7 +37,9 @@ export function registerWorkspaceHandlers(): void {
     const path = req.path
     const name = path.split(/[\\/]/).pop() || path
     if (!isSandboxWorkspacePath(path)) {
-      configStore.addRecentProject(path)
+      // Do not register a project whose sessions are all archived: it must stay hidden.
+      if (filterProjectsWithVisibleSessions([path]).length > 0) configStore.addRecentProject(path)
+      else configStore.removeRecentProject(path)
     }
     configStore.set('currentProject', path)
     // awaitWorker true: block until Worker is ready (legacy / explicit).

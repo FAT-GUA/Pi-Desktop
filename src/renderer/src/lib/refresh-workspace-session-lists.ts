@@ -1,5 +1,5 @@
 import { ipcClient } from '@renderer/lib/ipc-client'
-import { uniqueWorkspacePaths, workspacePathKey } from '@shared/workspace-path'
+import { uniqueWorkspacePaths, workspacePathKey, workspacePathsEqual } from '@shared/workspace-path'
 import type { SessionItem } from '@renderer/features/workspace/project-sidebar-types'
 import { useUIStore } from '@renderer/stores/ui-store'
 
@@ -41,6 +41,13 @@ export async function loadWorkspaceSessionList(workspaceId: string): Promise<Ses
       const listRes = await ipcClient.invoke('session.list', { workspaceId, refresh: true })
       const list: SessionItem[] = listRes?.sessions || []
       useUIStore.getState().setSessions(list, workspaceId)
+      if (listRes?.allArchived === true) {
+        // Every session in this project is archived: drop the project from the sidebar list
+        // right away so it can never be clicked into a blank or archived conversation.
+        useUIStore.setState((state) => ({
+          recentProjects: state.recentProjects.filter((p) => !workspacePathsEqual(p, workspaceId)),
+        }))
+      }
       // Result publication only — never a refresh trigger.
       window.dispatchEvent(
         new CustomEvent('pi-desktop:workspace-sessions', {

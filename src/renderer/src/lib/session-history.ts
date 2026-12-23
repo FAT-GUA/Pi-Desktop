@@ -12,6 +12,8 @@ export interface GetMessagesResult {
   sessionMeta?: { model?: string; thinkingLevel?: string }
   touchedFiles?: Array<{ path: string; source: 'edit' | 'write'; changeType: 'created' | 'modified' }>
   error?: string
+  /** Main process refused the read because the session is archived. */
+  archived?: boolean
 }
 
 const sliceCache = new Map<
@@ -71,11 +73,24 @@ export async function fetchSessionHistoryTail(
   if (err) {
     return { items: [], sourceCount: 0, totalCount: 0, sessionMeta, error: err }
   }
+  const archived = (res as { archived?: boolean })?.archived === true
+  if (archived) {
+    invalidateSessionHistoryCache(sessionFile)
+    return { items: [], sourceCount: 0, totalCount: 0, sessionMeta, archived: true } as GetMessagesResult
+  }
   const page: GetMessagesResult = { items, sourceCount, totalCount, sessionMeta, touchedFiles, olderUserAnchors: res?.olderUserAnchors }
   if (sourceCount > 0 || totalCount > 0) {
     sliceCache.set(key, { page, at: Date.now() })
   }
   return page
+}
+
+/** Drop every cached history page for one session (used when it becomes archived). */
+export function invalidateSessionHistoryCache(sessionFile: string): void {
+  const prefix = `${sessionCacheKey(sessionFile)}|`
+  for (const key of [...sliceCache.keys()]) {
+    if (key.startsWith(prefix)) sliceCache.delete(key)
+  }
 }
 
 export async function fetchSessionHistoryOlder(

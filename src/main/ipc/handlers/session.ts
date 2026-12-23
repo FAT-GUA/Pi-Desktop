@@ -61,6 +61,11 @@ function timeMs(value: unknown): number {
 }
 
 export function registerSessionHandlers(): void {
+  registerHandler('ipc:session.isArchived', async (req) => {
+    const sessionFile = String(req?.sessionFile || '')
+    return { archived: !!sessionFile && isSessionArchived(sessionFile) }
+  })
+
   registerHandler('ipc:session.list', async (req) => {
     const workspaceId = req.workspaceId || workerManager.cwd || configStore.get('currentProject') || ''
     if (workspaceId && req.refresh === true) {
@@ -102,10 +107,16 @@ export function registerSessionHandlers(): void {
         status: 'idle' as const,
       }
     })
-    return { sessions: formatted }
+    return {
+      sessions: formatted,
+      // True when this workspace has sessions on disk but every one of them is archived.
+      allArchived: ownedSessions.length > 0 && visibleSessions.length === 0,
+    }
   })
 
   registerHandler('ipc:session.open', async (req) => {
+    const archivedFile = req.sessionFile as string | undefined
+    if (archivedFile && isSessionArchived(archivedFile)) return { archived: true }
     const sessionId = req.sessionId
     if (req.sessionFile) {
       setPendingWorkerSessionFile(req.sessionFile)
@@ -307,6 +318,10 @@ export function registerSessionHandlers(): void {
   registerHandlerWithSchema('ipc:session.getMessages', sessionGetMessagesSchema, async (req) => {
     const authorized = await authorizeTrustedSessionFile(req.workspaceId, req.sessionFile)
     if (!authorized.ok) return { items: [], totalCount: 0, error: authorized.error }
+    // Hard guarantee: archived sessions are history only, never loaded into the conversation.
+    if (isSessionArchived(authorized.sessionFile)) {
+      return { items: [], sourceCount: 0, totalCount: 0, archived: true }
+    }
     const offset = req.offset ?? 0
     const limit = req.limit ?? 0
     // Disk-first timeline preview. NEVER spawn/ensure a worker just to read history —
