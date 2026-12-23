@@ -139,23 +139,20 @@ export function registerPiSdkHandlers(): void {
     const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
     const userDataDir = app.getPath('userData')
     const previousSelection = readSdkSelection(userDataDir)
-    let installedUserDir: string | undefined
     try {
       sessionPreviewProcess.stop()
-      const installed = await installVersion(version, (line) => {
+      await installVersion(version, (line) => {
         if (win) sendEvent(win, { type: 'sdk-install-progress', version, line })
       })
-      installedUserDir = installed.userDir
       invalidateSdkManagerCaches()
       clearGlobalSdkPathCache()
       const active = await confirmSdkSelection({
-        target: 'user',
+        target: 'global',
         rollbackTarget: previousSelection,
         restartWorker: restartWorkers,
         verifySelection: verifySelectedSdk,
         rollbackSelection: switchTo,
       })
-      finalizeVersionInstall(installed.userDir, true)
       if (cleanupObsoleteGoogleAiPlanExtension().removed && workerManager.isRunning) {
         await workerManager.reloadResources().catch(() => {})
         await workerManager.reloadModels().catch(() => {})
@@ -164,7 +161,6 @@ export function registerPiSdkHandlers(): void {
       sendSdkRuntimeChanged()
       return { ok: true, active }
     } catch (e: unknown) {
-      if (installedUserDir) finalizeVersionInstall(installedUserDir, false)
       const error = errorMessage(e)
       if (win) sendEvent(win, { type: 'sdk-install-progress', version, done: true, error })
       return { ok: false, error }

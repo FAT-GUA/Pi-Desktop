@@ -178,6 +178,7 @@ function npmGlobalModuleRootsFromEnv(): string[] {
   if (home) {
     roots.push(join(home, 'AppData', 'Roaming', 'npm', 'node_modules'))
     if (process.platform !== 'win32') {
+      roots.push(join(home, '.local', 'lib', 'node_modules'))
       roots.push(join(home, '.npm-global', 'lib', 'node_modules'))
       roots.push(join(home, '.nvm', 'versions', 'node'))
     }

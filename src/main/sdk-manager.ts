@@ -1,7 +1,9 @@
 // SDK Manager - current.json 读写、registry 查询、独立环境安装编排、npm 可用性检测
 
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'fs'
-import { join } from 'path'
+import { homedir } from 'os'
+import { dirname, join } from 'path'
+import { gunzipSync } from 'zlib'
 import { randomUUID } from 'crypto'
 import { spawn, spawnSync } from 'child_process'
 import { app } from 'electron'
@@ -24,6 +26,7 @@ import {
   invalidateWslSdkResolveCache,
 } from './wsl/sdk-resolve'
 import { invalidateWslEnvCaches } from './wsl/wsl-exec'
+import { resolvePackageEntryPath } from './global-sdk-resolve'
 import { mainLabel } from '@shared/main-labels'
 import { getMainUiLanguage } from '@shared/main-language'
 
@@ -57,58 +60,79 @@ export function invalidateSdkManagerCaches(): void {
   invalidateWslEnvCaches()
 }
 
-/** 随应用打包的 npm CLI；没有打包时回退到系统 npm。 */
-function bundledNpmCli(): string | null {
-  const candidates = [
-    join(process.resourcesPath, 'npm', 'bin', 'npm-cli.js'),
-    join(app.getAppPath(), 'resources', 'npm', 'bin', 'npm-cli.js'),
-  ]
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) return candidate
+const LAZY_NPM_VERSION = '12.2.3'
+const LAZY_NPM_URL = `https://registry.npmjs.org/npm/-/npm-${LAZY_NPM_VERSION}.tgz`
+
+/** Minimal tar.gz extractor for the published npm package tarball (no external tar needed). */
+function extractTgz(tgz: Buffer, destDir: string): void {
+  const tar = gunzipSync(tgz)
+  let offset = 0
+  while (offset + 512 <= tar.length) {
+    const header = tar.subarray(offset, offset + 512)
+    if (header.every((b) => b === 0)) break
+    const rawName = header.subarray(0, 100).toString('utf8').replace(/\0.*$/, '')
+    const sizeField = header.subarray(124, 136).toString('utf8').replace(/\0.*$/, '').trim()
+    const size = parseInt(sizeField || '0', 8) || 0
+    const type = String.fromCharCode(header[156] || 48)
+    const prefix = header.subarray(345, 500).toString('utf8').replace(/\0.*$/, '')
+    const full = prefix ? `${prefix}/${rawName}` : rawName
+    const rel = full.split('/').slice(1).join('/')
+    if (rel && !rel.split('/').includes('..') && !rel.startsWith('/')) {
+      const target = join(destDir, rel)
+      if (type === '5') {
+        mkdirSync(target, { recursive: true })
+      } else if (type === '0' || type === '48') {
+        mkdirSync(dirname(target), { recursive: true })
+        writeFileSync(target, tar.subarray(offset + 512, offset + 512 + size), { mode: 0o644 })
+      }
+    }
+    offset += 512 + Math.ceil(size / 512) * 512
   }
-  return null
 }
 
-/** 用 Electron 自带的 Node 运行器执行 bundled npm 的参数与环境（不需要系统安装 Node/npm）。 */
-function bundledNpmSpawn(cli: string, args: string[], cwd?: string) {
-  return spawn(process.execPath, [cli, ...args], {
-    ...(cwd ? { cwd } : {}),
-    windowsHide: true,
-    env: {
-      ...process.env,
-      ELECTRON_RUN_AS_NODE: '1',
-      npm_config_update_notifier: 'false',
-      npm_config_fund: 'false',
-      npm_config_audit: 'false',
-    },
-  })
+/** Download npm on demand (only when installing/upgrading the runtime) and return its CLI entry. */
+async function ensureLazyNpm(onProgress?: (line: string) => void): Promise<string> {
+  const base = join(app.getPath('userData'), 'npm-runtime', `npm-${LAZY_NPM_VERSION}`)
+  const cli = join(base, 'bin', 'npm-cli.js')
+  if (existsSync(cli)) return cli
+  onProgress?.(mainLabel(getMainUiLanguage(), 'sdk.npmDownloading'))
+  const resp = await fetch(LAZY_NPM_URL, { signal: AbortSignal.timeout(120_000) })
+  if (!resp.ok) throw new Error(mainLabel(getMainUiLanguage(), 'sdk.npmDownloadFailed', { reason: `HTTP ${resp.status}` }))
+  const tgz = Buffer.from(await resp.arrayBuffer())
+  rmSync(base, { recursive: true, force: true })
+  mkdirSync(base, { recursive: true })
+  extractTgz(tgz, base)
+  if (!existsSync(cli)) throw new Error(mainLabel(getMainUiLanguage(), 'sdk.npmDownloadFailed', { reason: 'npm-cli.js missing' }))
+  return cli
 }
 
-/** 检测 npm 是否可用于升级内置运行时：优先内置 npm，其次系统 npm。结果缓存。 */
+/** 运行时安装/升级不依赖系统 npm：按需下载 npm 到 userData 缓存。 */
 export function checkNpmAvailable(): boolean {
-  if (npmAvailableCache !== null) return npmAvailableCache
-  if (bundledNpmCli()) {
-    npmAvailableCache = true
-    return true
+  return true
+}
+
+/** Global npm prefix that can be used without sudo on each platform. */
+function runtimeInstallPrefix(): string {
+  if (process.platform === 'win32') {
+    return join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'npm')
   }
-  try {
-    const r = spawnSync('npm', ['--version'], { encoding: 'utf-8', shell: true, timeout: 3000 })
-    npmAvailableCache = !r.error && r.status === 0 && !!(r.stdout || '').trim()
-  } catch (e) {
-    npmAvailableCache = false
-  }
-  return npmAvailableCache
+  return join(homedir(), '.local')
 }
 
 export function readSdkStatus(userDataDir: string): SdkStatus {
+  const globalVersion = readGlobalSdkVersion()
   const active = resolveActiveSdk(userDataDir)
+  // 运行时就是终端安装的 Pi：只要检测到终端 Pi，桌面端就使用它。
+  const activeView = globalVersion
+    ? { kind: 'global' as const, version: globalVersion }
+    : { kind: active.kind, version: active.version, fallbackReason: active.fallbackReason }
   return {
     builtinVersion: readBuiltinSdkVersion(),
-    globalVersion: readGlobalSdkVersion(),
+    globalVersion,
     userVersion: readUserSdkVersion(userDataDir),
-    active: { kind: active.kind, version: active.version, fallbackReason: active.fallbackReason },
+    active: activeView,
     latest: null,
-    npmAvailable: checkNpmAvailable(),
+    npmAvailable: true,
   }
 }
 
@@ -267,102 +291,71 @@ export interface InstalledSdkVersion {
 }
 
 /**
- * 安装指定版本到独立的 generation 目录。
- * 写最小 package.json → npm install → 校验成功后原子更新 current.json 指针。
+ * 安装/升级终端 Pi 运行时：按需下载 npm，安装到用户级全局 prefix（~/.local 或 %APPDATA%/npm），
+ * 生成 `pi` 终端命令，并切换到它作为桌面端运行时。
  */
-export function installVersion(
+export async function installVersion(
   version: string,
   onProgress: (line: string) => void,
 ): Promise<InstalledSdkVersion> {
-  if (installing) return Promise.reject(new Error(mainLabel(getMainUiLanguage(), 'sdk.installBusy')))
+  if (installing) throw new Error(mainLabel(getMainUiLanguage(), 'sdk.installBusy'))
   installing = true
-  return new Promise<InstalledSdkVersion>((resolve, reject) => {
-    const generation = `user-${Date.now()}-${randomUUID()}`
-    const stage = userInstallDir(generation)
-    const removeStage = () => {
+  const prefix = runtimeInstallPrefix()
+  try {
+    const npmCli = await ensureLazyNpm(onProgress)
+    const npmArgs = [
+      'install', '-g',
+      '--ignore-scripts',
+      '--no-audit', '--no-fund',
+      '--prefix', prefix,
+      `${PKG}@${version}`,
+    ]
+    onProgress(`npm ${npmArgs.join(' ')}`)
+    await new Promise<void>((resolve, reject) => {
+      let child: ReturnType<typeof spawn>
       try {
-        rmSync(stage, { recursive: true, force: true })
+        child = spawn(process.execPath, [npmCli, ...npmArgs], {
+          windowsHide: true,
+          env: {
+            ...process.env,
+            ELECTRON_RUN_AS_NODE: '1',
+            npm_config_update_notifier: 'false',
+            npm_config_fund: 'false',
+            npm_config_audit: 'false',
+          },
+        })
       } catch (error) {
-        console.warn('[SDK] failed to clean incomplete user SDK:', errorMessage(error))
+        reject(new Error(mainLabel(getMainUiLanguage(), 'sdk.npmStartFailed', { reason: errorMessage(error) })))
+        return
       }
-    }
-    try {
-      mkdirSync(stage, { recursive: true })
-      writeFileSync(
-        join(stage, 'package.json'),
-        JSON.stringify({ name: 'pi-desktop-sdk-stage', private: true, version: '1.0.0' }, null, 2),
-        'utf-8',
-      )
-    } catch (e: unknown) {
-      installing = false
-      removeStage()
-      reject(new Error(mainLabel(getMainUiLanguage(), 'sdk.prepareDirFailed', { reason: errorMessage(e) })))
-      return
-    }
-
-    let child: ReturnType<typeof spawn>
-    try {
-      const npmArgs = ['install', `${PKG}@${version}`, '--no-audit', '--no-fund', '--omit=dev']
-      const bundledCli = bundledNpmCli()
-      child = bundledCli
-        ? bundledNpmSpawn(bundledCli, npmArgs, stage)
-        : spawn(
-            process.platform === 'win32' ? 'npm.cmd' : 'npm',
-            npmArgs,
-            { cwd: stage, shell: process.platform === 'win32', windowsHide: true, env: { ...process.env } },
-          )
-    } catch (error) {
-      installing = false
-      removeStage()
-      reject(new Error(mainLabel(getMainUiLanguage(), 'sdk.npmStartFailed', { reason: errorMessage(error) })))
-      return
-    }
-    let settled = false
-    const fail = (error: Error) => {
-      if (settled) return
-      settled = true
-      installing = false
-      removeStage()
-      reject(error)
-    }
-    const onLine = (buf: Buffer) => {
-      for (const line of buf.toString().split('\n')) {
-        const t = line.replace(/\r$/, '').trim()
-        if (t) onProgress(t)
-      }
-    }
-    child.stdout?.on('data', onLine)
-    child.stderr?.on('data', onLine)
-    child.on('error', (err) => {
-      fail(new Error(mainLabel(getMainUiLanguage(), 'sdk.npmStartFailed', { reason: err.message })))
-    })
-    child.on('close', (code) => {
-      if (settled) return
-      if (code === 0) {
-        // 校验安装结果可解析再写 current
-        if (!resolveUserSdkPath(app.getPath('userData'), generation)) {
-          fail(new Error(mainLabel(getMainUiLanguage(), 'sdk.entryMissing')))
-          return
+      const onLine = (buf: Buffer) => {
+        for (const line of buf.toString().split('\n')) {
+          const t = line.replace(/\r$/, '').trim()
+          if (t) onProgress(t)
         }
-        try {
-          writeActive({ kind: 'user', userDir: generation })
-          settled = true
-          installing = false
-          invalidateSdkManagerCaches()
-          resolve({ userDir: generation })
-        } catch (e: unknown) {
-          fail(new Error(mainLabel(getMainUiLanguage(), 'sdk.configWriteFailed', { reason: errorMessage(e) })))
-        }
-      } else {
-        fail(new Error(mainLabel(getMainUiLanguage(), 'sdk.npmExit', { code: String(code) })))
       }
+      child.stdout?.on('data', onLine)
+      child.stderr?.on('data', onLine)
+      child.on('error', (err) => {
+        reject(new Error(mainLabel(getMainUiLanguage(), 'sdk.npmStartFailed', { reason: err.message })))
+      })
+      child.on('close', (code) => {
+        if (code === 0) resolve()
+        else reject(new Error(mainLabel(getMainUiLanguage(), 'sdk.npmExit', { code: String(code) })))
+      })
     })
-  })
+    invalidateSdkManagerCaches()
+    const root = resolveGlobalSdkPath()
+    if (!root) throw new Error(mainLabel(getMainUiLanguage(), 'sdk.entryMissing'))
+    writeActive({ kind: 'global' })
+    invalidateSdkManagerCaches()
+    return { userDir: prefix }
+  } finally {
+    installing = false
+  }
 }
 
-export function finalizeVersionInstall(userDir: string, confirmed: boolean): void {
-  if (confirmed) removeOtherUserInstalls(userDir)
-  else rmSync(userInstallDir(userDir), { recursive: true, force: true })
+export function finalizeVersionInstall(_userDir: string, _confirmed: boolean): void {
   invalidateSdkManagerCaches()
 }
 
