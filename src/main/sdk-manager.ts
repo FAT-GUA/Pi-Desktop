@@ -57,9 +57,40 @@ export function invalidateSdkManagerCaches(): void {
   invalidateWslEnvCaches()
 }
 
-/** 检测系统 npm 是否可用（超时 3s 或非 0 视为不可用）。结果缓存。 */
+/** 随应用打包的 npm CLI；没有打包时回退到系统 npm。 */
+function bundledNpmCli(): string | null {
+  const candidates = [
+    join(process.resourcesPath, 'npm', 'bin', 'npm-cli.js'),
+    join(app.getAppPath(), 'resources', 'npm', 'bin', 'npm-cli.js'),
+  ]
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate
+  }
+  return null
+}
+
+/** 用 Electron 自带的 Node 运行器执行 bundled npm 的参数与环境（不需要系统安装 Node/npm）。 */
+function bundledNpmSpawn(cli: string, args: string[], cwd?: string) {
+  return spawn(process.execPath, [cli, ...args], {
+    ...(cwd ? { cwd } : {}),
+    windowsHide: true,
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1',
+      npm_config_update_notifier: 'false',
+      npm_config_fund: 'false',
+      npm_config_audit: 'false',
+    },
+  })
+}
+
+/** 检测 npm 是否可用于升级内置运行时：优先内置 npm，其次系统 npm。结果缓存。 */
 export function checkNpmAvailable(): boolean {
   if (npmAvailableCache !== null) return npmAvailableCache
+  if (bundledNpmCli()) {
+    npmAvailableCache = true
+    return true
+  }
   try {
     const r = spawnSync('npm', ['--version'], { encoding: 'utf-8', shell: true, timeout: 3000 })
     npmAvailableCache = !r.error && r.status === 0 && !!(r.stdout || '').trim()
@@ -271,11 +302,15 @@ export function installVersion(
 
     let child: ReturnType<typeof spawn>
     try {
-      child = spawn(
-        process.platform === 'win32' ? 'npm.cmd' : 'npm',
-        ['install', `${PKG}@${version}`, '--no-audit', '--no-fund', '--omit=dev'],
-        { cwd: stage, shell: process.platform === 'win32', windowsHide: true, env: { ...process.env } },
-      )
+      const npmArgs = ['install', `${PKG}@${version}`, '--no-audit', '--no-fund', '--omit=dev']
+      const bundledCli = bundledNpmCli()
+      child = bundledCli
+        ? bundledNpmSpawn(bundledCli, npmArgs, stage)
+        : spawn(
+            process.platform === 'win32' ? 'npm.cmd' : 'npm',
+            npmArgs,
+            { cwd: stage, shell: process.platform === 'win32', windowsHide: true, env: { ...process.env } },
+          )
     } catch (error) {
       installing = false
       removeStage()

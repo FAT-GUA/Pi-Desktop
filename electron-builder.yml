@@ -33,6 +33,12 @@ beforePack: ./scripts/before-pack.mjs
 asarUnpack:
   - '**/node_modules/@lydell/node-pty*/**'
 
+extraResources:
+  - from: resources/npm
+    to: npm
+    filter:
+      - '**/*'
+
 extraFiles:
   - from: build/icon.png
     to: resources/build/icon.png
