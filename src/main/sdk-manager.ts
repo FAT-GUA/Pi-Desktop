@@ -37,6 +37,7 @@ export interface SdkStatus {
   builtinVersion: string
   globalVersion: string | null
   userVersion: string | null
+  runtimeVersion?: string | null
   active: { kind: SdkKind; version: string; fallbackReason?: string }
   latest: string | null
   npmAvailable: boolean
@@ -120,16 +121,16 @@ function runtimeInstallPrefix(): string {
 }
 
 export function readSdkStatus(userDataDir: string): SdkStatus {
-  const globalVersion = readGlobalSdkVersion()
   const active = resolveActiveSdk(userDataDir)
-  // 运行时就是终端安装的 Pi：只要检测到终端 Pi，桌面端就使用它。
-  const activeView = globalVersion
-    ? { kind: 'global' as const, version: globalVersion }
+  const runtimeVersion = readUserSdkVersion(userDataDir)
+  const activeView = runtimeVersion
+    ? { kind: 'user' as const, version: runtimeVersion }
     : { kind: active.kind, version: active.version, fallbackReason: active.fallbackReason }
   return {
     builtinVersion: readBuiltinSdkVersion(),
-    globalVersion,
-    userVersion: readUserSdkVersion(userDataDir),
+    globalVersion: readGlobalSdkVersion(),
+    userVersion: runtimeVersion,
+    runtimeVersion,
     active: activeView,
     latest: null,
     npmAvailable: true,
@@ -300,7 +301,7 @@ export async function installVersion(
 ): Promise<InstalledSdkVersion> {
   if (installing) throw new Error(mainLabel(getMainUiLanguage(), 'sdk.installBusy'))
   installing = true
-  const prefix = runtimeInstallPrefix()
+  const prefix = join(app.getPath('userData'), 'runtime')
   try {
     const npmCli = await ensureLazyNpm(onProgress)
     const npmArgs = [
@@ -347,7 +348,7 @@ export async function installVersion(
     invalidateSdkManagerCaches()
     const root = resolveGlobalSdkPath()
     if (!root) throw new Error(mainLabel(getMainUiLanguage(), 'sdk.entryMissing'))
-    writeActive({ kind: 'global' })
+    writeActive({ kind: 'user' })
     invalidateSdkManagerCaches()
     return { userDir: prefix }
   } finally {
@@ -392,7 +393,7 @@ export async function switchTo(selection: SdkSelection): Promise<void> {
     } else if (!resolveGlobalSdkPath()) {
       return Promise.reject(new Error(mainLabel(getMainUiLanguage(), 'sdk.globalUnavailable')))
     }
-    writeActive({ kind: 'global' })
+    writeActive({ kind: 'user' })
     done()
     return
   }

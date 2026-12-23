@@ -887,7 +887,7 @@
     "trustAlways": "Always trust",
     "trustNever": "Never trust",
     "runtimeVersions": "Runtime",
-    "runtimeVersionsDesc": "The Pi runtime used by the desktop — the Pi installed for your terminal. You can install or upgrade it below.",
+    "runtimeVersionsDesc": "The Pi runtime is installed in the app data directory, separate from any terminal Pi. You can install or upgrade it below.",
     "registryLatestValue": "latest on npm {{version}}",
     "activeBadge": "Active",
     "switchTo": "Switch to this version",

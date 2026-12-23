@@ -35,7 +35,7 @@ export function PiSettingsSdkSection({
   isWslRuntime?: boolean
 }) {
   const { t } = useTranslation()
-  const installedVersion = sdkStatus?.globalVersion || null
+  const installedVersion = sdkStatus?.runtimeVersion || sdkStatus?.userVersion || null
   const latest = registry?.latest || null
   const outdated = !!latest && !!installedVersion && !versionAtLeast(installedVersion, latest)
   const [expanded, setExpanded] = useState(false)

@@ -876,7 +876,7 @@
     "trustAlways": "常に信頼する",
     "trustNever": "信頼しない",
     "runtimeVersions": "ランタイム",
-    "runtimeVersionsDesc": "デスクトップが使用する Pi ランタイム（ターミナルにインストールされた Pi）です。下でインストール・アップグレードできます。",
+    "runtimeVersionsDesc": "Pi ランタイムはアプリのデータディレクトリにインストールされ、ターミナルの Pi とは独立しています。下でインストール・アップグレードできます。",
     "registryLatestValue": "npm の最新版 {{version}}",
     "activeBadge": "使用中",
     "switchTo": "このバージョンに切り替える",

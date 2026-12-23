@@ -147,7 +147,7 @@ export function registerPiSdkHandlers(): void {
       invalidateSdkManagerCaches()
       clearGlobalSdkPathCache()
       const active = await confirmSdkSelection({
-        target: 'global',
+        target: 'user',
         rollbackTarget: previousSelection,
         restartWorker: restartWorkers,
         verifySelection: verifySelectedSdk,

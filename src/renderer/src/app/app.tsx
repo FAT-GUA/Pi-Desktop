@@ -319,7 +319,7 @@ export default function App() {
   useEffect(() => {
     const refreshRuntime = () => {
       void ipcClient.invoke('sdk.status').then((status) => {
-        useUIStore.getState().setRuntimeInstalled(!!status?.globalVersion)
+        useUIStore.getState().setRuntimeInstalled(!!(status?.runtimeVersion || status?.userVersion))
       }).catch(() => {})
     }
     refreshRuntime()
@@ -338,7 +338,7 @@ export default function App() {
         }).catch(logFailure('right panel prefs reload'))
         if (event.type === 'sdk-runtime-changed') {
           void ipcClient.invoke('sdk.status').then((status) => {
-            useUIStore.getState().setRuntimeInstalled(!!status?.globalVersion)
+            useUIStore.getState().setRuntimeInstalled(!!(status?.runtimeVersion || status?.userVersion))
           }).catch(() => {})
           void handleSdkRuntimeChanged()
         }

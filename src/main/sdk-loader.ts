@@ -99,8 +99,16 @@ export function readGlobalSdkVersion(): string | null {
 }
 
 export function resolveUserSdkPath(userDataDir: string, userDir?: string): string | null {
+  // 独立运行时安装在应用数据目录的 runtime/ 下（npm --prefix 布局）。
+  const runtimeCandidates = [
+    join(userDataDir, 'runtime', 'lib', 'node_modules', '@earendil-works', 'pi-coding-agent'),
+    join(userDataDir, 'runtime', 'node_modules', '@earendil-works', 'pi-coding-agent'),
+  ]
+  for (const candidate of runtimeCandidates) {
+    if (validateEntry(candidate)) return candidate
+  }
   const activeUserDir = userDir || readCurrentJson(userDataDir).userDir
-  const pkgRoot = join(
+  const legacyRoot = join(
     userDataDir,
     'sdk',
     activeUserDir || 'current',
@@ -108,7 +116,7 @@ export function resolveUserSdkPath(userDataDir: string, userDir?: string): strin
     '@earendil-works',
     'pi-coding-agent',
   )
-  return validateEntry(pkgRoot) ? pkgRoot : null
+  return validateEntry(legacyRoot) ? legacyRoot : null
 }
 
 export function readUserSdkVersion(userDataDir: string): string | null {
@@ -195,14 +203,16 @@ export function resolveActiveSdk(userDataDir: string, opts?: { skipSpawn?: boole
 
 function computeActiveSdk(userDataDir: string, opts?: { skipSpawn?: boolean }): ActiveSdk {
   const { active } = readCurrentJson(userDataDir)
-  if (active === 'builtin') {
-    // 运行时只使用终端安装的 Pi：只要检测到终端 Pi，就直接使用它。
-    const globalRoot = resolveGlobalSdkPath(opts)
-    if (globalRoot) {
-      const entry = resolveEntryPath(globalRoot)
-      if (entry) return { kind: 'global', version: readGlobalSdkVersion() || '', entryPath: entry }
+  // 运行时优先使用应用数据目录中的独立运行时（不再要求终端安装 Pi）。
+  if (active === 'builtin' || active === 'global') {
+    const userRoot = resolveUserSdkPath(userDataDir)
+    if (userRoot) {
+      const entry = resolveEntryPath(userRoot)
+      if (entry) return { kind: 'user', version: readUserSdkVersion(userDataDir) || '', entryPath: entry }
     }
-    return { kind: 'builtin', version: readBuiltinSdkVersion(), entryPath: PKG }
+    if (active === 'builtin') {
+      return { kind: 'builtin', version: readBuiltinSdkVersion(), entryPath: PKG }
+    }
   }
   if (active === 'global') {
     const globalRoot = resolveGlobalSdkPath(opts)

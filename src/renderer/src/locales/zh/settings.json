@@ -887,7 +887,7 @@
     "trustAlways": "总是信任",
     "trustNever": "从不信任",
     "runtimeVersions": "运行时",
-    "runtimeVersionsDesc": "桌面端使用的 Pi 运行时，即本机终端安装的 Pi。可直接在下方安装或升级。",
+    "runtimeVersionsDesc": "Pi 运行时安装在应用数据目录中，与终端 Pi 互不影响。可直接在下方安装或升级。",
     "registryLatestValue": "npm 最新 {{version}}",
     "activeBadge": "生效中",
     "switchTo": "切换到此版本",

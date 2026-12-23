@@ -11,6 +11,7 @@ export type SdkStatus = {
   builtinVersion?: string
   globalVersion?: string
   userVersion?: string
+  runtimeVersion?: string | null
   npmAvailable?: boolean
   workerFallback?: boolean
   active?: { version?: string; kind?: 'builtin' | 'global' | 'user'; fallbackReason?: string }
