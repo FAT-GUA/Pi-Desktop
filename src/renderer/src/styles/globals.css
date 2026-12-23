@@ -1098,7 +1098,7 @@
   .rich-input.is-empty::before {
     content: attr(data-placeholder);
     position: absolute;
-    top: 0;
+    top: 5px;
     left: 0;
     color: var(--text-secondary);
     opacity: 0.45;
