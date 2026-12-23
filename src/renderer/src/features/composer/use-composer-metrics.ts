@@ -1,26 +1,73 @@
 import { useEffect, useRef, useState } from 'react'
 import { lookupContextWindow } from '@renderer/lib/model-context-window'
 import { useUIStore } from '@renderer/stores/ui-store'
-import { formatTokens, estTokensFromChars, estTokensFromText } from '@renderer/lib/format-tokens'
+import { formatTokens, estTokensFromChars } from '@renderer/lib/format-tokens'
 import type { ContextRoleSlice } from '@renderer/features/run/context-donut'
 import { useSessionContextPreview } from '@renderer/features/context/use-session-context-preview'
 
-/**
- * Running token estimate of the streaming reply. The selector runs on every store update while
- * streaming, so only the newly appended text is counted each time.
- */
-const streamTokenCache = { id: null as string | null, len: 0, tokens: 0 }
-function streamTokenEstimate(id: string, text: string): number {
-  if (streamTokenCache.id !== id || text.length < streamTokenCache.len) {
+// CJK chars ~1 token each; other chars ~4 chars/token (same estimator as abcwyc/pi-agent-desktop).
+const CJK_PATTERN = /[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{2fa1f}\uac00-\ud7af]/u
+function estimateTokens(text: string): number {
+  let cjk = 0
+  let rest = 0
+  for (const ch of text) {
+    if (CJK_PATTERN.test(ch)) cjk++
+    else rest++
+  }
+  return cjk + rest / 4
+}
+
+interface TokenEstimateCacheEntry {
+  text: string
+  tokens: number
+}
+
+function isHighSurrogate(codeUnit: number): boolean {
+  return codeUnit >= 0xd800 && codeUnit <= 0xdbff
+}
+function isLowSurrogate(codeUnit: number): boolean {
+  return codeUnit >= 0xdc00 && codeUnit <= 0xdfff
+}
+
+function estimateUpdatedTokens(previous: TokenEstimateCacheEntry | undefined, text: string): number {
+  if (!previous || !text.startsWith(previous.text)) return estimateTokens(text)
+  let baseTokens = previous.tokens
+  let suffixStart = previous.text.length
+  if (
+    suffixStart > 0 &&
+    suffixStart < text.length &&
+    isHighSurrogate(previous.text.charCodeAt(suffixStart - 1)) &&
+    isLowSurrogate(text.charCodeAt(suffixStart))
+  ) {
+    baseTokens -= 1 / 4
+    suffixStart--
+  }
+  return baseTokens + estimateTokens(text.slice(suffixStart))
+}
+
+// Per-block incremental cache for the streaming assistant message (text / thinking).
+const streamTokenCache: {
+  id: string | null
+  blocks: Map<string, TokenEstimateCacheEntry>
+} = { id: null, blocks: new Map() }
+
+function streamingMessageTokenEstimate(id: string, item: { text?: string; thinkingText?: string } | undefined): number {
+  if (streamTokenCache.id !== id) {
     streamTokenCache.id = id
-    streamTokenCache.len = 0
-    streamTokenCache.tokens = 0
+    streamTokenCache.blocks = new Map()
   }
-  if (text.length > streamTokenCache.len) {
-    streamTokenCache.tokens += estTokensFromText(text.slice(streamTokenCache.len))
-    streamTokenCache.len = text.length
+  if (!item) return 0
+  const next = new Map<string, TokenEstimateCacheEntry>()
+  let total = 0
+  for (const [key, value] of [['text', item.text], ['thinking', item.thinkingText]] as const) {
+    const text = typeof value === 'string' ? value : ''
+    if (!text) continue
+    const tokens = estimateUpdatedTokens(streamTokenCache.blocks.get(key), text)
+    next.set(key, { text, tokens })
+    total += tokens
   }
-  return streamTokenCache.tokens
+  streamTokenCache.blocks = next
+  return total
 }
 
 export function useComposerMetrics(options?: { enabled?: boolean }) {
@@ -36,7 +83,9 @@ export function useComposerMetrics(options?: { enabled?: boolean }) {
     // Runs on every store update while streaming; the streaming row sits at the tail.
     for (let index = s.timelineItems.length - 1; index >= 0; index--) {
       const item = s.timelineItems[index]
-      if (item.id === s.streamingAssistantId) return streamTokenEstimate(item.id, item.text ?? '')
+      if (item.id === s.streamingAssistantId) {
+        return streamingMessageTokenEstimate(item.id, item)
+      }
     }
     return 0
   })
@@ -52,8 +101,10 @@ export function useComposerMetrics(options?: { enabled?: boolean }) {
     : null
   const [catalogContextWindow, setContextWindow] = useState<number | null>(null)
   const [tps, setTps] = useState<number | null>(null)
-
-  const streamRef = useRef({ id: null as string | null, start: 0, lastLen: 0, lastAt: 0 })
+  const streamStartRef = useRef<number | null>(null)
+  const streamIdRef = useRef<string | null>(null)
+  const tokensRef = useRef(0)
+  tokensRef.current = streamTokens
 
   useEffect(() => {
     if (!metricsEnabled || !workspace || !model) {
@@ -76,34 +127,36 @@ export function useComposerMetrics(options?: { enabled?: boolean }) {
 
   useEffect(() => {
     if (!metricsEnabled) {
+      streamStartRef.current = null
+      streamIdRef.current = null
       setTps(null)
       return
     }
-    const now = performance.now()
     if (!streamingId) {
-      streamRef.current = { id: null, start: 0, lastLen: 0, lastAt: 0 }
+      streamStartRef.current = null
+      streamIdRef.current = null
       // No text streaming (a tool is running, or the turn ended): a stale rate would mislead.
       setTps(null)
       return
     }
-    const streamState = streamRef.current
-    if (streamState.id !== streamingId) {
-      streamState.id = streamingId
-      streamState.start = now
-      streamState.lastLen = streamTokens
-      streamState.lastAt = now
+    if (streamIdRef.current !== streamingId) {
+      streamIdRef.current = streamingId
+      streamStartRef.current = null
       setTps(null)
-      return
     }
-    const elapsedSeconds = (now - streamState.lastAt) / 1000
-    const deltaTokens = streamTokens - streamState.lastLen
-    if (elapsedSeconds >= 0.25 && deltaTokens > 0) {
-      const instantRate = deltaTokens / elapsedSeconds
-      setTps((previous) => (previous == null ? instantRate : previous * 0.65 + instantRate * 0.35))
-      streamState.lastLen = streamTokens
-      streamState.lastAt = now
+    // Average output speed from the start of this streaming message, sampled every 300ms
+    // (abcwyc/pi-agent-desktop). Stable and does not jump with individual token bursts.
+    const tick = () => {
+      const tokens = tokensRef.current
+      if (tokens === 0) return
+      const now = Date.now()
+      if (streamStartRef.current === null) streamStartRef.current = now
+      const elapsed = (now - streamStartRef.current) / 1000
+      if (elapsed > 0.5) setTps(tokens / elapsed)
     }
-  }, [metricsEnabled, streamingId, streamTokens, isRunning])
+    const timer = window.setInterval(tick, 300)
+    return () => window.clearInterval(timer)
+  }, [metricsEnabled, streamingId])
 
   const contextUsage = contextPreview?.contextUsage
   const contextWindow = contextUsage?.contextWindow ?? catalogContextWindow

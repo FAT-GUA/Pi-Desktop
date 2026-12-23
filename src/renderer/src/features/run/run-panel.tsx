@@ -108,7 +108,7 @@ export function RunPanel() {
     thinkingLevel,
   })
   const tokPerSec =
-    metrics.tps != null && metrics.tps > 0 ? Math.round(metrics.tps) : null
+    metrics.tps != null && metrics.tps > 0 ? metrics.tps : null
 
   const roleSlices = useMemo(
     () =>
@@ -272,7 +272,7 @@ export function RunPanel() {
             {tokPerSec != null || isRunning ? (
               <div className="panel-kv">
                 <dt>{t('run:genSpeed')}</dt>
-                <dd>{tokPerSec != null ? `${tokPerSec} tok/s` : t('run:waitingOutput')}</dd>
+                <dd>{tokPerSec != null ? `${tokPerSec.toFixed(1)} t/s` : t('run:waitingOutput')}</dd>
               </div>
             ) : null}
             {runState.toolCount > 0 ? (
