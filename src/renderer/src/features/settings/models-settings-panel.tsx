@@ -32,22 +32,41 @@ import { GoogleAiPlanSection } from './google-ai-plan-section'
 import { invalidateAvailableModels, prefetchAvailableModels } from '@renderer/lib/available-models-cache'
 import { cn } from '@renderer/lib/utils'
 
+/** Last loaded models config + SDK model list, so reopening the tab paints instantly (SWR). */
+type ModelsPanelCache = {
+  at: number
+  filePath: string
+  parseError: string | null
+  schemaError: string | null
+  warnings: string[]
+  config: PiModelsConfigPayload
+  settingsModels: ModelInfo[]
+}
+let modelsPanelCache: ModelsPanelCache | null = null
+const MODELS_PANEL_CACHE_TTL_MS = 30_000
+const MODELS_CACHE_ENABLED = import.meta.env?.MODE !== 'test'
+const readPanelCache = (): ModelsPanelCache | null => (MODELS_CACHE_ENABLED ? modelsPanelCache : null)
+
 export function ModelsSettingsPanel() {
   const { t } = useTranslation('settings')
-  const [filePath, setFilePath] = useState('')
-  const [baseline, setBaseline] = useState<PiModelsConfigPayload | null>(null)
-  const [draft, setDraft] = useState<PiModelsConfigPayload | null>(null)
-  const [parseError, setParseError] = useState<string | null>(null)
-  const [loadWarnings, setLoadWarnings] = useState<string[]>([])
+  const [filePath, setFilePath] = useState(readPanelCache()?.filePath ?? '')
+  const [baseline, setBaseline] = useState<PiModelsConfigPayload | null>(() =>
+    readPanelCache() ? cloneConfig(readPanelCache()!.config) : null,
+  )
+  const [draft, setDraft] = useState<PiModelsConfigPayload | null>(() =>
+    readPanelCache() ? cloneConfig(readPanelCache()!.config) : null,
+  )
+  const [parseError, setParseError] = useState<string | null>(readPanelCache()?.parseError ?? null)
+  const [loadWarnings, setLoadWarnings] = useState<string[]>(readPanelCache()?.warnings ?? [])
   const [manualAddProviderId, setManualAddProviderId] = useState<string | null>(null)
-  const [schemaError, setSchemaError] = useState<string | null>(null)
+  const [schemaError, setSchemaError] = useState<string | null>(readPanelCache()?.schemaError ?? null)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!readPanelCache())
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [fetching, setFetching] = useState<string | null>(null)
   const [addDialogOpen, setAddDialogOpen] = useState(false)
   const [remoteCatalog, setRemoteCatalog] = useState<Record<string, { ids: string[]; error?: string }>>({})
-  const [settingsModels, setSettingsModels] = useState<ModelInfo[]>([])
+  const [settingsModels, setSettingsModels] = useState<ModelInfo[]>(readPanelCache()?.settingsModels ?? [])
   const [expandedLocalModel, setExpandedLocalModel] = useState<Record<string, boolean>>({})
   const [apiKeyVisible, setApiKeyVisible] = useState<Record<string, boolean>>({})
   const [confirmState, setConfirmState] = useState<{
@@ -60,20 +79,35 @@ export function ModelsSettingsPanel() {
   const catalogSnapshot = useUpstreamModelCatalogStore((s) => s.snapshot)
   const catalogLoading = useUpstreamModelCatalogStore((s) => s.loading)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
     const modelsPromise = Promise.resolve()
       .then(() => ipcClient.invoke('model.list', { scope: 'settings' }))
       .catch(() => ({ models: [] }))
     const [res, snapshot] = await Promise.all([ipcClient.invoke('pi.models.get', {}), modelsPromise])
+    const models = snapshot?.models || []
+    const cfg = res?.config ?? { providers: {} }
+    const warnings = res?.warnings?.length ? res.warnings : []
+    if (MODELS_CACHE_ENABLED) modelsPanelCache = {
+      at: Date.now(),
+      filePath: res?.path || '',
+      parseError: res?.parseError || null,
+      schemaError: res?.schemaError || null,
+      warnings,
+      config: cloneConfig(cfg),
+      settingsModels: models,
+    }
     setFilePath(res?.path || '')
     setParseError(res?.parseError || null)
     setSchemaError(res?.schemaError || null)
-    setLoadWarnings(res?.warnings?.length ? res.warnings : [])
+    setLoadWarnings(warnings)
     setSaveError(null)
-    setSettingsModels(snapshot?.models || [])
-    const cfg = res?.config ?? { providers: {} }
-    setBaseline(cloneConfig(cfg))
-    setDraft(cloneConfig(cfg))
+    setSettingsModels(models)
+    // Background refresh keeps edits the user already started; explicit reloads and
+    // post-save reloads always replace the clean state.
+    if (force || draftRef.current == null || configEqual(draftRef.current, baselineRef.current)) {
+      setBaseline(cloneConfig(cfg))
+      setDraft(cloneConfig(cfg))
+    }
     const keys = Object.keys(cfg.providers || {}).sort((a, b) => a.localeCompare(b))
     setExpanded((prev) => {
       const next = { ...prev }
@@ -93,7 +127,7 @@ export function ModelsSettingsPanel() {
   /** Reload from disk; with unsaved edits, ask first instead of silently dropping them. */
   const reloadFromDisk = useCallback(() => {
     const reload = () =>
-      void load().catch((e: unknown) => {
+      void load(true).catch((e: unknown) => {
         toast.error((e instanceof Error ? e.message : String(e)) || t('models.loadFailedToast'))
       })
     if (configEqual(draftRef.current, baselineRef.current)) {
@@ -114,7 +148,11 @@ export function ModelsSettingsPanel() {
   reloadFromDiskRef.current = reloadFromDisk
 
   useEffect(() => {
-    setLoading(true)
+    // Stale-while-revalidate: when a recent cache exists the panel already painted
+    // from it, so refresh silently without flipping back to the loading state.
+    const warm = readPanelCache()
+    const hasWarmCache = !!warm && Date.now() - warm.at < MODELS_PANEL_CACHE_TTL_MS
+    if (!hasWarmCache) setLoading(true)
     void load()
       .catch((e: unknown) => {
         toast.error((e instanceof Error ? e.message : String(e)) || t('models.loadFailedToast'))
@@ -156,7 +194,7 @@ export function ModelsSettingsPanel() {
         await saveModelsConfigDraft(draft, {
           setConfig: (config) => ipcClient.invoke('pi.models.set', { config }),
           onWritten: invalidateAvailableModels,
-          reload: load,
+          reload: () => load(true),
         })
         prefetchAvailableModels()
       } catch (error) {

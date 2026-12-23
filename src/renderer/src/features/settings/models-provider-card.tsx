@@ -197,6 +197,7 @@ export function ModelsProviderCard({
       </button>
 
       {/* settings-flush: the content below pads itself; card padding here left a blank band when collapsed. */}
+      {open ? (
       <div className="settings-expand-grid settings-flush" data-open={open}>
         <div className="settings-expand-inner">
           <div className="settings-expand-content space-y-3.5 px-4 py-3.5">
@@ -409,6 +410,7 @@ export function ModelsProviderCard({
           </div>
         </div>
       </div>
+      ) : null}
     </div>
   )
 }
