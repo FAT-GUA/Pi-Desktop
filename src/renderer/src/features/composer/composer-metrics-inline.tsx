@@ -14,7 +14,6 @@ export function ComposerMetricsInline({ metrics, isRunning }: { metrics: Metrics
   const { t } = useTranslation()
   const mode = useUIStore((s) => s.uiCustomization?.composerMetricsMode ?? 'ring')
   const showTps = useUIStore((s) => s.uiCustomization?.composerShowTps ?? true)
-  const usage = useUIStore((s) => s.runState.usage)
   const showCtx = metrics.contextWindow != null || metrics.estContextTokens != null
   const pct = Math.max(0, Math.min(100, metrics.ctxPct ?? 0))
   const isHigh = pct >= 80
@@ -28,11 +27,7 @@ export function ComposerMetricsInline({ metrics, isRunning }: { metrics: Metrics
     total: metrics.contextWindow != null ? formatTokens(metrics.contextWindow) : '?',
     pct: metrics.ctxPct == null ? '?' : pct.toFixed(1),
   })
-  const totalTokens = usage ? usage.input + usage.output + usage.cacheRead + usage.cacheWrite : 0
-  const titleParts = [contextTitle]
-  if (totalTokens > 0) titleParts.push(`${formatTokens(totalTokens)} tok`)
-  if (usage && usage.cost > 0) titleParts.push(`$${usage.cost.toFixed(3)}`)
-  const title = titleParts.join(' · ')
+  const title = contextTitle
 
   const ringSvg = (
     <svg
@@ -73,7 +68,6 @@ export function ComposerMetricsInline({ metrics, isRunning }: { metrics: Metrics
             isHigh && 'text-amber-600 dark:text-amber-400',
           )}
           title={title}
-          data-pi-tooltip-force="true"
           aria-label={title}
           role="img"
         >

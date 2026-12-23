@@ -42,7 +42,7 @@ export function ensureAppTray(platform = process.platform): Tray | null {
   }
 
   appTray = new Tray(icon)
-  appTray.setToolTip('Pi Desktop')
+  appTray.setToolTip('Pi')
   appTray.on('click', focusMainWindow)
   appTray.on('right-click', openTrayMenu)
   return appTray

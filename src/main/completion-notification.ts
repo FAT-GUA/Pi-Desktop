@@ -18,7 +18,7 @@ let unbindEvents: (() => void) | null = null
 
 function projectLabel(workspaceId: string): string {
   const name = basename(String(workspaceId || '').replace(/\\/g, '/'))
-  return name || 'Pi Desktop'
+  return name || 'Pi'
 }
 
 function windowState() {

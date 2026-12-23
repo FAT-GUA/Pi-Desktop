@@ -7,7 +7,7 @@ import { mergeLoginShellEnvironment } from './login-shell-environment'
 
 // Give this fork its own app name and Electron userData directory so it never
 // shares settings, caches or single-instance locks with the upstream Pi Desktop.
-app.setName('Pi Desktop')
+app.setName('Pi')
 const isolatedUserData = join(app.getPath('appData'), 'pi-desktop-humanities')
 mkdirSync(isolatedUserData, { recursive: true })
 app.setPath('userData', isolatedUserData)

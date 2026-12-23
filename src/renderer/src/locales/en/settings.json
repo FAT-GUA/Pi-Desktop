@@ -1151,7 +1151,7 @@
     "googleAiPlanUpdateBtn": "Update extension",
     "googleAiPlanSyncing": "Fetching…",
     "googleAiPlanSyncConfirmTitle": "Install this version of the extension?",
-    "googleAiPlanSyncConfirmMessage": "The extension code is downloaded from the commit below and runs as a Pi extension with Pi's full rights (reading and writing files, running commands, using your sign-ins). It comes from the PR author's repository and has not been reviewed by Pi Desktop. Only continue if you trust this commit.",
+    "googleAiPlanSyncConfirmMessage": "The extension code is downloaded from the commit below and runs as a Pi extension with Pi's full rights (reading and writing files, running commands, using your sign-ins). It comes from the PR author's repository and has not been reviewed by Pi. Only continue if you trust this commit.",
     "googleAiPlanSyncConfirmRepo": "Repository",
     "googleAiPlanSyncConfirmCommit": "Commit",
     "googleAiPlanSyncConfirmPrState": "PR status",
@@ -1701,7 +1701,7 @@
       "overlay": "VPN"
     },
     "pairing": "Pairing",
-    "pairingDesc": "Scan the code with the phone app to pair. On Windows, allow Pi Desktop on private networks in the firewall.",
+    "pairingDesc": "Scan the code with the phone app to pair. On Windows, allow Pi on private networks in the firewall.",
     "qrLabel": "Pairing QR code",
     "scanHint": "Scan with Pi Remote",
     "expiresIn": "Expires in {{time}}",

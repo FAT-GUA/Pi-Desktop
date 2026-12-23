@@ -1145,7 +1145,7 @@
     "googleAiPlanUpdateBtn": "拡張機能を更新",
     "googleAiPlanSyncing": "取得中…",
     "googleAiPlanSyncConfirmTitle": "このバージョンの拡張機能をインストールしますか？",
-    "googleAiPlanSyncConfirmMessage": "以下のコミットからコードがダウンロードされ、Pi の拡張機能として Pi と同じ権限で実行されます（ファイルの読み書き、コマンドの実行、ログイン情報の使用）。PR の作成者のリポジトリから取得するコードで、Pi Desktop によるレビューは行われていません。このコミットを信頼する場合のみ続行してください。",
+    "googleAiPlanSyncConfirmMessage": "以下のコミットからコードがダウンロードされ、Pi の拡張機能として Pi と同じ権限で実行されます（ファイルの読み書き、コマンドの実行、ログイン情報の使用）。PR の作成者のリポジトリから取得するコードで、Pi によるレビューは行われていません。このコミットを信頼する場合のみ続行してください。",
     "googleAiPlanSyncConfirmRepo": "リポジトリ",
     "googleAiPlanSyncConfirmCommit": "コミット",
     "googleAiPlanSyncConfirmPrState": "PR の状態",

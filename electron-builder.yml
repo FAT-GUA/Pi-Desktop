@@ -1,5 +1,5 @@
 appId: com.fatgua.pi-desktop-humanities
-productName: Pi Desktop
+productName: Pi
 directories:
   buildResources: build
   output: dist
