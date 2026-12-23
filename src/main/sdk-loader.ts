@@ -195,6 +195,15 @@ export function resolveActiveSdk(userDataDir: string, opts?: { skipSpawn?: boole
 
 function computeActiveSdk(userDataDir: string, opts?: { skipSpawn?: boolean }): ActiveSdk {
   const { active } = readCurrentJson(userDataDir)
+  if (active === 'builtin') {
+    // 运行时只使用终端安装的 Pi：只要检测到终端 Pi，就直接使用它。
+    const globalRoot = resolveGlobalSdkPath(opts)
+    if (globalRoot) {
+      const entry = resolveEntryPath(globalRoot)
+      if (entry) return { kind: 'global', version: readGlobalSdkVersion() || '', entryPath: entry }
+    }
+    return { kind: 'builtin', version: readBuiltinSdkVersion(), entryPath: PKG }
+  }
   if (active === 'global') {
     const globalRoot = resolveGlobalSdkPath(opts)
     if (globalRoot) {
