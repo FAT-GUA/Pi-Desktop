@@ -204,7 +204,7 @@ describe('session list preview invalidation', () => {
       .toMatchObject({ sessions: [{ sessionId: 'own', workspaceId: 'D:/repo/feature' }] })
     mocks.listSessions.mockResolvedValue([{ id: 'wrong', path: '/s.jsonl', cwd: '/repo/Feature' }])
     expect(await mocks.handlers.get('ipc:session.list')!({ workspaceId: '/repo/feature' }))
-      .toEqual({ sessions: [] })
+      .toEqual({ sessions: [], allArchived: false })
   })
 
   it.each([

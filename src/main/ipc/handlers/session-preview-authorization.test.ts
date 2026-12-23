@@ -52,7 +52,14 @@ vi.mock('../../worker-manager', () => ({
 }))
 
 vi.mock('../../config-store', () => ({
-  configStore: { get: vi.fn(() => '/workspace'), set: vi.fn() },
+  configStore: {
+    get: vi.fn((key: string) => {
+      if (key === 'archivedSessions') return []
+      if (key === 'archivedSessionMeta' || key === 'sessionDisplayNames') return {}
+      return '/workspace'
+    }),
+    set: vi.fn(),
+  },
 }))
 
 vi.mock('../../session-leaf-override', () => ({
