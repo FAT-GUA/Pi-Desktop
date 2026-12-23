@@ -15,6 +15,7 @@ import type {
 } from '@shared/session-archive'
 import { normalizeSessionAutoArchiveDays } from '@shared/session-archive'
 import type { SessionOnDiskRow } from './ipc/sdk-session'
+import { discoverSessionProjects } from './session-project-discovery'
 import { clearSessionProjectDiscoveryCache } from './session-project-discovery'
 import { filterProjectsWithVisibleSessions } from './session-project-visibility'
 import { workspacePathsEqual } from '@shared/workspace-path'
@@ -271,8 +272,11 @@ export async function scanAutoArchive(options: ArchiveScanOptions = {}): Promise
   if (!days || scanning) return []
   scanning = true
   try {
+    // Scan every project the sidebar can show: registered recents, the current project,
+    // and projects discovered from ~/.pi/agent/sessions (auto-loaded, never manually added).
+    const discovered = await discoverSessionProjects(true).catch(() => [] as string[])
     const projects = uniqueWorkspacePaths(
-      [configStore.get('currentProject'), ...(configStore.get('recentProjects') || [])].filter(
+      [configStore.get('currentProject'), ...(configStore.get('recentProjects') || []), ...discovered].filter(
         (p): p is string => typeof p === 'string' && p.trim().length > 0,
       ),
     )
