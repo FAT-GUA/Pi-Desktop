@@ -1,5 +1,5 @@
 {
-  "placeholder": "消息或 / 命令",
+  "placeholder": "给Pi发消息...",
   "placeholderEphemeral": "首条消息即对话标题",
   "send": "发送",
   "stop": "停止",
@@ -404,5 +404,6 @@
       "cancelled": "已取消润色。",
       "failed": "提示词润色失败，请重试。"
     }
-  }
+  },
+  "placeholderHint": "对话 · / 命令 · 图片和文本文件"
 }

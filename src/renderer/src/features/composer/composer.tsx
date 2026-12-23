@@ -539,7 +539,7 @@ export function Composer() {
           >
             <Plus className="h-[15px] w-[15px]" strokeWidth={2} />
           </button>
-          <div className="min-w-0 flex-1">
+          <div className="relative min-w-0 flex-1">
             <RichInput
               ref={editorRef}
               onKeyDown={handleKeyDown}
@@ -565,6 +565,14 @@ export function Composer() {
               }
               disabled={!canSendMessages}
             />
+            {!sessionPreview && canCompose && !text.trim() && !hasAttachments ? (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute right-0 top-1/2 hidden max-w-[60%] -translate-y-1/2 select-none truncate text-[12px] text-foreground-secondary/40 sm:block"
+              >
+                {t('composer:placeholderHint')}
+              </span>
+            ) : null}
           </div>
           <div data-pi-slot="composer-send-group" className="flex shrink-0 items-center gap-1.5">
             {(() => {

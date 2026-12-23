@@ -1,5 +1,5 @@
 {
-  "placeholder": "Message or / command",
+  "placeholder": "Message Pi...",
   "placeholderEphemeral": "First message becomes the conversation title",
   "send": "Send",
   "stop": "Stop",
@@ -405,5 +405,6 @@
       "cancelled": "Prompt polish cancelled.",
       "failed": "Prompt polish failed. Please try again."
     }
-  }
+  },
+  "placeholderHint": "Chat · / commands · Images & text files"
 }
