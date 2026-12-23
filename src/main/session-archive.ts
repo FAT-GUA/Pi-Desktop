@@ -1,4 +1,5 @@
 import { rm, stat } from 'node:fs/promises'
+import { statSync } from 'node:fs'
 import { basename } from 'node:path'
 import { configStore } from './config-store'
 import { normalizeSessionFileKey } from '@shared/session-file-key'
@@ -15,6 +16,8 @@ import type {
 import { normalizeSessionAutoArchiveDays } from '@shared/session-archive'
 import type { SessionOnDiskRow } from './ipc/sdk-session'
 import { clearSessionProjectDiscoveryCache } from './session-project-discovery'
+import { filterProjectsWithVisibleSessions } from './session-project-visibility'
+import { workspacePathsEqual } from '@shared/workspace-path'
 
 export interface ArchiveSessionInput {
   sessionFile: string
@@ -101,6 +104,16 @@ export function archiveSession(input: ArchiveSessionInput): ArchivedSessionMeta 
   configStore.set('archivedSessionMeta', metaMap)
   removePinnedSession(meta.sessionFile)
   clearSessionProjectDiscoveryCache()
+  // When the archived session was the project's last visible session, delete the
+  // project from the sidebar list as well.
+  if (meta.workspacePath && filterProjectsWithVisibleSessions([meta.workspacePath]).length === 0) {
+    const recent = configStore.get('recentProjects') || []
+    const nextRecent = recent.filter((project) => !workspacePathsEqual(project, meta.workspacePath))
+    if (nextRecent.length !== recent.length) configStore.set('recentProjects', nextRecent)
+    if (workspacePathsEqual(configStore.get('currentProject') || '', meta.workspacePath)) {
+      configStore.set('currentProject', null)
+    }
+  }
   return meta
 }
 
@@ -117,10 +130,20 @@ export function restoreSession(sessionFile: string): boolean {
       changed = true
     }
   }
+  const restoredMeta = metaMap[key] || metaMap[key.toLowerCase()]
   if (changed) {
     configStore.set('archivedSessions', nextArchived)
     configStore.set('archivedSessionMeta', metaMap)
     clearSessionProjectDiscoveryCache()
+    // Bring the project back into the sidebar when one of its sessions is restored.
+    const projectPath = restoredMeta?.workspacePath || ''
+    if (projectPath) {
+      try {
+        if (statSync(projectPath).isDirectory()) configStore.addRecentProject(projectPath)
+      } catch {
+        /* project folder no longer exists */
+      }
+    }
   }
   return changed
 }
