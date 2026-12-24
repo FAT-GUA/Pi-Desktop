@@ -57,6 +57,7 @@ function ThemeBasics() {
       </SettingRow>
       <SettingRow label={t('settings:appearance.iconThemeLabel')} description={t('settings:appearance.iconThemeDesc')}>
         <Seg
+          className="settings-seg-icon-theme"
           label={t('settings:appearance.iconThemeLabel')}
           value={draft.iconTheme}
           onChange={(theme: IconTheme) => setIconTheme(theme)}

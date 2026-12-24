@@ -91,15 +91,17 @@ export function Seg<T extends string>({
   onChange,
   label,
   disabled,
+  className,
 }: {
   value: T
   options: readonly { id: T; label: ReactNode; title?: string }[]
   onChange: (next: T) => void
   label?: string
   disabled?: boolean
+  className?: string
 }) {
   return (
-    <div className="settings-seg" role="group" aria-label={label}>
+    <div className={cn('settings-seg', className)} role="group" aria-label={label}>
       {options.map((o) => (
         <button key={o.id} type="button" title={o.title} disabled={disabled} aria-pressed={o.id === value} onClick={() => onChange(o.id)}>
           {o.label}

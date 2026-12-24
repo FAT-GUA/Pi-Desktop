@@ -3763,6 +3763,24 @@ html[data-canvas-capturing='1'] .canvas-hide-on-capture {
   transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
 }
 .settings-seg > button:hover { color: var(--text-primary); }
+.settings-seg.settings-seg-icon-theme {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  width: min(100%, 460px);
+  justify-content: stretch;
+}
+.settings-seg.settings-seg-icon-theme > button {
+  justify-content: center;
+  min-width: 0;
+  padding: 0 8px;
+}
+@media (max-width: 640px) {
+  .settings-seg.settings-seg-icon-theme {
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .settings-seg > button[aria-pressed='true'] { background: var(--bg-active); color: var(--text-primary); font-weight: 500; }
 .settings-seg > button:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -1px; }
 .settings-seg > button.settings-seg-warn[aria-pressed='true'] { background: color-mix(in srgb, #f59e0b 16%, transparent); color: #d97706; }
