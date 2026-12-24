@@ -14,6 +14,7 @@ type VisibilityState = {
   setAddedModels: (provider: string, ids: string[]) => void
   addModelToAdded: (provider: string, modelId: string) => void
   removeModelFromAdded: (provider: string, modelId: string) => void
+  restoreVisibility: (snapshot: { disabledProviders: string[]; disabledModels: string[]; addedProviderModels: Record<string, string[]> }) => void
 }
 
 async function persist(disabledProviders: string[], disabledModels: string[], addedProviderModels: Record<string, string[]>): Promise<void> {
@@ -64,6 +65,15 @@ export const useModelVisibility = create<VisibilityState>((set, get) => ({
     const map = { ...get().addedProviderModels, [provider]: cur.filter((id) => id !== modelId) }
     set({ addedProviderModels: map })
     void persist(get().disabledProviders, get().disabledModels, map)
+  },
+  restoreVisibility: (snapshot) => {
+    const disabledProviders = [...snapshot.disabledProviders]
+    const disabledModels = [...snapshot.disabledModels]
+    const addedProviderModels = Object.fromEntries(
+      Object.entries(snapshot.addedProviderModels || {}).map(([k, v]) => [k, [...v]]),
+    )
+    set({ disabledProviders, disabledModels, addedProviderModels })
+    void persist(disabledProviders, disabledModels, addedProviderModels)
   },
 }))
 

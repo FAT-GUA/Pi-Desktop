@@ -102,6 +102,27 @@ export function ModelsSettingsPanel() {
 
   const catalogSnapshot = useUpstreamModelCatalogStore((s) => s.snapshot)
   const catalogLoading = useUpstreamModelCatalogStore((s) => s.loading)
+  const visibilityLoaded = useModelVisibility((s) => s.loaded)
+  const visibilityBaselineRef = useRef<{ disabledProviders: string[]; disabledModels: string[]; addedProviderModels: Record<string, string[]> } | null>(null)
+  const snapshotVisibility = () => {
+    const v = useModelVisibility.getState()
+    return {
+      disabledProviders: [...v.disabledProviders],
+      disabledModels: [...v.disabledModels],
+      addedProviderModels: Object.fromEntries(Object.entries(v.addedProviderModels).map(([k, list]) => [k, [...list]])),
+    }
+  }
+  const sameVisibility = (
+    a: { disabledProviders: string[]; disabledModels: string[]; addedProviderModels: Record<string, string[]> } | null,
+    b: { disabledProviders: string[]; disabledModels: string[]; addedProviderModels: Record<string, string[]> },
+  ) => !!a && JSON.stringify(a) === JSON.stringify(b)
+  useEffect(() => {
+    if (!visibilityLoaded) return
+    if (!visibilityBaselineRef.current) visibilityBaselineRef.current = snapshotVisibility()
+  }, [visibilityLoaded])
+  useEffect(() => {
+    return useModelVisibility.subscribe(() => notifySettingsDirtyChanged())
+  }, [])
 
   const load = useCallback(async (force = false) => {
     const modelsPromise = Promise.resolve()
@@ -243,27 +264,37 @@ export function ModelsSettingsPanel() {
   useSettingsDirtySlice({
     id: 'pi-models',
     label: t('models.modelConfig'),
-    isDirty: () => !configEqual(draft, baseline),
+    isDirty: () => !configEqual(draft, baseline) || !sameVisibility(visibilityBaselineRef.current, snapshotVisibility()),
     commit: async () => {
-      if (!draft || configEqual(draft, baseline)) return
-      try {
-        await saveModelsConfigDraft(draft, {
-          setConfig: (config) => ipcClient.invoke('pi.models.set', { config }),
-          onWritten: invalidateAvailableModels,
-          reload: () => load(true),
-        })
-        prefetchAvailableModels()
-      } catch (error) {
-        const message =
-          error instanceof Error && error.message !== 'SAVE_FAILED'
-            ? error.message
-            : t('models.saveFailed')
-        setSaveError(message)
-        throw new Error(message)
+      if (draft && !configEqual(draft, baseline)) {
+        try {
+          await saveModelsConfigDraft(draft, {
+            setConfig: (config) => ipcClient.invoke('pi.models.set', { config }),
+            onWritten: invalidateAvailableModels,
+            reload: () => load(true),
+          })
+          prefetchAvailableModels()
+        } catch (error) {
+          const message =
+            error instanceof Error && error.message !== 'SAVE_FAILED'
+              ? error.message
+              : t('models.saveFailed')
+          setSaveError(message)
+          throw new Error(message)
+        }
       }
+      const currentVis = snapshotVisibility()
+      if (!sameVisibility(visibilityBaselineRef.current, currentVis)) {
+        await ipcClient.invoke('model.visibility.set', currentVis).catch(() => undefined)
+        visibilityBaselineRef.current = currentVis
+      }
+      notifySettingsDirtyChanged()
     },
     discard: () => {
       if (baseline) setDraft(cloneConfig(baseline))
+      if (visibilityBaselineRef.current && !sameVisibility(visibilityBaselineRef.current, snapshotVisibility())) {
+        useModelVisibility.getState().restoreVisibility(visibilityBaselineRef.current)
+      }
       notifySettingsDirtyChanged()
     },
   })
