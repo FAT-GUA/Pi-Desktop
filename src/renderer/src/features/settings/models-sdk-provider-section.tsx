@@ -1,6 +1,10 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight } from '@renderer/components/icons'
-import { showAuth } from '@renderer/features/cli/cli-actions'
+import { ChevronRight, Trash2 } from '@renderer/components/icons'
+import { notifyProviderAuthChanged, showAuth } from '@renderer/features/cli/cli-actions'
+import { ipcClient } from '@renderer/lib/ipc-client'
+import { toast } from 'sonner'
+import { ConfirmDialog } from './confirm-dialog'
 import type { ModelInfo } from '@shared/ipc-contract'
 import { cn } from '@renderer/lib/utils'
 import { btnCompact } from './settings-controls'
@@ -17,6 +21,7 @@ interface ModelsSdkProviderSectionProps {
 /** Built-in providers that have been added (configured OAuth or API key), shown as a flat list. */
 export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: ModelsSdkProviderSectionProps) {
   const { t } = useTranslation('settings')
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
   const visibility = useModelVisibility()
   const disabledProviders = visibility.disabledProviders
   const disabledModels = visibility.disabledModels
@@ -31,6 +36,7 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
   if (configuredIds.length === 0) return null
 
   return (
+    <>
     <div className="space-y-2" data-testid="added-sdk-provider-list">
       {configuredIds.map((providerId) => {
         const models = modelsByProvider[providerId] || []
@@ -69,6 +75,20 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
                   {isOAuth ? t('models.sdkReloginOAuth') : t('models.sdkReplaceApiKey')}
                 </button>
               ) : null}
+              <button
+                type="button"
+                data-testid={`provider-delete-btn-${providerId}`}
+                className={cn(btnCompact, 'ml-1 shrink-0 text-destructive hover:bg-destructive/10')}
+                title={t('models.deleteProvider')}
+                aria-label={t('models.deleteProvider')}
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setDeleteTarget(providerId)
+                }}
+              >
+                <Trash2 className="h-3 w-3" strokeWidth={2} />
+              </button>
             </summary>
             <div className="px-4 pb-3 pl-[54px]">
               <ProviderUsageSummary providerId={providerId} enabled />
@@ -97,5 +117,28 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
         )
       })}
     </div>
+    <ConfirmDialog
+      open={!!deleteTarget}
+      title={t('models.deleteProvider')}
+      message={t('models.deleteProviderConfirm', { name: deleteTarget || '', id: deleteTarget || '' })}
+      destructive
+      onCancel={() => setDeleteTarget(null)}
+      onConfirm={() => {
+        const target = deleteTarget
+        setDeleteTarget(null)
+        if (!target) return
+        void ipcClient
+          .invoke('auth.logout', { providerId: target })
+          .then((res) => {
+            if (res?.ok === false) toast.error(t('composer:cli.auth.logoutFailed'), { description: res.error })
+            else {
+              toast.success(t('composer:cli.auth.loggedOut', { provider: target }))
+              notifyProviderAuthChanged()
+            }
+          })
+          .catch((e: unknown) => toast.error(t('composer:cli.auth.logoutFailed'), { description: e instanceof Error ? e.message : String(e) }))
+      }}
+    />
+    </>
   )
 }
