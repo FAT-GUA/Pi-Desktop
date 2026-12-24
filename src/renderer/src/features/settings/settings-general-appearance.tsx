@@ -7,6 +7,8 @@ import { useUIStore } from '@renderer/stores/ui-store'
 import { showAppUpdateDialog } from '@renderer/lib/app-update-notify'
 
 import { useSettingsDraft } from '@renderer/features/settings/settings-draft-context'
+import { useSettingsDirtySlice } from '@renderer/features/settings/use-settings-dirty-slice'
+import { notifySettingsDirtyChanged } from '@renderer/features/settings/settings-dirty-registry'
 import { isSandboxPath } from '@renderer/features/workspace/project-sidebar-types'
 import { PiSettingsPanel } from '@renderer/features/settings/pi-settings-panel'
 import { RuntimeSettingsPanel } from '@renderer/features/settings/runtime-settings-panel'
@@ -73,39 +75,22 @@ function ShortcutBindingsRow() {
 }
 
 
-function CacheWarmingSetting() {
+type CacheWarmingMode = 'off' | 'streaming' | 'idle'
+
+function CacheWarmingSetting({
+  mode,
+  onModeChange,
+}: {
+  mode: CacheWarmingMode
+  onModeChange: (next: CacheWarmingMode) => void
+}) {
   const { t } = useTranslation()
-  const [mode, setMode] = useState<'off' | 'streaming' | 'idle'>('streaming')
-  useEffect(() => {
-    let alive = true
-    void ipcClient
-      .invoke('pi.settings.get')
-      .then((res: { settings?: { cacheWarming?: string } | null }) => {
-        if (!alive) return
-        const v = res?.settings?.cacheWarming
-        setMode(v === 'off' || v === 'idle' || v === 'streaming' ? v : 'streaming')
-      })
-      .catch(() => {})
-    return () => {
-      alive = false
-    }
-  }, [])
-  const choose = (next: 'off' | 'streaming' | 'idle') => {
-    const prev = mode
-    setMode(next)
-    void ipcClient
-      .invoke('pi.settings.set', { patch: { cacheWarming: next } })
-      .then((res: { ok?: boolean }) => {
-        if (res?.ok === false) setMode(prev)
-      })
-      .catch(() => setMode(prev))
-  }
   return (
     <SettingsSection title={t('settings:pi.cacheWarming')} description={t('settings:pi.cacheWarmingDesc')}>
       <SettingRow label={t('settings:pi.cacheWarming')}>
         <Seg
           value={mode}
-          onChange={(v) => choose(v as 'off' | 'streaming' | 'idle')}
+          onChange={(v) => onModeChange(v as CacheWarmingMode)}
           options={[
             { id: 'streaming', label: t('settings:pi.cacheWarmingStreaming') },
             { id: 'idle', label: t('settings:pi.cacheWarmingIdle') },
@@ -139,6 +124,9 @@ export function GeneralSettings() {
   } = useSettingsDraft()
   const [recentProjects, setRecentProjects] = useState<string[]>([])
   const [fixedOrder, setFixedOrder] = useState(false)
+  const [cacheWarming, setCacheWarming] = useState<CacheWarmingMode>('streaming')
+  const fixedOrderBaselineRef = useRef(false)
+  const cacheWarmingBaselineRef = useRef<CacheWarmingMode>('streaming')
   const activeSessionsDrawer = useUIStore((s) => s.sidebarActiveSessionsDrawer)
   const setActiveSessionsDrawer = useUIStore((s) => s.setSidebarActiveSessionsDrawer)
   const [updateCheck, setUpdateCheck] = useState<string | null>(null)
@@ -182,9 +170,17 @@ export function GeneralSettings() {
     ipcClient.invoke('settings.get', { key: 'recentProjectsFixedOrder' }).then((res) => {
       if (!mountedRef.current) return
       if (typeof res?.settings?.recentProjectsFixedOrder === 'boolean') {
+        fixedOrderBaselineRef.current = res.settings.recentProjectsFixedOrder
         setFixedOrder(res.settings.recentProjectsFixedOrder)
       }
     })
+    ipcClient.invoke('pi.settings.get').then((res: { settings?: { cacheWarming?: string } | null }) => {
+      if (!mountedRef.current) return
+      const v = res?.settings?.cacheWarming
+      const mode: CacheWarmingMode = v === 'off' || v === 'idle' || v === 'streaming' ? v : 'streaming'
+      cacheWarmingBaselineRef.current = mode
+      setCacheWarming(mode)
+    }).catch(() => {})
     const onSettingsChanged = (event: Event) => {
       const detail = (event as CustomEvent).detail as { key?: string } | undefined
       if (!detail?.key || detail.key === 'recentProjects') {
@@ -197,11 +193,40 @@ export function GeneralSettings() {
 
   const toggleFixedOrder = (next: boolean) => {
     setFixedOrder(next)
+    notifySettingsDirtyChanged()
     void ipcClient.invoke('settings.set', { key: 'recentProjectsFixedOrder', value: next }).then(() => {
       // 通知侧栏立即按新顺序重排
       window.dispatchEvent(new CustomEvent('pi-desktop:settings-changed', { detail: { key: 'recentProjectsFixedOrder' } }))
     })
   }
+
+  const changeCacheWarming = (next: CacheWarmingMode) => {
+    setCacheWarming(next)
+    notifySettingsDirtyChanged()
+    void ipcClient.invoke('pi.settings.set', { patch: { cacheWarming: next } }).catch(() => {})
+  }
+
+  useSettingsDirtySlice({
+    id: 'general-extra-settings',
+    label: t('settings:pi.cacheWarming'),
+    isDirty: () => fixedOrder !== fixedOrderBaselineRef.current || cacheWarming !== cacheWarmingBaselineRef.current,
+    commit: async () => {
+      fixedOrderBaselineRef.current = fixedOrder
+      cacheWarmingBaselineRef.current = cacheWarming
+      notifySettingsDirtyChanged()
+    },
+    discard: () => {
+      const prevFixed = fixedOrderBaselineRef.current
+      const prevCache = cacheWarmingBaselineRef.current
+      setFixedOrder(prevFixed)
+      setCacheWarming(prevCache)
+      void ipcClient.invoke('settings.set', { key: 'recentProjectsFixedOrder', value: prevFixed }).then(() => {
+        window.dispatchEvent(new CustomEvent('pi-desktop:settings-changed', { detail: { key: 'recentProjectsFixedOrder' } }))
+      }).catch(() => {})
+      void ipcClient.invoke('pi.settings.set', { patch: { cacheWarming: prevCache } }).catch(() => {})
+      notifySettingsDirtyChanged()
+    },
+  })
 
   const handleCheckUpdate = async () => {
     const attempt = ++updateCheckAttemptRef.current
@@ -463,7 +488,7 @@ export function GeneralSettings() {
 
       <SessionWorkersSection />
 
-      <CacheWarmingSetting />
+      <CacheWarmingSetting mode={cacheWarming} onModeChange={changeCacheWarming} />
 
       <SettingsSection title={t('settings:general.language')}>
         <SettingRow label={t('settings:general.language')} description={t('settings:general.languageDesc')}>
