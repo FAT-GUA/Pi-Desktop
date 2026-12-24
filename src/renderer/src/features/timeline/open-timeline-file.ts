@@ -22,10 +22,20 @@ function absolutePath(path: string) {
 export async function revealTimelineFile(path: string) {
   const abs = absolutePath(path)
   if (abs) {
-    const result = await ipcClient.invoke('shell.showItemInFolder', { path: abs }).catch(() => null)
+    const resolved = await resolveTimelinePath(abs)
+    const result = await ipcClient.invoke('shell.showItemInFolder', { path: resolved }).catch(() => null)
     if (result?.ok) return
   }
   toast.error(i18n.t('common:sidebar.revealFailed'))
+}
+
+async function resolveTimelinePath(abs: string): Promise<string> {
+  const workspaceRoot = useUIStore.getState().currentWorkspace ?? undefined
+  const resolved = await ipcClient
+    .invoke('fs.resolvePath', { path: abs, workspaceRoot })
+    .catch(() => null)
+  if (resolved?.exists && typeof resolved.path === 'string' && resolved.path) return resolved.path
+  return abs
 }
 
 export async function openTimelineFile(path: string, _line?: number, _external = false) {
@@ -34,9 +44,11 @@ export async function openTimelineFile(path: string, _line?: number, _external =
     toast.error(i18n.t('common:sidebar.revealFailed'))
     return
   }
+  // Abbreviated names (ellipsis) in generated links are resolved to the real file first.
+  const resolved = await resolveTimelinePath(abs)
   // A generated link may point at an executable. Reveal it rather than launching it.
-  if (/\.(exe|msi|com|scr|lnk|url|cmd|bat|ps1|vbs|js|hta|reg|sh|app|command|desktop)[. ]*$/i.test(abs)) {
-    return revealTimelineFile(abs)
+  if (/\.(exe|msi|com|scr|lnk|url|cmd|bat|ps1|vbs|js|hta|reg|sh|app|command|desktop)[. ]*$/i.test(resolved)) {
+    return revealTimelineFile(resolved)
   }
-  await openLocalFileInSystem(abs)
+  await openLocalFileInSystem(resolved)
 }
