@@ -44,16 +44,26 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
         const isOAuth = auth?.type === 'oauth'
         const providerEnabled = !disabledProviders.includes(providerId)
         return (
-          <details key={providerId} className="group settings-flush rounded-lg border border-border/60" data-sdk-provider={providerId}>
-            <summary className={cn('flex cursor-pointer list-none items-center gap-2.5 px-4 py-2 hover:bg-[var(--bg-hover)]/40', !providerEnabled && 'opacity-60')}>
-              <ChevronRight className="h-3 w-3 shrink-0 text-foreground-secondary transition-transform group-open:rotate-90" strokeWidth={2} />
-              <ProviderIcon id={providerId} size={16} />
-              <span className="min-w-0 truncate font-mono text-[12.5px] text-foreground">{providerId}</span>
-              <span className="shrink-0 text-[12px] tabular-nums text-foreground-secondary">
-                {t('models.sdkAvailableModelCount', { count: models.length })}
+          <details
+            key={providerId}
+            className={cn('settings-provider-card settings-card group', !providerEnabled && 'opacity-70')}
+            data-sdk-provider={providerId}
+          >
+            <summary className="settings-provider-header interactive-row flex w-full list-none items-center gap-3 px-3 py-2.5 text-left">
+              <ChevronRight className="settings-chevron h-3 w-3 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" strokeWidth={2} />
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-muted/40">
+                <ProviderIcon id={providerId} size={18} />
               </span>
-              <span className="ml-auto shrink-0 truncate text-[12px] text-foreground-secondary">
-                {[isOAuth ? t('models.authTypeOAuth') : t('models.authTypeApiKey'), auth?.source || null].filter(Boolean).join(' · ')}
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-baseline gap-2">
+                  <span className="truncate font-mono text-[13.5px] font-medium text-foreground">{providerId}</span>
+                </div>
+                <div className="mt-0.5 truncate text-[11.5px] text-foreground-secondary">
+                  {[isOAuth ? t('models.authTypeOAuth') : t('models.authTypeApiKey'), auth?.source || null].filter(Boolean).join(' · ')}
+                </div>
+              </div>
+              <span className="shrink-0 rounded-full bg-muted/70 px-2 py-0.5 text-[11px] tabular-nums text-foreground-secondary">
+                {t('models.sdkAvailableModelCount', { count: models.length })}
               </span>
               <ModelVisibilitySwitch
                 checked={providerEnabled}
@@ -62,9 +72,9 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
                 testId={`provider-enabled-${providerId}`}
               />
             </summary>
-            <div className="px-4 pb-3 pl-[54px]">
+            <div className="settings-expand-content space-y-3.5 border-t border-border/40 px-4 py-3.5">
               <ProviderUsageSummary providerId={providerId} enabled />
-              <ul className="max-h-[min(260px,40vh)] space-y-0.5 overflow-y-auto">
+              <ul className="space-y-0.5">
                 {models.map((model) => {
                   const modelEnabled = !disabledModels.includes(modelKey(providerId, model.id))
                   const effective = providerEnabled && modelEnabled
@@ -84,7 +94,7 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
                   )
                 })}
               </ul>
-              <div className="mt-3 flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
                 {auth?.supported !== false ? (
                   <button
                     type="button"

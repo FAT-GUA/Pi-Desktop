@@ -202,15 +202,15 @@ export function ModelsProviderCard({
             {maskApiKey(p.apiKey)}
           </div>
         </div>
+        <span className="shrink-0 rounded-full bg-muted/70 px-2 py-0.5 text-[11px] tabular-nums text-foreground-secondary">
+          {t('models.modelCount', { count: modelCount })}
+        </span>
         <ModelVisibilitySwitch
           checked={providerEnabled}
           onChange={(next) => visibility.setProviderEnabled(pid, next)}
           label={t('models.toggleProviderLabel', { name: displayName })}
           testId={`provider-enabled-${pid}`}
         />
-        <span className="shrink-0 rounded-full bg-muted/70 px-2 py-0.5 text-[11px] tabular-nums text-foreground-secondary">
-          {t('models.modelCount', { count: modelCount })}
-        </span>
       </div>
 
       {/* settings-flush: the content below pads itself; card padding here left a blank band when collapsed. */}
