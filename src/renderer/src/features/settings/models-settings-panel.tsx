@@ -122,18 +122,19 @@ export function ModelsSettingsPanel() {
   const catalogSnapshot = useUpstreamModelCatalogStore((s) => s.snapshot)
   const catalogLoading = useUpstreamModelCatalogStore((s) => s.loading)
   const visibilityLoaded = useModelVisibility((s) => s.loaded)
-  const visibilityBaselineRef = useRef<{ disabledProviders: string[]; disabledModels: string[]; addedProviderModels: Record<string, string[]> } | null>(null)
+  const visibilityBaselineRef = useRef<{ disabledProviders: string[]; disabledModels: string[]; addedProviderModels: Record<string, string[]>; removedProviderModels: Record<string, string[]> } | null>(null)
   const snapshotVisibility = () => {
     const v = useModelVisibility.getState()
     return {
       disabledProviders: [...v.disabledProviders],
       disabledModels: [...v.disabledModels],
       addedProviderModels: Object.fromEntries(Object.entries(v.addedProviderModels).map(([k, list]) => [k, [...list]])),
+      removedProviderModels: Object.fromEntries(Object.entries(v.removedProviderModels || {}).map(([k, list]) => [k, [...list]])),
     }
   }
   const sameVisibility = (
-    a: { disabledProviders: string[]; disabledModels: string[]; addedProviderModels: Record<string, string[]> } | null,
-    b: { disabledProviders: string[]; disabledModels: string[]; addedProviderModels: Record<string, string[]> },
+    a: { disabledProviders: string[]; disabledModels: string[]; addedProviderModels: Record<string, string[]>; removedProviderModels: Record<string, string[]> } | null,
+    b: { disabledProviders: string[]; disabledModels: string[]; addedProviderModels: Record<string, string[]>; removedProviderModels: Record<string, string[]> },
   ) => !!a && JSON.stringify(a) === JSON.stringify(b)
   useEffect(() => {
     if (!visibilityLoaded) return
@@ -468,10 +469,35 @@ export function ModelsSettingsPanel() {
     () => providerIds.filter((id) => isCustomProviderEntry(id, draft?.providers?.[id])),
     [providerIds, draft, isCustomProviderEntry],
   )
+  const sdkAuthOverrides = useMemo(() => {
+    const out: Record<string, { supported: boolean; configured: boolean; type: 'api_key' | 'oauth'; source: string }> = {}
+    try {
+      const parsed = JSON.parse(authRawState || '{}') as Record<string, { type?: string; key?: string; access?: string }>
+      for (const [pid, entry] of Object.entries(parsed)) {
+        if (!entry || typeof entry !== 'object') continue
+        const hasCredential = typeof entry.key === 'string' || typeof entry.access === 'string'
+        if (!hasCredential) continue
+        out[pid] = {
+          supported: true,
+          configured: true,
+          type: entry.type === 'oauth' ? 'oauth' : 'api_key',
+          source: 'stored',
+        }
+      }
+    } catch { /* ignore malformed snapshot */ }
+    return out
+  }, [authRawState])
+
   const sdkCatalogProviderIds = useMemo(
-    () => sdkProviderIds.filter((id) => !customProviderIds.includes(id)),
-    [sdkProviderIds, customProviderIds],
+    () => [...new Set([...sdkProviderIds, ...Object.keys(sdkAuthOverrides)])].filter((id) => !customProviderIds.includes(id)),
+    [sdkProviderIds, sdkAuthOverrides, customProviderIds],
   )
+
+  const sdkModelsByProviderFull = useMemo(() => {
+    const out: Record<string, ModelInfo[]> = { ...sdkModelsByProvider }
+    for (const id of sdkCatalogProviderIds) if (!out[id]) out[id] = []
+    return out
+  }, [sdkModelsByProvider, sdkCatalogProviderIds])
 
   const handleConfirmAddProvider = (key: string, config: PiModelsProviderConfig) => {
     patchDraft((c) => {
@@ -883,7 +909,18 @@ export function ModelsSettingsPanel() {
           </div>
         )}
 
-        <ModelsSdkProviderSection providerIds={sdkCatalogProviderIds} modelsByProvider={sdkModelsByProvider} providerConfig={(id) => draft?.providers?.[id]} onUpdateProviderConfig={updateBuiltInProviderConfig} />
+        <ModelsSdkProviderSection
+          providerIds={sdkCatalogProviderIds}
+          modelsByProvider={sdkModelsByProviderFull}
+          authOverrides={sdkAuthOverrides}
+          providerConfig={(id) => draft?.providers?.[id]}
+          onUpdateProviderConfig={updateBuiltInProviderConfig}
+          apiKeyValues={sdkApiKeyValues}
+          onApiKeyChange={(providerId, value) => {
+            setSdkApiKeyDrafts((prev) => ({ ...prev, [providerId]: value }))
+            notifySettingsDirtyChanged()
+          }}
+        />
       </section>
 
       <ProviderAddDialog

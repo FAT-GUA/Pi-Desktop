@@ -33,6 +33,7 @@ interface ModelsSdkProviderSectionProps {
   onUpdateProviderConfig?: (providerId: string, updater: (config: PiModelsProviderConfig) => void) => void
   apiKeyValues?: Record<string, string>
   onApiKeyChange?: (providerId: string, value: string) => void
+  authOverrides?: Record<string, { supported: boolean; configured: boolean; type: 'api_key' | 'oauth'; source?: string }>
 }
 
 const fieldCls = 'settings-field h-[30px] py-0 text-[12.5px]'
@@ -59,6 +60,7 @@ export function ModelsSdkProviderSection({
   onUpdateProviderConfig,
   apiKeyValues,
   onApiKeyChange,
+  authOverrides,
 }: ModelsSdkProviderSectionProps) {
   const [apiKeyVisible, setApiKeyVisible] = useState<Record<string, boolean>>({})
   const { t } = useTranslation('settings')
@@ -78,11 +80,12 @@ export function ModelsSdkProviderSection({
   const visibility = useModelVisibility()
   const disabledProviders = visibility.disabledProviders
   const disabledModels = visibility.disabledModels
+  const removedProviderModels = visibility.removedProviderModels || {}
   const addedProviderModels = visibility.addedProviderModels
   const renameStateRef = useRef<Record<string, Record<string, { originId: string; wasDef: boolean }>>>({})
   const rowOrderRef = useRef<Record<string, Record<string, number>>>({})
 
-  const authOf = (id: string) => modelsByProvider[id]?.find((model) => model.auth)?.auth
+  const authOf = (id: string) => authOverrides?.[id] ?? modelsByProvider[id]?.find((model) => model.auth)?.auth
   const configuredIds = useMemo(
     () => providerIds
       .filter((id) => {
@@ -90,7 +93,7 @@ export function ModelsSdkProviderSection({
         return !!auth?.supported && !!auth?.configured
       })
       .sort((a, b) => (modelsByProvider[a]?.[0]?.name || a).localeCompare(modelsByProvider[b]?.[0]?.name || b)),
-    [providerIds, modelsByProvider],
+    [providerIds, modelsByProvider, authOverrides],
   )
 
 
@@ -126,13 +129,16 @@ export function ModelsSdkProviderSection({
           combined.forEach((m, i) => {
             if (providerOrder[m.id] === undefined) providerOrder[m.id] = i
           })
+          const removedSet = new Set(removedProviderModels[providerId] || [])
           const activeModels = combined
+            .filter((m) => !removedSet.has(m.id))
             .slice()
             .sort((a, b) => (providerOrder[a.id] ?? 9999) - (providerOrder[b.id] ?? 9999))
           const localIds = new Set(activeModels.map((m) => m.id))
           const remoteInfo = remoteCatalog[providerId]
           const snap = useUpstreamModelCatalogStore.getState().snapshot
           const ensureModelAdded = (id: string) => {
+            visibility.restoreRemovedModel(providerId, id)
             const existingCatalog = models.some((m) => m.id === id)
             const existingDef = addedDefs.some((m) => m.id === id)
             if (existingCatalog || existingDef) {
@@ -148,14 +154,24 @@ export function ModelsSdkProviderSection({
             visibility.setModelEnabled(providerId, id, true)
           }
           const removeModel = (id: string) => {
-            if (addedDefs.some((m) => m.id === id)) {
-              onUpdateProviderConfig?.(providerId, (cfg) => {
+            // Delete removes the model from this provider's list (catalog models are
+            // tracked as removed locally and can be re-added via search/fetch).
+            onUpdateProviderConfig?.(providerId, (cfg) => {
+              if (cfg.models) {
                 const next = (cfg.models || []).filter((m) => m.id !== id)
                 if (next.length) cfg.models = next
                 else delete cfg.models
-              })
-            }
-            visibility.setModelEnabled(providerId, id, false)
+              }
+              if (cfg.modelOverrides) {
+                const ov = { ...(cfg.modelOverrides as Record<string, unknown>) }
+                if (id in ov) {
+                  delete ov[id]
+                  if (Object.keys(ov).length) cfg.modelOverrides = ov as never
+                  else delete cfg.modelOverrides
+                }
+              }
+            })
+            visibility.deleteModel(providerId, id)
           }
           const renameModel = (oldId: string, nextId: string): boolean => {
             if (!nextId || /\s/.test(nextId)) return false

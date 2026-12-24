@@ -113,6 +113,7 @@ export interface StoreSchema {
   disabledProviders: string[]
   disabledModels: string[]
   addedProviderModels: Record<string, string[]>
+  removedProviderModels: Record<string, string[]>
   /** 从侧栏列表中移除/隐藏的 Git worktree 路径 */
   hiddenWorktrees: string[]
   /** Agent 运行时：host = Windows 宿主，wsl = 在 WSL 发行版内运行 */
@@ -187,6 +188,7 @@ const store = new Store<StoreSchema>({
     disabledProviders: [],
     disabledModels: [],
     addedProviderModels: {},
+    removedProviderModels: {},
     hiddenWorktrees: [],
     agentRuntime: { mode: 'host', distro: null },
   },
