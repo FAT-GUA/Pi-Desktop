@@ -1198,7 +1198,7 @@
     "cost_cacheRead": "缓存读取",
     "cost_cacheWrite": "缓存写入",
     "inputText": "文本",
-    "inputTextImage": "文本 + 图片",
+    "inputTextImage": "图文",
     "summaryContext": "{{n}} 上下文",
     "summaryCache": "缓存",
     "thinkingMapHint": "思考等级 → 传给模型的值",

@@ -199,27 +199,33 @@ export function ModelsSettingsPanel() {
         .then((snapshot) => setSettingsModels(snapshot?.models || []))
         .catch(() => {})
     }
-    window.addEventListener(PROVIDER_AUTH_CHANGED_EVENT, refreshModelsOnly)
+    // The auth flow may finish before the worker finishes refreshing credentials,
+    // so re-check shortly after the event as well.
+    const onProviderAuthChanged = () => {
+      refreshModelsOnly()
+      window.setTimeout(refreshModelsOnly, 400)
+      window.setTimeout(refreshModelsOnly, 1200)
+      window.setTimeout(() => { void load().catch(() => {}) }, 600)
+    }
+    window.addEventListener(PROVIDER_AUTH_CHANGED_EVENT, onProviderAuthChanged)
     const unsubscribe = onAppEvent((event) => {
       if (event.type === 'sdk-runtime-changed') reloadFromDiskRef.current()
     })
     return () => {
-      window.removeEventListener(PROVIDER_AUTH_CHANGED_EVENT, refreshModelsOnly)
+      window.removeEventListener(PROVIDER_AUTH_CHANGED_EVENT, onProviderAuthChanged)
       unsubscribe()
     }
   }, [load, t])
 
   const patchDraft = useCallback((fn: (c: PiModelsConfigPayload) => void) => {
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next = cloneConfig(prev)
-      fn(next)
-      // Keep the ref synchronously in step so an in-flight background load can
-      // never mistake fresh edits for a clean draft and overwrite them.
-      draftRef.current = next
-      notifySettingsDirtyChanged()
-      return next
-    })
+    const prev = draftRef.current
+    if (!prev) return
+    const next = cloneConfig(prev)
+    fn(next)
+    // Update synchronously so render + any in-flight background load see the change at once.
+    draftRef.current = next
+    setDraft(next)
+    notifySettingsDirtyChanged()
   }, [])
 
   const updateBuiltInProviderConfig = useCallback(
