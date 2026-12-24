@@ -100,7 +100,8 @@ export function registerModelRuntimeHandlers(): void {
           (model): model is typeof model & { id: string } => typeof model.id === 'string',
         )
         return {
-          models: mapRegistry(filterVisibleModelsWithoutAddedWhitelist(augmentModelsWithGoogleAiPlan(workerSnapshot, 'settings'))),
+          // Settings must show disabled providers/models too, so their switches can be re-enabled.
+          models: mapRegistry(augmentModelsWithGoogleAiPlan(workerSnapshot, 'settings')),
         }
       } catch (error) {
         console.error('[IPC] model.list settings worker failed:', error)
@@ -125,7 +126,8 @@ export function registerModelRuntimeHandlers(): void {
         catalog: () => mapRegistry(augmentModelsWithGoogleAiPlan(catalogFromDisk().models, scope)),
         onSdkError: (error) => console.error('[IPC] model.list catalog failed:', error),
       })
-      return { models: filterVisibleModels(models) }
+      // Settings lists the complete catalog; disabling a provider/model only filters the pickers.
+      return { models: scope === 'settings' ? models : filterVisibleModels(models) }
     }
 
     const models = await resolveAvailableModels({
