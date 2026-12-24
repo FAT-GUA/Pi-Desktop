@@ -308,7 +308,22 @@ export function ModelEntryEditor({
 
               <div className="grid gap-x-3 gap-y-2.5 sm:grid-cols-2">
                 <Field label={t('models.modelIdApi')}>
-                  <input className={cn(fieldCls, 'font-mono opacity-80')} value={model.id} readOnly />
+                  {onRename ? (
+                    <input
+                      className={cn(fieldCls, 'font-mono')}
+                      value={idDraft}
+                      onChange={(e) => setIdDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        e.stopPropagation()
+                        if (e.key === 'Enter') { e.preventDefault(); commitId(); (e.currentTarget as HTMLInputElement).blur() }
+                        else if (e.key === 'Escape') { setIdDraft(model.id); (e.currentTarget as HTMLInputElement).blur() }
+                      }}
+                      onBlur={commitId}
+                      aria-label={t('models.modelId')}
+                    />
+                  ) : (
+                    <input className={cn(fieldCls, 'font-mono opacity-80')} value={model.id} readOnly />
+                  )}
                 </Field>
                 <Field label={t('models.displayName')}>
                   <input
