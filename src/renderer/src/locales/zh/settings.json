@@ -1248,7 +1248,10 @@
     "apiKeyProvidersEmpty": "未发现 API Key 厂商",
     "sdkSignInOAuth": "登录",
     "authConfiguredLabel": "已配置",
-    "authProvidersLoading": "加载中…"
+    "authProvidersLoading": "加载中…",
+    "sdkReloginOAuth": "重新登录",
+    "sdkSetApiKey": "填写密钥",
+    "sdkReplaceApiKey": "更换密钥"
   },
   "prompts": {
     "title": "提示词与上下文",

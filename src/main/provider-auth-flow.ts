@@ -29,7 +29,7 @@ type Runtime = {
   getProviders(): ReadonlyArray<{
     id: string
     name: string
-    auth?: { apiKey?: { name?: string; login?: unknown }; oauth?: { name?: string; loginLabel?: string } }
+    auth?: { apiKey?: { name?: string; login?: unknown; check?: unknown }; oauth?: { name?: string; loginLabel?: string } }
   }>
   getProviderAuthStatus(id: string): { configured: boolean; source?: string; label?: string }
   login(providerId: string, type: 'api_key' | 'oauth', interaction: unknown): Promise<unknown>
@@ -61,6 +61,9 @@ export async function createAuthRuntime(sdk: unknown, agentDir: string): Promise
 export function listProviderAuth(runtime: Runtime): ProviderAuthRow[] {
   const rows: ProviderAuthRow[] = []
   for (const p of runtime.getProviders()) {
+    // Custom providers declared in models.json (apiKey.check) are managed in the
+    // custom provider editor, not in the account/login management list.
+    if (p.auth?.apiKey?.check) continue
     const apiKey = p.auth?.apiKey?.login ? p.auth.apiKey.name || 'API key' : null
     const oauth = p.auth?.oauth ? p.auth.oauth.loginLabel || p.auth.oauth.name || 'OAuth' : null
     if (!apiKey && !oauth) continue

@@ -124,12 +124,14 @@ function PromptForm({ prompt, onSubmit, onCancel }: { prompt: Prompt; onSubmit: 
 }
 
 /** /login and /logout: provider accounts in auth.json, shared with terminal pi. */
-export function ProviderAuthDialog({ providerId, onClose }: { providerId?: string; onClose: () => void }) {
+export function ProviderAuthDialog({ providerId, authType, onClose }: { providerId?: string; authType?: 'oauth' | 'api_key'; onClose: () => void }) {
   const { t } = useTranslation()
   const [rows, setRows] = useState<ProviderRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [flow, setFlow] = useState<{ loginId: string; provider: string; events: LoginEvent[]; prompt: Step | null } | null>(null)
   const liveRef = useRef<string | null>(null)
+  const autoStartedRef = useRef(false)
+  const openedUrlRef = useRef<string | null>(null)
 
   const load = useCallback(async () => {
     const res = await ipcClient.invoke('auth.providers').catch((e: unknown) => ({ ok: false, error: String(e) }))
@@ -187,6 +189,29 @@ export function ProviderAuthDialog({ providerId, onClose }: { providerId?: strin
     void pump(res.loginId, row.name)
   }
 
+  useEffect(() => {
+    if (!providerId || !authType || !rows || flow || autoStartedRef.current) return
+    const row = rows.find((r) => r.id === providerId)
+    if (!row) {
+      setError(t('composer:cli.auth.loginFailed'))
+      return
+    }
+    autoStartedRef.current = true
+    void start(row, authType)
+  }, [providerId, authType, rows, flow, start, t])
+
+  // For OAuth flows, open the browser automatically on the first authorization URL.
+  useEffect(() => {
+    if (!flow) return
+    for (const event of flow.events) {
+      if (event.type === 'auth_url' && openedUrlRef.current !== event.url) {
+        openedUrlRef.current = event.url
+        openUrl(event.url)
+        break
+      }
+    }
+  }, [flow])
+
   const respond = (value: string | null) => {
     if (!flow?.prompt || flow.prompt.kind !== 'prompt') return
     void ipcClient.invoke('auth.respond', { loginId: flow.loginId, promptId: flow.prompt.promptId, value })
@@ -225,6 +250,11 @@ export function ProviderAuthDialog({ providerId, onClose }: { providerId?: strin
               {t('composer:cli.auth.cancel')}
             </button>
           )}
+        </div>
+      ) : providerId && authType ? (
+        <div className="space-y-2 py-1 text-[12.5px] text-muted-foreground">
+          <p>{t('composer:cli.auth.loading')}</p>
+          {error ? <p className="text-destructive">{error}</p> : null}
         </div>
       ) : (
         <div>

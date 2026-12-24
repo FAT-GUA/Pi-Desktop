@@ -131,8 +131,8 @@ export async function showChangelog(): Promise<void> {
   useCliDialogStore.getState().show({ kind: 'changelog', version: res.version, markdown: res.markdown })
 }
 
-export function showAuth(mode: 'login' | 'logout', providerId?: string): void {
-  useCliDialogStore.getState().show({ kind: 'auth', mode, providerId: providerId || undefined })
+export function showAuth(mode: 'login' | 'logout', providerId?: string, authType?: 'oauth' | 'api_key'): void {
+  useCliDialogStore.getState().show({ kind: 'auth', mode, providerId: providerId || undefined, authType })
 }
 
 export function showBugReport(): void {

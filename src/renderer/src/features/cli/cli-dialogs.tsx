@@ -128,6 +128,6 @@ export function CliDialogs() {
         </CliDialogShell>
       )
     case 'auth':
-      return <ProviderAuthDialog providerId={dialog.providerId} onClose={close} />
+      return <ProviderAuthDialog providerId={dialog.providerId} authType={dialog.authType} onClose={close} />
   }
 }

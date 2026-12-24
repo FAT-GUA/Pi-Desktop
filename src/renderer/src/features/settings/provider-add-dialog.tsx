@@ -264,7 +264,7 @@ export function ProviderAddDialog({
                         className={cn(btnOutline, 'shrink-0')}
                         onClick={() => {
                           onClose()
-                          showAuth('login', row.id)
+                          showAuth('login', row.id, category === 'subscription' ? 'oauth' : 'api_key')
                         }}
                       >
                         {row.configured ? t('models.sdkManageAuth') : category === 'subscription' ? t('models.sdkSignInOAuth') : t('models.sdkSignIn')}

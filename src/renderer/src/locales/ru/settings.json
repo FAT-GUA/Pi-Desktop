@@ -1251,7 +1251,10 @@
     "apiKeyProvidersEmpty": "Провайдеры с API-ключом не найдены",
     "sdkSignInOAuth": "Войти",
     "authConfiguredLabel": "Настроено",
-    "authProvidersLoading": "Загрузка…"
+    "authProvidersLoading": "Загрузка…",
+    "sdkReloginOAuth": "Войти снова",
+    "sdkSetApiKey": "Задать ключ",
+    "sdkReplaceApiKey": "Заменить ключ"
   },
   "prompts": {
     "title": "Промпты и контекст",

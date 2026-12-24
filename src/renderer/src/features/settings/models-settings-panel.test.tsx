@@ -224,7 +224,7 @@ describe('ModelsSettingsPanel save', () => {
     render(<ModelsSettingsPanel />)
 
     expect(await screen.findByText('store-only')).toBeTruthy()
-    expect(screen.getByText('logged-in')).toBeTruthy()
+    expect(screen.getAllByText('logged-in').length).toBeGreaterThan(0)
     expect(screen.getAllByText('model-a')).toHaveLength(2)
     expect(getRequest('model.list')).toEqual([
       ['model.list', { scope: 'settings' }],
@@ -297,8 +297,8 @@ describe('ModelsSettingsPanel save', () => {
 
     render(<ModelsSettingsPanel />)
 
-    expect(await screen.findByText('custom')).toBeTruthy()
-    expect(screen.getByText('store-only')).toBeTruthy()
+    expect((await screen.findAllByText('custom')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('store-only').length).toBeGreaterThan(0)
     expect(screen.getByTestId('sdk-provider-section')).toHaveTextContent(/read-only/i)
     expect(screen.getByText(/OAuth.*stored/i)).toBeTruthy()
     expect(getRequest('pi.models.set')).toEqual([])
@@ -327,7 +327,7 @@ describe('ModelsSettingsPanel save', () => {
 
     render(<ModelsSettingsPanel />)
 
-    expect(await screen.findByText(/auth not configured/i)).toBeTruthy()
+    expect((await screen.findAllByText(/auth not configured/i)).length).toBeGreaterThan(0)
     expect(screen.getByText(/auth status unavailable/i)).toBeTruthy()
   })
 
@@ -470,18 +470,20 @@ describe('ModelsSettingsPanel save', () => {
 
     // Show all providers to verify unconfigured + unsupported rows
     fireEvent.click(screen.getByRole('button', { name: /All 3/i }))
-    fireEvent.click(screen.getByTestId('sdk-provider-auth-btn-anthropic'))
+    fireEvent.click(screen.getByTestId('oauth-provider-auth-btn-anthropic'))
     expect(useCliDialogStore.getState().dialog).toEqual({
       kind: 'auth',
       mode: 'login',
       providerId: 'anthropic',
+      authType: 'oauth',
     })
     // Clicking the sign-in button inside <summary> must not expand the <details> row
-    const anthropicDetails = screen.getByTestId('sdk-provider-auth-btn-anthropic').closest('details')
+    const anthropicDetails = screen.getByTestId('oauth-provider-auth-btn-anthropic').closest('details')
     expect(anthropicDetails?.open).toBe(false)
 
     // Providers with auth.supported === false do not show a broken sign-in button
-    expect(screen.queryByTestId('sdk-provider-auth-btn-legacy')).toBeNull()
+    expect(screen.queryByTestId('oauth-provider-auth-btn-legacy')).toBeNull()
+    expect(screen.queryByTestId('api_key-provider-auth-btn-legacy')).toBeNull()
   })
 
   it('refreshes SDK provider auth status in Models page after provider auth changes (#162)', async () => {
@@ -511,12 +513,12 @@ describe('ModelsSettingsPanel save', () => {
       })
 
     render(<ModelsSettingsPanel />)
-    expect(await screen.findByText(/auth not configured/i)).toBeTruthy()
+    expect((await screen.findAllByText(/auth not configured/i)).length).toBeGreaterThan(0)
 
     await act(async () => {
       notifyProviderAuthChanged()
     })
 
-    expect(await screen.findByText(/API key.*stored/i)).toBeTruthy()
+    expect((await screen.findAllByText(/API key.*stored/i)).length).toBeGreaterThan(0)
   })
 })

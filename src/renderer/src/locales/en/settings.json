@@ -1250,7 +1250,10 @@
     "apiKeyProvidersEmpty": "No API key providers found",
     "sdkSignInOAuth": "Sign in",
     "authConfiguredLabel": "Configured",
-    "authProvidersLoading": "Loading…"
+    "authProvidersLoading": "Loading…",
+    "sdkReloginOAuth": "Sign in again",
+    "sdkSetApiKey": "Set key",
+    "sdkReplaceApiKey": "Replace key"
   },
   "prompts": {
     "title": "Prompts & Context",

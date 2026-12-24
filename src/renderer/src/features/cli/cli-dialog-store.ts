@@ -18,7 +18,7 @@ export type SessionInfo = {
 export type CliDialog =
   | { kind: 'session-info'; info: SessionInfo }
   | { kind: 'changelog'; version: string; markdown: string }
-  | { kind: 'auth'; mode: 'login' | 'logout'; providerId?: string }
+  | { kind: 'auth'; mode: 'login' | 'logout'; providerId?: string; authType?: 'oauth' | 'api_key' }
   | { kind: 'share'; url: string; gistUrl?: string | null }
   | { kind: 'bug' }
 

@@ -14,6 +14,8 @@ interface ModelsSdkProviderSectionProps {
 
 const SUBSCRIPTION_PRIORITY = ['google-ai-ultra', 'openai-codex', 'anthropic', 'github-copilot', 'xai', 'kimi-coding', 'openai', 'openrouter', 'meta', 'radius']
 const OAUTH_PROVIDER_IDS = new Set(SUBSCRIPTION_PRIORITY)
+// OAuth-only providers never appear in the API Key section.
+const OAUTH_ONLY_IDS = new Set(['google-ai-ultra', 'openai-codex'])
 
 /** Built-in SDK providers: OAuth subscriptions (login button) and API key providers. */
 export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: ModelsSdkProviderSectionProps) {
@@ -51,11 +53,13 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
         return a.localeCompare(b)
       })
     const subscriptions = sortRows(all.filter(isOAuthProvider))
-    const apiKeys = sortRows(all.filter((pid) => !isOAuthProvider(pid)))
+    // Like abcwyc: providers that accept both OAuth and API key appear in both
+    // sections; each section only offers its own auth method.
+    const apiKeys = sortRows(all.filter((pid) => !OAUTH_ONLY_IDS.has(pid)))
     return { subscriptions, apiKeys }
   }, [providerIds, query, modelsByProvider])
 
-  const renderRow = (providerId: string) => {
+  const renderRow = (providerId: string, sectionType: 'oauth' | 'api_key') => {
     const models = modelsByProvider[providerId] || []
     const auth = authOf(providerId)
     const configured = isConfigured(providerId)
@@ -83,15 +87,17 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
           {auth?.supported !== false ? (
             <button
               type="button"
-              data-testid={`sdk-provider-auth-btn-${providerId}`}
+              data-testid={`${sectionType}-provider-auth-btn-${providerId}`}
               className={cn(btnCompact, 'ml-1 shrink-0')}
               onClick={(e) => {
                 e.preventDefault()
                 e.stopPropagation()
-                showAuth('login', providerId)
+                showAuth('login', providerId, sectionType)
               }}
             >
-              {configured ? t('models.sdkManageAuth') : isOAuthProvider(providerId) ? t('models.sdkSignInOAuth') : t('models.sdkSignIn')}
+              {sectionType === 'oauth'
+                ? configured ? t('models.sdkReloginOAuth') : t('models.sdkSignInOAuth')
+                : configured ? t('models.sdkReplaceApiKey') : t('models.sdkSetApiKey')}
             </button>
           ) : null}
         </summary>
@@ -109,7 +115,7 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
     )
   }
 
-  const tray = (titleKey: string, descKey: string, ids: string[], testId: string, empty: string) => (
+  const tray = (titleKey: string, descKey: string, ids: string[], testId: string, empty: string, sectionType: 'oauth' | 'api_key') => (
     <section className="settings-section" data-testid={testId}>
       <div className="mb-2.5 flex flex-wrap items-end justify-between gap-2 px-1">
         <div>
@@ -126,7 +132,7 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
         <p className="rounded-md border border-dashed border-border/50 px-3 py-3 text-[12px] text-muted-foreground">{t(empty)}</p>
       ) : (
         <div className="divide-y divide-border/50 overflow-hidden rounded-lg border border-border/60">
-          {ids.map(renderRow)}
+          {ids.map((id) => renderRow(id, sectionType))}
         </div>
       )}
     </section>
@@ -158,8 +164,8 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
           />
         </div>
       </div>
-      {tray('models.subscriptionsTitle', 'models.subscriptionsDescription', groups.subscriptions, 'subscription-provider-section', 'models.subscriptionsEmpty')}
-      {tray('models.apiKeyProvidersTitle', 'models.apiKeyProvidersDescription', groups.apiKeys, 'apikey-provider-section', 'models.apiKeyProvidersEmpty')}
+      {tray('models.subscriptionsTitle', 'models.subscriptionsDescription', groups.subscriptions, 'subscription-provider-section', 'models.subscriptionsEmpty', 'oauth')}
+      {tray('models.apiKeyProvidersTitle', 'models.apiKeyProvidersDescription', groups.apiKeys, 'apikey-provider-section', 'models.apiKeyProvidersEmpty', 'api_key')}
     </section>
   )
 }
