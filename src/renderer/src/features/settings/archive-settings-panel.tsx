@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Archive, RotateCcw, Search, Trash2 } from '@renderer/components/icons'
+import { Archive, ChevronRight, Folder, RotateCcw, Search, Trash2 } from '@renderer/components/icons'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { SettingsPageHeader } from '@renderer/features/settings/settings-shell'
 import { SettingsSection } from '@renderer/features/settings/settings-page-shared'
@@ -35,6 +35,7 @@ export function ArchiveSettingsPanel() {
   const [query, setQuery] = useState('')
   const [visibleLimit, setVisibleLimit] = useState(60)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const [expandedProjects, setExpandedProjects] = useState<Set<string>>(() => new Set())
   const [deleteTargets, setDeleteTargets] = useState<string[] | null>(null)
 
   const loadEntries = useCallback(async () => {
@@ -63,6 +64,34 @@ export function ArchiveSettingsPanel() {
       `${entry.title} ${entry.sessionFile} ${entry.workspacePath} ${entry.sessionId}`.toLowerCase().includes(needle),
     )
   }, [entries, query])
+
+  const searchActive = query.trim().length > 0
+
+  const groups = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; path: string; entries: ArchivedSessionEntry[]; latest: number }>()
+    for (const entry of visible) {
+      const path = entry.workspacePath || ''
+      const key = path || '__unknown__'
+      const label = path ? basename(path) : t('settings:archive.unknownProject')
+      let g = map.get(key)
+      if (!g) {
+        g = { key, label, path, entries: [], latest: 0 }
+        map.set(key, g)
+      }
+      g.entries.push(entry)
+      g.latest = Math.max(g.latest, entry.archivedAt || 0)
+    }
+    return [...map.values()].sort((a, b) => b.latest - a.latest)
+  }, [visible, t])
+
+  const toggleProject = (key: string) => {
+    setExpandedProjects((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
 
   const toggle = (file: string) => {
     setSelected((prev) => {
@@ -236,58 +265,106 @@ export function ArchiveSettingsPanel() {
               {t('settings:archive.selectAll')}
             </label>
             <ul className="divide-y divide-border/40">
-              {visible.slice(0, visibleLimit).map((entry) => (
-                <li key={entry.sessionFile} className="flex items-start gap-3 px-3 py-2.5">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={selected.has(entry.sessionFile)}
-                    onChange={() => toggle(entry.sessionFile)}
-                    aria-label={t('settings:archive.selectSession', { title: entry.title })}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-[13px] font-medium text-foreground">{entry.title || basename(entry.sessionFile)}</span>
-                      {entry.autoArchived ? (
-                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{t('settings:archive.autoBadge')}</span>
-                      ) : null}
-                      {!entry.exists ? (
-                        <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] text-destructive">{t('settings:archive.missingBadge')}</span>
-                      ) : null}
+              {groups.slice(0, visibleLimit).map((group) => {
+                const open = searchActive || expandedProjects.has(group.key)
+                const groupAllSelected = group.entries.length > 0 && group.entries.every((e) => selected.has(e.sessionFile))
+                const groupChecked = groupAllSelected
+                const groupIndeterminate = !groupAllSelected && group.entries.some((e) => selected.has(e.sessionFile))
+                return (
+                  <li key={group.key} data-archive-project={group.key}>
+                    <div className="flex items-center gap-2 px-3 py-2.5 hover:bg-[var(--bg-hover)]">
+                      <input
+                        type="checkbox"
+                        checked={groupChecked}
+                        ref={(el) => { if (el) el.indeterminate = groupIndeterminate }}
+                        onChange={() => {
+                          setSelected((prev) => {
+                            const next = new Set(prev)
+                            if (groupAllSelected) for (const e of group.entries) next.delete(e.sessionFile)
+                            else for (const e of group.entries) next.add(e.sessionFile)
+                            return next
+                          })
+                        }}
+                        aria-label={t('settings:archive.selectProject', { name: group.label })}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => toggleProject(group.key)}
+                        aria-expanded={open}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                      >
+                        <ChevronRight
+                          className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`}
+                          strokeWidth={2}
+                        />
+                        <Folder className="h-3.5 w-3.5 shrink-0 text-foreground-secondary" strokeWidth={1.8} />
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground" title={group.path || group.label}>
+                          {group.label}
+                        </span>
+                        <span className="shrink-0 rounded-full bg-muted/70 px-2 py-0.5 text-[11px] tabular-nums text-foreground-secondary">
+                          {group.entries.length}
+                        </span>
+                      </button>
                     </div>
-                    <div className="mt-1 truncate text-[11px] text-muted-foreground" title={entry.sessionFile}>
-                      {entry.workspacePath ? `${basename(entry.workspacePath)} · ` : ''}{entry.sessionFile}
-                    </div>
-                    <div className="mt-1 text-[11px] text-muted-foreground">
-                      {t('settings:archive.archivedAt', { date: formatDate(entry.archivedAt, i18n.language) })}
-                      {entry.messageCount ? ` · ${t('settings:archive.messages', { count: entry.messageCount })}` : ''}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      className="workbench-button inline-flex items-center gap-1"
-                      onClick={() => void restore([entry.sessionFile])}
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      {t('settings:archive.restore')}
-                    </button>
-                    <button
-                      type="button"
-                      className="workbench-button inline-flex items-center gap-1 text-destructive"
-                      onClick={() => setDeleteTargets([entry.sessionFile])}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      {t('settings:archive.delete')}
-                    </button>
-                  </div>
-                </li>
-              ))}
+                    {open ? (
+                      <ul className="divide-y divide-border/30 border-t border-border/30 bg-[var(--bg-1)]/25">
+                        {group.entries.map((entry) => (
+                          <li key={entry.sessionFile} className="flex items-start gap-3 py-2 pl-10 pr-3">
+                            <input
+                              type="checkbox"
+                              className="mt-1"
+                              checked={selected.has(entry.sessionFile)}
+                              onChange={() => toggle(entry.sessionFile)}
+                              aria-label={t('settings:archive.selectSession', { title: entry.title })}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="truncate text-[12.5px] font-medium text-foreground">{entry.title || basename(entry.sessionFile)}</span>
+                                {entry.autoArchived ? (
+                                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{t('settings:archive.autoBadge')}</span>
+                                ) : null}
+                                {!entry.exists ? (
+                                  <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] text-destructive">{t('settings:archive.missingBadge')}</span>
+                                ) : null}
+                              </div>
+                              <div className="mt-1 truncate text-[11px] text-muted-foreground" title={entry.sessionFile}>
+                                {entry.sessionFile}
+                              </div>
+                              <div className="mt-1 text-[11px] text-muted-foreground">
+                                {t('settings:archive.archivedAt', { date: formatDate(entry.archivedAt, i18n.language) })}
+                                {entry.messageCount ? ` · ${t('settings:archive.messages', { count: entry.messageCount })}` : ''}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                className="workbench-button inline-flex items-center gap-1"
+                                onClick={() => void restore([entry.sessionFile])}
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                {t('settings:archive.restore')}
+                              </button>
+                              <button
+                                type="button"
+                                className="workbench-button inline-flex items-center gap-1 text-destructive"
+                                onClick={() => setDeleteTargets([entry.sessionFile])}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                {t('settings:archive.delete')}
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </li>
+                )
+              })}
             </ul>
-            {visible.length > visibleLimit ? (
+            {groups.length > visibleLimit ? (
               <div className="flex justify-center border-t border-border/40 px-3 py-2">
                 <button type="button" className="workbench-button" onClick={() => setVisibleLimit((n) => n + 120)}>
-                  {t('settings:archive.showMore', { count: visible.length - visibleLimit })}
+                  {t('settings:archive.showMore', { count: groups.length - visibleLimit })}
                 </button>
               </div>
             ) : null}

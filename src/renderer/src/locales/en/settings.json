@@ -1782,6 +1782,8 @@
     "restoreFailed": "Restore failed",
     "saved": "Auto-archive setting saved",
     "saveFailed": "Save failed",
-    "showMore": "Show more ({{count}} left)"
+    "showMore": "Show more ({{count}} left)",
+    "unknownProject": "Unknown project",
+    "selectProject": "Select archived sessions in {{name}}"
   }
 }

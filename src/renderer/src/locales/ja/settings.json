@@ -1778,6 +1778,8 @@
     "restoreFailed": "復元できませんでした",
     "saved": "自動アーカイブ設定を保存しました",
     "saveFailed": "保存できませんでした",
-    "showMore": "さらに表示（残り {{count}} 件）"
+    "showMore": "さらに表示（残り {{count}} 件）",
+    "unknownProject": "不明なプロジェクト",
+    "selectProject": "{{name}} のアーカイブ済みセッションを選択"
   }
 }
