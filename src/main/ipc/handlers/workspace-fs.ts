@@ -7,6 +7,7 @@ import { shell } from 'electron'
 import { workspaceFsCreate, workspaceFsListDir, workspaceFsReadText, workspaceFsRename, resolvePathUnderWorkspace } from '../../workspace-fs'
 import { workspaceFsSearch } from '../../workspace-file-search'
 import { sessionPreviewProcess } from '../../session-preview-process'
+import { resolveExistingFilePath } from '../../file-path-resolve'
 import { registerHandler, registerHandlerWithSchema } from '../registry'
 import { wslPathToWindows } from '@shared/wsl-path'
 import { isSshWindowsPath } from '../../ssh/ssh-exec'
@@ -125,6 +126,10 @@ export function registerWorkspaceFsHandlers(): void {
     if (!p) return { ok: false }
     shell.showItemInFolder(p)
     return { ok: true }
+  })
+
+  registerHandler('ipc:fs.resolvePath', async (req: { path?: string; workspaceRoot?: string }) => {
+    return resolveExistingFilePath(req?.path || '', req?.workspaceRoot)
   })
 
   registerHandlerWithSchema('ipc:workspace.fs.listDir', workspaceFsListDirSchema, async (req) => {

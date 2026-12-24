@@ -63,14 +63,14 @@ export function detectLocalFilePath(text: string): string | null {
   if (value.length < 3 || value.length > 400 || NOT_A_PATH_RE.test(value)) return null
   const bare = value.replace(LINE_SUFFIX_RE, '')
   if (ABSOLUTE_RE.test(bare)) return /[\\/]$/.test(bare) ? null : value
-  if (/\s|[(){}[\]=;,$%^&!+'#~]/.test(bare) || bare.startsWith('-') || bare.startsWith('@')) return null
+  if (/\s|[(){}[\]=,$%^&!+'#~]/.test(bare) || bare.startsWith('-') || bare.startsWith('@')) return null
   // `/api/users.json` is a URL route, not a file; real absolute paths matched ABSOLUTE_RE above.
   if (bare.startsWith('/') || HOST_PREFIX_RE.test(bare)) return null
   if (!EXTENSION_RE.test(bare)) return null
   // Non-ASCII letters (CJK file names) are fine; only the ASCII punctuation set is restricted.
   const ascii = bare.replace(/[^\x00-\x7f]/g, 'x')
-  if (/[/\\]/.test(bare)) return /^[\w./\\-]+$/.test(ascii) && !/(^|[/\\])\.\.?$/.test(bare) ? value : null
-  return BARE_NAME_EXT.has(fileExtension(bare)) && /^[\w.-]+$/.test(ascii) && !NOT_A_FILE_NAME_RE.test(bare) ? value : null
+  if (/[/\\]/.test(bare)) return /^[\w./\\;-]+$/.test(ascii) && !/(^|[/\\])\.\.?$/.test(bare) ? value : null
+  return BARE_NAME_EXT.has(fileExtension(bare)) && /^[\w.;-]+$/.test(ascii) && !NOT_A_FILE_NAME_RE.test(bare) ? value : null
 }
 
 /**

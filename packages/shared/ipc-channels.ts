@@ -254,6 +254,7 @@ export const IPC_INVOKE_CHANNELS = [
   'ipc:ssh.listRemoteDir',
   'ipc:ssh.connect',
   'ipc:workspace.ensureWorker',
+  'ipc:fs.resolvePath',
   'ipc:workspace.fs.listDir',
   'ipc:workspace.fs.readText',
   'ipc:workspace.fs.rename',
