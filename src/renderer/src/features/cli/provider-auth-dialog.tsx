@@ -5,6 +5,7 @@ import { ipcClient } from '@renderer/lib/ipc-client'
 import { cn } from '@renderer/lib/utils'
 import { notifyProviderAuthChanged } from './cli-actions'
 import { CliDialogShell } from './cli-dialog-shell'
+import { ProviderIcon } from '@renderer/features/settings/provider-icon'
 
 type ProviderRow = { id: string; name: string; apiKey: string | null; oauth: string | null; configured: boolean; source: string | null }
 
@@ -266,6 +267,7 @@ export function ProviderAuthDialog({ providerId, authType, onClose }: { provider
               key={row.id}
               className={cn('flex flex-wrap items-center gap-2 border-b border-border/40 py-2 last:border-b-0', row.id === providerId && 'bg-[var(--bg-hover)]/40')}
             >
+              <ProviderIcon id={row.id} size={18} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[13px] text-foreground">{row.name}</div>
                 <div className="font-mono text-[11px] text-muted-foreground">{row.id}</div>

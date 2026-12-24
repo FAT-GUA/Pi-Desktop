@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { showAuth } from '@renderer/features/cli/cli-actions'
+import { ProviderIcon } from './provider-icon'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Eye, EyeOff, Plus, Search, X } from '@renderer/components/icons'
@@ -249,6 +250,7 @@ export function ProviderAddDialog({
                   .sort((a, b) => Number(!!b.configured) - Number(!!a.configured) || (a.name || a.id).localeCompare(b.name || b.id))
                   .map((row) => (
                     <div key={row.id} className="flex items-center gap-2 rounded-lg border border-border/60 px-2.5 py-1.5">
+                      <ProviderIcon id={row.id} size={20} />
                       <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', row.configured ? 'bg-emerald-500/80' : 'bg-foreground/15')} />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">

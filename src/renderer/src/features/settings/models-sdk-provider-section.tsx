@@ -6,6 +6,7 @@ import type { ModelInfo } from '@shared/ipc-contract'
 import { cn } from '@renderer/lib/utils'
 import { btnCompact, btnOutline } from './settings-controls'
 import { ProviderUsageSummary } from './provider-usage-summary'
+import { ProviderIcon } from './provider-icon'
 
 interface ModelsSdkProviderSectionProps {
   providerIds: string[]
@@ -76,6 +77,7 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
       <details key={providerId} className="group settings-flush" data-sdk-provider={providerId}>
         <summary className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-2 hover:bg-[var(--bg-hover)]/40">
           <ChevronRight className="h-3 w-3 shrink-0 text-foreground-secondary transition-transform group-open:rotate-90" strokeWidth={2} />
+          <ProviderIcon id={providerId} size={16} />
           <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', configured ? 'bg-emerald-500/80' : 'bg-foreground/15')} />
           <span className="min-w-0 truncate font-mono text-[12.5px] text-foreground">{providerId}</span>
           <span className="shrink-0 text-[12px] tabular-nums text-foreground-secondary">
