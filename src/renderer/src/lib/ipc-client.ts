@@ -37,6 +37,93 @@ declare global {
   }
 }
 
+const PREFETCHABLE_SETTINGS_METHODS = new Set([
+  'usage.summary',
+  'skills.list',
+  'prompts.list',
+  'extensions.list',
+  'extensions.missingRuntimePackages',
+  'mcp.config.get',
+  'session.archived.list',
+  'pi.getInfo',
+  'pi.settings.get',
+  'sdk.status',
+  'sdk.listAvailable',
+  'settings.get',
+])
+
+const PREFETCH_TTL_MS = 20_000
+const prefetchCache = new Map<string, { at: number; data: unknown }>()
+const prefetchInflight = new Map<string, Promise<unknown>>()
+
+function ipcCacheKey(method: string, request: unknown): string {
+  try {
+    return `${method}:${JSON.stringify(request ?? null)}`
+  } catch {
+    return `${method}:?`
+  }
+}
+
+function isWriteLikeMethod(method: string): boolean {
+  return /(?:^|\.)(set|save|delete|remove|patch|apply|write|install|switch|import|logout|login|clear|rename|create|update)(?:$|\.)/i.test(method)
+    || method.endsWith('.set')
+    || method.endsWith('.delete')
+    || method.endsWith('.save')
+    || method.endsWith('.patch')
+    || method.endsWith('.remove')
+    || method.endsWith('.apply')
+    || method.endsWith('.write')
+    || method.endsWith('.logout')
+    || method.endsWith('.login')
+}
+
+async function invokeRaw(method: string, request?: unknown): Promise<unknown> {
+  if (!window.piDesktop) {
+    console.warn(`[IPC] piDesktop not available, stubbing ${method}`)
+    return {}
+  }
+  return window.piDesktop.invoke(`ipc:${method}`, request)
+}
+
+/** Warm read-only settings data off the click path so panels open without waiting on IPC. */
+export async function prefetchSettingsData(workspaceId?: string): Promise<void> {
+  const tasks: Array<[string, unknown]> = [
+    ['usage.summary', { days: 7 }],
+    ['usage.summary', { days: 30 }],
+    ['skills.list', undefined],
+    ['prompts.list', undefined],
+    ['extensions.list', { workspaceId }],
+    ['extensions.missingRuntimePackages', undefined],
+    ['mcp.config.get', undefined],
+    ['session.archived.list', {}],
+    ['pi.getInfo', undefined],
+    ['pi.settings.get', undefined],
+    ['sdk.status', {}],
+    ['sdk.listAvailable', undefined],
+  ]
+  await Promise.all(tasks.map(async ([method, request]) => {
+    if (!window.piDesktop) return
+    const key = ipcCacheKey(method, request)
+    const cached = prefetchCache.get(key)
+    if (cached && Date.now() - cached.at < PREFETCH_TTL_MS) return
+    if (prefetchInflight.has(key)) return prefetchInflight.get(key) as Promise<void>
+    const p = invokeRaw(method, request)
+      .then((data) => {
+        prefetchCache.set(key, { at: Date.now(), data })
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        prefetchInflight.delete(key)
+      })
+    prefetchInflight.set(key, p)
+    await p
+  }))
+}
+
+export function invalidateSettingsPrefetchCache(): void {
+  prefetchCache.clear()
+}
+
 class IpcClientImpl {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async invoke<M extends string>(method: M, request?: any): Promise<any> {
@@ -44,7 +131,32 @@ class IpcClientImpl {
       console.warn(`[IPC] piDesktop not available, stubbing ${method}`)
       return {}
     }
-    return window.piDesktop.invoke(`ipc:${method}`, request)
+    if (isWriteLikeMethod(method)) {
+      prefetchCache.clear()
+    }
+    const cacheable = PREFETCHABLE_SETTINGS_METHODS.has(method)
+    const key = cacheable ? ipcCacheKey(method, request) : ''
+    if (cacheable) {
+      const cached = prefetchCache.get(key)
+      if (cached && Date.now() - cached.at < PREFETCH_TTL_MS) {
+        try {
+          return structuredClone(cached.data)
+        } catch {
+          return cached.data
+        }
+      }
+    }
+    const result = await ipcClient.invokeRawPublic(method, request)
+    if (cacheable) {
+      prefetchCache.set(key, { at: Date.now(), data: result })
+    }
+    return result
+  }
+
+  // Kept as a method so tests can stub `window.piDesktop.invoke` without touching the cache.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  async invokeRawPublic(method: string, request?: any): Promise<any> {
+    return invokeRaw(method, request)
   }
 }
 

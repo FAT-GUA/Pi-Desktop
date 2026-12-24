@@ -165,6 +165,7 @@ export default function App() {
   useEffect(() => {
     const t = window.setTimeout(() => {
       void import('@renderer/features/settings/models-settings-panel').then((m) => m.prewarmModelsPanelData())
+      void import('@renderer/lib/ipc-client').then((m) => m.prefetchSettingsData(useUIStore.getState().currentWorkspace ?? undefined))
     }, 1200)
     return () => window.clearTimeout(t)
   }, [])
