@@ -578,32 +578,6 @@ export function ModelsSettingsPanel() {
           </button>
         </div>
 
-        {providerIds.length > 1 ? (
-          <div className="flex flex-wrap items-center gap-1.5 px-0.5" role="navigation" aria-label={t('models.userProvidersTitle')}>
-            {providerIds.map((pid) => {
-              const p = draft!.providers[pid]
-              const label = p.name?.trim() || pid
-              const active = expanded[pid] === true
-              return (
-                <button
-                  key={pid}
-                  type="button"
-                  onClick={() => focusProvider(pid)}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] transition-colors',
-                    active
-                      ? 'border-primary/45 bg-primary/10 font-medium text-foreground'
-                      : 'border-border/60 bg-background/60 text-foreground-secondary hover:bg-muted/70 hover:text-foreground',
-                  )}
-                >
-                  <span className="max-w-[9rem] truncate">{label}</span>
-                  <span className="font-mono text-[10.5px] tabular-nums opacity-70">{p.models?.length ?? 0}</span>
-                </button>
-              )
-            })}
-          </div>
-        ) : null}
-
         {providerIds.length === 0 ? (
           <p className="rounded-md border border-dashed border-border/50 px-3 py-3 text-sm text-muted-foreground">
             {t('models.userProvidersEmpty')}
