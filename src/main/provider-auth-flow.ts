@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { configStore } from './config-store'
+import { applyPiNetworkProxy } from './pi-network-proxy'
 import { join } from 'node:path'
 
 export type LoginPrompt = {
@@ -49,6 +50,7 @@ export type ProviderAuthRow = {
 }
 
 export async function createAuthRuntime(sdk: unknown, agentDir: string): Promise<Runtime> {
+  applyPiNetworkProxy(agentDir)
   const create = (sdk as RuntimeModule).ModelRuntime?.create
   if (!create) throw new Error('SDK_UNSUPPORTED')
   return create({
@@ -167,6 +169,16 @@ function getOrCreateDeviceId(): string {
   return created
 }
 
+function formatLoginError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  if (/fetch failed/i.test(message)) {
+    const cause = (error as { cause?: { code?: string; message?: string } })?.cause
+    const detail = cause?.code || cause?.message
+    return `无法连接认证服务器（fetch failed${detail ? `: ${detail}` : ''}）。请检查网络连接，或在 设置 → 运行时 的 HTTP 代理中填写可用代理后重试。`
+  }
+  return message
+}
+
 const flows = new Map<string, LoginFlow>()
 
 export function startLogin(
@@ -185,7 +197,7 @@ export function startLogin(
     })
     .catch((e: unknown) => {
       const cancelled = flow.abort.signal.aborted
-      flow.push({ kind: 'done', ok: false, error: cancelled ? 'cancelled' : e instanceof Error ? e.message : String(e) })
+      flow.push({ kind: 'done', ok: false, error: cancelled ? 'cancelled' : formatLoginError(e) })
     })
     .finally(() => {
       flow.finished = true

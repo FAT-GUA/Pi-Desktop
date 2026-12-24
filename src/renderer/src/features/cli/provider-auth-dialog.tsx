@@ -100,7 +100,8 @@ function PromptForm({ prompt, onSubmit, onCancel }: { prompt: Prompt; onSubmit: 
       className="space-y-2"
       onSubmit={(e) => {
         e.preventDefault()
-        if (value.trim()) onSubmit(value.trim())
+        // Text prompts may be optional (e.g. GitHub Enterprise URL: blank for github.com).
+        if (prompt.type === 'text' ? true : value.trim()) onSubmit(value.trim())
       }}
     >
       <label className="block text-[12.5px] text-foreground">{prompt.message}</label>
@@ -113,7 +114,7 @@ function PromptForm({ prompt, onSubmit, onCancel }: { prompt: Prompt; onSubmit: 
         className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[12.5px] outline-none focus:border-primary/60"
       />
       <div className="flex gap-2">
-        <button type="submit" className="rounded-md bg-primary px-3 py-1 text-[12.5px] text-primary-foreground disabled:opacity-50" disabled={!value.trim()}>
+        <button type="submit" className="rounded-md bg-primary px-3 py-1 text-[12.5px] text-primary-foreground disabled:opacity-50" disabled={prompt.type === 'text' ? false : !value.trim()}>
           {t('composer:cli.auth.submit')}
         </button>
         <button type="button" className="rounded-md px-3 py-1 text-[12.5px] text-muted-foreground hover:bg-[var(--bg-hover)]" onClick={onCancel}>
