@@ -198,12 +198,15 @@ export function ModelsSettingsPanel() {
   baselineRef.current = baseline
   const authBaselineRef = useRef<string | null>(null)
   const authCurrentRef = useRef<string | null>(null)
+  const [authRawState, setAuthRawState] = useState('')
+  const [sdkApiKeyDrafts, setSdkApiKeyDrafts] = useState<Record<string, string>>({})
 
   const refreshAuthSnapshot = useCallback(async (): Promise<string | null> => {
     const res = await ipcClient.invoke('auth.snapshot').catch(() => null) as { raw?: string } | null
     if (!res) return null
     const raw = typeof res.raw === 'string' ? res.raw : ''
     authCurrentRef.current = raw
+    setAuthRawState(raw)
     notifySettingsDirtyChanged()
     return raw
   }, [])
@@ -238,6 +241,7 @@ export function ModelsSettingsPanel() {
       const raw = typeof (res as { raw?: string } | null)?.raw === 'string' ? (res as { raw?: string }).raw! : ''
       if (authBaselineRef.current === null) authBaselineRef.current = raw
       authCurrentRef.current = raw
+      setAuthRawState(raw)
       notifySettingsDirtyChanged()
     }).catch(() => {})
     return () => { cancelled = true }
@@ -304,6 +308,26 @@ export function ModelsSettingsPanel() {
     [patchDraft],
   )
 
+  const authFileKeys = useMemo(() => {
+    const out: Record<string, string> = {}
+    try {
+      const parsed = JSON.parse(authRawState || '{}') as Record<string, { type?: string; key?: string }>
+      for (const [pid, entry] of Object.entries(parsed)) {
+        if (entry && typeof entry.key === 'string') out[pid] = entry.key
+      }
+    } catch { /* ignore malformed snapshot */ }
+    return out
+  }, [authRawState])
+
+  const sdkApiKeyValues = useMemo(() => {
+    const out: Record<string, string> = { ...authFileKeys }
+    for (const [pid, val] of Object.entries(sdkApiKeyDrafts)) out[pid] = val
+    return out
+  }, [authFileKeys, sdkApiKeyDrafts])
+
+  const isSdkApiKeyDraftDirty = () =>
+    Object.entries(sdkApiKeyDrafts).some(([pid, val]) => (val ?? '') !== (authFileKeys[pid] ?? ''))
+
   const isAuthDirty = () =>
     authBaselineRef.current !== null &&
     authCurrentRef.current !== null &&
@@ -312,7 +336,7 @@ export function ModelsSettingsPanel() {
   useSettingsDirtySlice({
     id: 'pi-models',
     label: t('models.modelConfig'),
-    isDirty: () => !configEqual(draft, baseline) || !sameVisibility(visibilityBaselineRef.current, snapshotVisibility()) || isAuthDirty(),
+    isDirty: () => !configEqual(draft, baseline) || !sameVisibility(visibilityBaselineRef.current, snapshotVisibility()) || isAuthDirty() || isSdkApiKeyDraftDirty(),
     commit: async () => {
       if (draft && !configEqual(draft, baseline)) {
         try {
@@ -336,13 +360,32 @@ export function ModelsSettingsPanel() {
         await ipcClient.invoke('model.visibility.set', currentVis).catch(() => undefined)
         visibilityBaselineRef.current = currentVis
       }
-      if (isAuthDirty()) {
+      if (isSdkApiKeyDraftDirty()) {
+        const currentRaw = await refreshAuthSnapshot() ?? authCurrentRef.current ?? ''
+        try {
+          const parsed = JSON.parse(currentRaw || '{}') as Record<string, { type?: string; key?: string }>
+          for (const [pid, val] of Object.entries(sdkApiKeyDrafts)) {
+            const original = authFileKeys[pid] ?? ''
+            if ((val ?? '') === original) continue
+            const trimmed = (val ?? '').trim()
+            if (!trimmed) delete parsed[pid]
+            else parsed[pid] = { ...(parsed[pid] || {}), type: 'api_key', key: trimmed }
+          }
+          await ipcClient.invoke('auth.restoreSnapshot', { raw: JSON.stringify(parsed, null, 2) })
+          invalidateAvailableModels()
+          prefetchAvailableModels()
+        } catch { /* keep dirty if write failed */ }
+        setSdkApiKeyDrafts({})
+      }
+      if (isAuthDirty() || isSdkApiKeyDraftDirty()) {
         const latest = await refreshAuthSnapshot()
         authBaselineRef.current = latest ?? authCurrentRef.current
       }
+      setSdkApiKeyDrafts({})
       notifySettingsDirtyChanged()
     },
     discard: () => {
+      setSdkApiKeyDrafts({})
       if (baseline) setDraft(cloneConfig(baseline))
       if (visibilityBaselineRef.current && !sameVisibility(visibilityBaselineRef.current, snapshotVisibility())) {
         useModelVisibility.getState().restoreVisibility(visibilityBaselineRef.current)

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, Trash2 } from '@renderer/components/icons'
+import { ChevronRight, Eye, EyeOff, Trash2 } from '@renderer/components/icons'
 import { notifyProviderAuthChanged, showAuth } from '@renderer/features/cli/cli-actions'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { toast } from 'sonner'
 import { cn } from '@renderer/lib/utils'
 import type { ModelInfo, PiModelsProviderConfig } from '@shared/ipc-contract'
-import { btnCompact, btnDanger } from './settings-controls'
+import { btnCompact, btnDanger, inputCls } from './settings-controls'
 import { ConfirmDialog } from './confirm-dialog'
 import { ProviderUsageSummary } from './provider-usage-summary'
 import { ProviderIcon } from './provider-icon'
@@ -31,7 +31,11 @@ interface ModelsSdkProviderSectionProps {
   modelsByProvider: Record<string, ModelInfo[]>
   providerConfig?: (providerId: string) => PiModelsProviderConfig | undefined
   onUpdateProviderConfig?: (providerId: string, updater: (config: PiModelsProviderConfig) => void) => void
+  apiKeyValues?: Record<string, string>
+  onApiKeyChange?: (providerId: string, value: string) => void
 }
+
+const fieldCls = 'settings-field h-[30px] py-0 text-[12.5px]'
 
 const OVERRIDE_FIELDS = new Set([
   'name', 'reasoning', 'thinkingLevelMap', 'input', 'inputLimits', 'cost', 'promptCache',
@@ -53,7 +57,10 @@ export function ModelsSdkProviderSection({
   modelsByProvider,
   providerConfig,
   onUpdateProviderConfig,
+  apiKeyValues,
+  onApiKeyChange,
 }: ModelsSdkProviderSectionProps) {
+  const [apiKeyVisible, setApiKeyVisible] = useState<Record<string, boolean>>({})
   const { t } = useTranslation('settings')
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
   const [expandedModels, setExpandedModels] = useState<Record<string, boolean>>({})
@@ -314,18 +321,18 @@ export function ModelsSdkProviderSection({
                       {t('models.localCount', { count: activeModels.length })}
                     </h4>
                     <div className="flex items-center gap-2">
-                      {auth?.supported !== false ? (
+                      {auth?.supported !== false && isOAuth ? (
                         <button
                           type="button"
-                          data-testid={`${isOAuth ? 'oauth' : 'api_key'}-provider-auth-btn-${providerId}`}
+                          data-testid={`oauth-provider-auth-btn-${providerId}`}
                           className={cn(btnCompact, 'shrink-0')}
                           onClick={(e) => {
                             e.preventDefault()
                             e.stopPropagation()
-                            showAuth('login', providerId, isOAuth ? 'oauth' : 'api_key')
+                            showAuth('login', providerId, 'oauth')
                           }}
                         >
-                          {isOAuth ? t('models.sdkReloginOAuth') : t('models.sdkReplaceApiKey')}
+                          {t('models.sdkReloginOAuth')}
                         </button>
                       ) : null}
                       <button
@@ -346,6 +353,29 @@ export function ModelsSdkProviderSection({
                     </div>
                   </div>
                 </div>
+                {!isOAuth ? (
+                  <div className="space-y-1.5">
+                    <label className="mb-1 block text-[11.5px] text-foreground-secondary">{t('models.labelApiKey')}</label>
+                    <div className="relative">
+                      <input
+                        data-testid={`api-key-input-${providerId}`}
+                        className={cn(inputCls, fieldCls, 'pr-8 font-mono text-[12px]')}
+                        type={apiKeyVisible[providerId] ? 'text' : 'password'}
+                        value={apiKeyValues?.[providerId] ?? ''}
+                        placeholder="sk-... / $API_KEY"
+                        onChange={(e) => onApiKeyChange?.(providerId, e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+                        onClick={() => setApiKeyVisible((prev) => ({ ...prev, [providerId]: !prev[providerId] }))}
+                        aria-label={apiKeyVisible[providerId] ? t('models.hideKeyLabel') : t('models.showKeyLabel')}
+                      >
+                        {apiKeyVisible[providerId] ? <EyeOff className="h-3 w-3" strokeWidth={2} /> : <Eye className="h-3 w-3" strokeWidth={2} />}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
                 <ModelAutocompleteBar
                   providerId={providerId}
                   baseUrl={remoteInfo?.baseUrl}
