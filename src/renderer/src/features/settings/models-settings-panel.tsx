@@ -65,6 +65,7 @@ export function ModelsSettingsPanel() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [fetching, setFetching] = useState<string | null>(null)
   const [addDialogOpen, setAddDialogOpen] = useState(false)
+  const [refreshingModels, setRefreshingModels] = useState(false)
   const [remoteCatalog, setRemoteCatalog] = useState<Record<string, { ids: string[]; error?: string }>>({})
   const [settingsModels, setSettingsModels] = useState<ModelInfo[]>(readPanelCache()?.settingsModels ?? [])
   const [expandedLocalModel, setExpandedLocalModel] = useState<Record<string, boolean>>({})
@@ -569,15 +570,34 @@ export function ModelsSettingsPanel() {
               {t('models.addedProvidersDescription')}
             </p>
           </div>
-          <button
-            type="button"
-            data-testid="open-add-provider-btn"
-            className={btnPrimary}
-            onClick={() => setAddDialogOpen(true)}
-          >
-            <Plus className="mr-1 inline h-3 w-3" strokeWidth={2} />
-            {t('models.addProviderBtn')}
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              data-testid="refresh-model-catalog-btn"
+              className={btnOutline}
+              disabled={refreshingModels}
+              onClick={() => {
+                setRefreshingModels(true)
+                void ipcClient
+                  .invoke('model.refreshCatalog')
+                  .catch(() => null)
+                  .then(() => reloadFromDiskRef.current())
+                  .finally(() => setRefreshingModels(false))
+              }}
+            >
+              <RefreshCw className={cn('mr-1 inline h-3 w-3', refreshingModels && 'animate-spin')} strokeWidth={2} />
+              {t('models.refreshModelsBtn')}
+            </button>
+            <button
+              type="button"
+              data-testid="open-add-provider-btn"
+              className={btnPrimary}
+              onClick={() => setAddDialogOpen(true)}
+            >
+              <Plus className="mr-1 inline h-3 w-3" strokeWidth={2} />
+              {t('models.addProviderBtn')}
+            </button>
+          </div>
         </div>
 
         {providerIds.length === 0 ? (

@@ -133,6 +133,7 @@ export function ProviderAuthDialog({ providerId, authType, onClose }: { provider
   const [flow, setFlow] = useState<{ loginId: string; provider: string; events: LoginEvent[]; prompt: Step | null } | null>(null)
   const liveRef = useRef<string | null>(null)
   const autoStartedRef = useRef(false)
+  const activeProviderIdRef = useRef<string | null>(null)
 
   const load = useCallback(async () => {
     const res = await ipcClient.invoke('auth.providers').catch((e: unknown) => ({ ok: false, error: String(e) }))
@@ -172,7 +173,16 @@ export function ProviderAuthDialog({ providerId, authType, onClose }: { provider
           }
           if (step.ok) {
             toast.success(t('composer:cli.auth.loggedIn', { provider }))
-            notifyProviderAuthChanged()
+            const activeProvider = activeProviderIdRef.current
+            if (activeProvider) {
+              // Pull the provider's latest server-side model catalog before refreshing UI lists.
+              void ipcClient
+                .invoke('model.refreshCatalog', { provider: activeProvider })
+                .catch(() => undefined)
+                .finally(() => notifyProviderAuthChanged())
+            } else {
+              notifyProviderAuthChanged()
+            }
             if (providerId) onClose()
           } else if (step.error !== 'cancelled') {
             toast.error(t('composer:cli.auth.loginFailed'), { description: step.error })
@@ -192,6 +202,7 @@ export function ProviderAuthDialog({ providerId, authType, onClose }: { provider
       toast.error(t('composer:cli.auth.loginFailed'), { description: res?.error })
       return
     }
+    activeProviderIdRef.current = row.id
     liveRef.current = res.loginId
     setFlow({ loginId: res.loginId, provider: row.name, events: [], prompt: null })
     void pump(res.loginId, row.name)

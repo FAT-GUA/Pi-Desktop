@@ -1259,7 +1259,8 @@
     "addedProvidersDescription": "All added custom providers, subscriptions and API key providers.",
     "toggleProviderLabel": "Enable or disable provider {{name}}",
     "toggleModelLabel": "Enable or disable model {{id}}",
-    "addProviderTypeLabel": "Provider type"
+    "addProviderTypeLabel": "Provider type",
+    "refreshModelsBtn": "Refresh model list"
   },
   "prompts": {
     "title": "Prompts & Context",

@@ -215,21 +215,55 @@ function normalizeKimiCoding(payload: Record<string, unknown>, capturedAt: numbe
     if (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v))) return Math.round(Number(v))
     return undefined
   }
-  const add = (id: string, label: string, detail: Record<string, unknown> | undefined) => {
+  const windowLabel = (seconds: number | undefined): string => {
+    if (!seconds || seconds <= 0) return 'Limit'
+    const minutes = Math.ceil(seconds / 60)
+    if (minutes >= 10_080) return 'Weekly'
+    if (minutes >= 60) return `${Math.round(minutes / 60)}h`
+    return `${minutes}m`
+  }
+  const UNIT_SECONDS: Record<string, number> = { TIME_UNIT_MINUTE: 60, TIME_UNIT_HOUR: 3600, TIME_UNIT_DAY: 86400 }
+  const add = (id: string, label: string, detail: Record<string, unknown> | undefined, seconds?: number) => {
     const limit = toInt(detail?.limit)
     const used = toInt(detail?.used)
     const remaining = toInt(detail?.remaining) ?? (limit !== undefined && used !== undefined ? Math.max(0, limit - used) : undefined)
     if (limit === undefined || remaining === undefined) return
-    buckets.push({ id, label, used: used ?? Math.max(0, limit - remaining), remaining, limit, unit: 'count' })
+    buckets.push({
+      id,
+      label,
+      used: used ?? Math.max(0, limit - remaining),
+      remaining,
+      limit,
+      unit: 'count',
+      ...(seconds ? { windowMinutes: Math.ceil(seconds / 60) } : {}),
+    })
   }
-  add('usage', 'Plan quota', isRecord(payload.usage) ? payload.usage : undefined)
+  add('usage', 'Overall', isRecord(payload.usage) ? payload.usage : undefined)
   const limits = Array.isArray(payload.limits) ? payload.limits : []
   limits.forEach((item, index) => {
-    const v = isRecord(item) ? item : undefined
-    add(`limit-${index}`, stringValue(v?.name) ?? `Rate limit ${index + 1}`, v)
+    const value = isRecord(item) ? item : undefined
+    const window = isRecord(value?.window) ? value.window : undefined
+    const duration = toInt(window?.duration)
+    const unitSeconds = UNIT_SECONDS[String(window?.timeUnit ?? '')]
+    const seconds = duration !== undefined && unitSeconds ? duration * unitSeconds : undefined
+    add(`limit-${index}`, windowLabel(seconds), isRecord(value?.detail) ? value.detail : undefined, seconds)
   })
-  if (!buckets.length) throw new Error('Kimi returned no usage data.')
-  return { providerId: 'kimi-coding', providerName: PROVIDER_NAMES['kimi-coding'], capturedAt, buckets, metrics: [] }
+  const metrics: UsageMetric[] = []
+  const parallel = toInt(isRecord(payload.parallel) ? payload.parallel.limit : undefined)
+  if (parallel !== undefined) metrics.push({ id: 'parallel', label: 'Parallel requests', value: parallel, unit: 'count' })
+  const level = isRecord(payload.user) && isRecord(payload.user.membership) ? stringValue(payload.user.membership.level) : undefined
+  if (level) metrics.push({ id: 'membership', label: 'Membership', value: level.replace(/^LEVEL_/u, '') })
+  if (!buckets.length && !metrics.length) {
+    return {
+      providerId: 'kimi-coding',
+      providerName: PROVIDER_NAMES['kimi-coding'],
+      capturedAt,
+      buckets: [],
+      metrics: [],
+      notes: ['Kimi 返回的用量数据为空：当前账号可能没有可查询的订阅额度或该账号无用量记录。'],
+    }
+  }
+  return { providerId: 'kimi-coding', providerName: PROVIDER_NAMES['kimi-coding'], capturedAt, buckets, metrics }
 }
 
 function normalizeMiniMax(providerId: 'minimax' | 'minimax-cn', payload: Record<string, unknown>, capturedAt: number): UsageReport {
@@ -327,8 +361,9 @@ export async function queryProviderUsage(providerIdInput: string): Promise<Provi
     const payload = await fetchJson(providerId, resolved.auth)
     const capturedAt = Date.now()
     return { providerId, status: 'ready', report: await normalize(providerId, payload, capturedAt) }
-  } catch {
-    return { providerId, status: 'query-failed', message: 'The provider usage query failed.' }
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    return { providerId, status: 'query-failed', message: `The provider usage query failed.${detail ? ` (${detail})` : ''}` }
   }
 }
 

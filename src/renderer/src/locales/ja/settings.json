@@ -1258,7 +1258,8 @@
     "addedProvidersDescription": "追加済みのカスタム・サブスクリプション・API キープロバイダー。",
     "toggleProviderLabel": "プロバイダー {{name}} を有効/無効にする",
     "toggleModelLabel": "モデル {{id}} を有効/無効にする",
-    "addProviderTypeLabel": "追加方法"
+    "addProviderTypeLabel": "追加方法",
+    "refreshModelsBtn": "モデル一覧を更新"
   },
   "prompts": {
     "title": "プロンプトとコンテキスト",

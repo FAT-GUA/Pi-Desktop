@@ -142,6 +142,28 @@ export function registerModelRuntimeHandlers(): void {
     return { models: filterVisibleModels(models) }
   })
 
+  registerHandler('ipc:model.refreshCatalog', async (req) => {
+    const provider = typeof req?.provider === 'string' && req.provider.trim() ? req.provider.trim() : undefined
+    try {
+      const sdk = await getActiveSdkModule(app.getPath('userData')) as unknown as {
+        ModelRuntime?: { create?: (opts: Record<string, unknown>) => Promise<{ refresh?: (opts?: Record<string, unknown>) => Promise<unknown> }> } }
+      const create = sdk.ModelRuntime?.create
+      if (!create) return { ok: false, error: 'SDK_UNSUPPORTED' }
+      const { join } = await import('node:path')
+      const agentDir = resolveActiveAgentDir()
+      const runtime = await create({
+        authPath: join(agentDir, 'auth.json'),
+        modelsPath: join(agentDir, 'models.json'),
+      })
+      if (typeof runtime.refresh !== 'function') return { ok: false, error: 'REFRESH_UNSUPPORTED' }
+      await runtime.refresh({ force: true, ...(provider ? { providers: [provider] } : {}) })
+      if (workerManager.isRunning) await workerManager.reloadModels().catch(() => undefined)
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+
   registerHandler('ipc:model.set', async (req) => {
     const sessionFile = String(req.sessionFile || '').trim() || undefined
     let provider: string

@@ -1260,7 +1260,8 @@
     "addedProvidersDescription": "Все добавленные пользовательские, подписочные и API-ключевые провайдеры.",
     "toggleProviderLabel": "Включить или отключить провайдера {{name}}",
     "toggleModelLabel": "Включить или отключить модель {{id}}",
-    "addProviderTypeLabel": "Способ добавления"
+    "addProviderTypeLabel": "Способ добавления",
+    "refreshModelsBtn": "Обновить список моделей"
   },
   "prompts": {
     "title": "Промпты и контекст",
