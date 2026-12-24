@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, RefreshCw, Trash2 } from '@renderer/components/icons'
+import { ChevronRight, Trash2 } from '@renderer/components/icons'
 import { notifyProviderAuthChanged, showAuth } from '@renderer/features/cli/cli-actions'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { toast } from 'sonner'
@@ -58,7 +58,6 @@ export function ModelsSdkProviderSection({
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
   const [expandedModels, setExpandedModels] = useState<Record<string, boolean>>({})
   const [openProviders, setOpenProviders] = useState<Record<string, boolean>>({})
-  const [refreshing, setRefreshing] = useState<string | null>(null)
   const [fetchingRemote, setFetchingRemote] = useState<string | null>(null)
   const [remoteCatalog, setRemoteCatalog] = useState<Record<string, { ids: string[]; error?: string; baseUrl?: string; api?: string }>>({})
   const [manualAddProviderId, setManualAddProviderId] = useState<string | null>(null)
@@ -101,13 +100,6 @@ export function ModelsSdkProviderSection({
 
   if (configuredIds.length === 0) return null
 
-  const refreshModels = (providerId: string) => {
-    setRefreshing(providerId)
-    void ipcClient
-      .invoke('model.refreshCatalog', { provider: providerId })
-      .catch(() => null)
-      .finally(() => setRefreshing(null))
-  }
 
   return (
     <>
@@ -284,19 +276,6 @@ export function ModelsSdkProviderSection({
                       {t('models.localCount', { count: activeModels.length })}
                     </h4>
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        className={cn(btnCompact, 'inline-flex items-center gap-1')}
-                        disabled={refreshing === providerId}
-                        onClick={(e) => {
-                          e.preventDefault()
-                          e.stopPropagation()
-                          refreshModels(providerId)
-                        }}
-                      >
-                        <RefreshCw className={cn('h-3 w-3', refreshing === providerId && 'animate-spin')} />
-                        {t('models.refreshModelsBtn')}
-                      </button>
                       {auth?.supported !== false ? (
                         <button
                           type="button"
