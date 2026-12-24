@@ -120,6 +120,7 @@ export function ModelEntryEditor({
   enabled,
   enabledDisabled,
   onToggleEnabled,
+  showRemove = true,
 }: {
   model: LocalModelEntry
   expanded: boolean
@@ -131,6 +132,7 @@ export function ModelEntryEditor({
   enabled?: boolean
   enabledDisabled?: boolean
   onToggleEnabled?: (next: boolean) => void
+  showRemove?: boolean
 }) {
   const { t } = useTranslation('settings')
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -246,14 +248,16 @@ export function ModelEntryEditor({
           />
         ) : null}
 
-        <button
-          type="button"
-          className="chrome-icon-btn rounded-md p-1.5 text-foreground-secondary hover:bg-destructive/10 hover:text-destructive"
-          onClick={onRemove}
-          aria-label={t('common:delete')}
-        >
-          <Trash2 className="h-3 w-3" strokeWidth={2} />
-        </button>
+        {showRemove ? (
+          <button
+            type="button"
+            className="chrome-icon-btn rounded-md p-1.5 text-foreground-secondary hover:bg-destructive/10 hover:text-destructive"
+            onClick={onRemove}
+            aria-label={t('common:delete')}
+          >
+            <Trash2 className="h-3 w-3" strokeWidth={2} />
+          </button>
+        ) : null}
       </div>
 
       <div className="settings-expand-grid" data-open={expanded}>

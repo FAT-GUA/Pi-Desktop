@@ -128,6 +128,10 @@ export interface ModelInfo {
   api?: string
   contextWindow: number
   maxOutput: number
+  reasoning?: boolean
+  input?: string[]
+  cost?: Record<string, unknown>
+  thinkingLevelMap?: Record<string, string | null>
   available: boolean
   managedBy?: 'active-sdk'
   auth?: ModelAuthProjection

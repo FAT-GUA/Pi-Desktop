@@ -186,6 +186,18 @@ export function ModelsSettingsPanel() {
     })
   }, [])
 
+  const updateBuiltInProviderConfig = useCallback(
+    (providerId: string, updater: (config: PiModelsProviderConfig) => void) => {
+      patchDraft((c) => {
+        const providers = (c.providers ||= {})
+        const current = (providers[providerId] || {}) as PiModelsProviderConfig
+        updater(current)
+        providers[providerId] = current
+      })
+    },
+    [patchDraft],
+  )
+
   useSettingsDirtySlice({
     id: 'pi-models',
     label: t('models.modelConfig'),
@@ -253,8 +265,17 @@ export function ModelsSettingsPanel() {
   // Custom providers from models.json are managed in the custom section above;
   // the SDK sections (subscriptions / API key) only list built-in vendors, plus
   // any provider that genuinely carries SDK-only catalog models.
+  const isBuiltinOverrideOnly = (id: string, p: PiModelsProviderConfig | undefined): boolean => {
+    if (!p || !sdkProviderIds.includes(id)) return false
+    return !p.baseUrl && !p.apiKey && !p.api && !(p.models && p.models.length > 0) && !!p.modelOverrides && Object.keys(p.modelOverrides).length > 0
+  }
+
   const sdkCatalogProviderIds = useMemo(() => {
-    const customIds = new Set(Object.keys(draft?.providers || {}))
+    const customIds = new Set(
+      Object.entries(draft?.providers || {})
+        .filter(([id, p]) => !isBuiltinOverrideOnly(id, p))
+        .map(([id]) => id),
+    )
     const managed = new Set(sdkManagedProviderIds)
     return sdkProviderIds.filter((id) => !customIds.has(id) || managed.has(id))
   }, [sdkProviderIds, sdkManagedProviderIds, draft])
@@ -262,6 +283,10 @@ export function ModelsSettingsPanel() {
   const providerIds = useMemo(
     () => Object.keys(draft?.providers || {}).sort((a, b) => a.localeCompare(b)),
     [draft],
+  )
+  const customProviderIds = useMemo(
+    () => providerIds.filter((id) => !isBuiltinOverrideOnly(id, draft?.providers?.[id])),
+    [providerIds, draft, sdkProviderIds],
   )
 
   const handleConfirmAddProvider = (key: string, config: PiModelsProviderConfig) => {
@@ -600,13 +625,13 @@ export function ModelsSettingsPanel() {
           </div>
         </div>
 
-        {providerIds.length === 0 ? (
+        {customProviderIds.length === 0 ? (
           <p className="rounded-md border border-dashed border-border/50 px-3 py-3 text-sm text-muted-foreground">
             {t('models.userProvidersEmpty')}
           </p>
         ) : (
           <div className="space-y-2">
-            {providerIds.map((pid, cardIndex) => {
+            {customProviderIds.map((pid, cardIndex) => {
               const catalogIds = Array.from(
                 new Set(
                   (remoteCatalog[pid]?.ids || []).filter(
@@ -671,7 +696,7 @@ export function ModelsSettingsPanel() {
           </div>
         )}
 
-        <ModelsSdkProviderSection providerIds={sdkCatalogProviderIds} modelsByProvider={sdkModelsByProvider} />
+        <ModelsSdkProviderSection providerIds={sdkCatalogProviderIds} modelsByProvider={sdkModelsByProvider} providerConfig={(id) => draft?.providers?.[id]} onUpdateProviderConfig={updateBuiltInProviderConfig} />
       </section>
 
       <ProviderAddDialog
