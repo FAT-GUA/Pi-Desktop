@@ -159,7 +159,7 @@ const store = new Store<StoreSchema>({
     ignoredUpdateVersion: '',
     alertSoundEnabled: true,
     alertNotificationEnabled: true,
-    alertOnExtensionUi: true,
+    alertOnExtensionUi: false,
     alertOnRunIdle: true,
     alertOnBackgroundRunIdle: false,
     alertOnRunFailed: true,
