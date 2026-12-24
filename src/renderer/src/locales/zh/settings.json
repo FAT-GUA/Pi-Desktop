@@ -1239,7 +1239,16 @@
       "queryFailed": "用量查询失败",
       "authUnavailable": "尚未登录或配置密钥",
       "available": "可用"
-    }
+    },
+    "subscriptionsTitle": "订阅服务",
+    "subscriptionsDescription": "内置只读订阅（OAuth）：点击登录会打开网页/登录流程，登录后即可使用对应模型",
+    "subscriptionsEmpty": "未发现支持 OAuth 的订阅服务",
+    "apiKeyProvidersTitle": "API Key",
+    "apiKeyProvidersDescription": "内置只读 API Key 厂商：点击设置密钥或登录，展开可查看模型与用量",
+    "apiKeyProvidersEmpty": "未发现 API Key 厂商",
+    "sdkSignInOAuth": "登录",
+    "authConfiguredLabel": "已配置",
+    "authProvidersLoading": "加载中…"
   },
   "prompts": {
     "title": "提示词与上下文",

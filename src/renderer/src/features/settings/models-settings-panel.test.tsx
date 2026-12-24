@@ -114,7 +114,7 @@ describe('ModelsSettingsPanel save', () => {
     expect(userSection).toHaveTextContent(/Custom providers/i)
     expect(userSection).toHaveTextContent(/Original provider/i)
     expect(userSection).toContainElement(screen.getByRole('button', { name: /Add Provider/i }))
-    expect(sdkSection).toHaveTextContent(/Subscriptions & API keys/i)
+    expect(sdkSection).toHaveTextContent(/Subscriptions/i)
     expect(sdkSection).toHaveTextContent('store-only')
     expect(sdkSection).not.toContainElement(screen.getByRole('button', { name: /Add Provider/i }))
   })

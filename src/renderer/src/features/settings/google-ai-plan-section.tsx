@@ -285,6 +285,9 @@ export function GoogleAiPlanSection({ onChanged }: GoogleAiPlanSectionProps) {
             tone: 'border-border/70 bg-muted/40 text-foreground-secondary',
           }
 
+  // The active SDK ships Google AI Ultra natively; manage it in the subscription list instead.
+  if (status?.builtinInSdk) return null
+
   return (
     <section className="settings-section" data-testid="google-ai-plan-section">
       <div className="mb-2.5 flex flex-wrap items-end justify-between gap-2 px-1">

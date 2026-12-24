@@ -1241,7 +1241,16 @@
       "queryFailed": "用量查询失败",
       "authUnavailable": "尚未登录或配置密钥",
       "available": "可用"
-    }
+    },
+    "subscriptionsTitle": "Subscriptions",
+    "subscriptionsDescription": "Built-in read-only OAuth subscriptions: click sign in to open the browser login flow",
+    "subscriptionsEmpty": "No OAuth subscription providers found",
+    "apiKeyProvidersTitle": "API Key",
+    "apiKeyProvidersDescription": "Built-in read-only API-key providers: set a key or sign in; expand for models and usage",
+    "apiKeyProvidersEmpty": "No API key providers found",
+    "sdkSignInOAuth": "Sign in",
+    "authConfiguredLabel": "Configured",
+    "authProvidersLoading": "Loading…"
   },
   "prompts": {
     "title": "Prompts & Context",

@@ -1242,7 +1242,16 @@
       "queryFailed": "用量查询失败",
       "authUnavailable": "尚未登录或配置密钥",
       "available": "可用"
-    }
+    },
+    "subscriptionsTitle": "Подписки",
+    "subscriptionsDescription": "OAuth-подписки: кнопка входа открывает браузерный вход",
+    "subscriptionsEmpty": "OAuth-подписки не найдены",
+    "apiKeyProvidersTitle": "API Key",
+    "apiKeyProvidersDescription": "Провайдеры с API-ключом: настройте ключ или войдите; разверните для моделей и использования",
+    "apiKeyProvidersEmpty": "Провайдеры с API-ключом не найдены",
+    "sdkSignInOAuth": "Войти",
+    "authConfiguredLabel": "Настроено",
+    "authProvidersLoading": "Загрузка…"
   },
   "prompts": {
     "title": "Промпты и контекст",

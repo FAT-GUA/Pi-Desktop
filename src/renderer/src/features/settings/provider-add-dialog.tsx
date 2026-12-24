@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ipcClient } from '@renderer/lib/ipc-client'
+import { showAuth } from '@renderer/features/cli/cli-actions'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Eye, EyeOff, Plus, Search, X } from '@renderer/components/icons'
@@ -51,6 +53,7 @@ export function ProviderAddDialog({
   const [apiKey, setApiKey] = useState('')
   const [showKey, setShowKey] = useState(false)
   const [touchedKey, setTouchedKey] = useState(false)
+  const [authRows, setAuthRows] = useState<Array<{ id: string; name?: string; apiKey?: string | null; oauth?: string | null; configured?: boolean; source?: string | null }>>([])
   const keyInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -69,6 +72,17 @@ export function ProviderAddDialog({
     const timer = window.setTimeout(() => keyInputRef.current?.focus(), 20)
     return () => window.clearTimeout(timer)
   }, [open])
+
+  useEffect(() => {
+    if (!open || category === 'custom') return
+    let alive = true
+    void Promise.resolve(ipcClient.invoke('auth.providers'))
+      .then((res: { providers?: Array<{ id: string; name?: string; apiKey?: string | null; oauth?: string | null; configured?: boolean; source?: string | null }> }) => {
+        if (alive && Array.isArray(res?.providers)) setAuthRows(res.providers)
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [open, category])
 
   useEffect(() => {
     if (!open) return
@@ -202,41 +216,70 @@ export function ProviderAddDialog({
               </div>
             </div>
 
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
-              <input
-                type="text"
-                value={presetSearch}
-                onChange={(e) => setPresetSearch(e.target.value)}
-                placeholder={t('models.presetSearchPlaceholder')}
-                className="h-7 w-full rounded-md border border-border/65 bg-background pl-8 pr-2.5 text-[12px] outline-none focus:border-primary/60"
-              />
-            </div>
-
-            <div className="studio-thin-scroll flex max-h-[116px] flex-wrap gap-1.5 overflow-y-auto pt-0.5">
-              {filteredPresets.map((preset) => {
-                const active = selectedPreset.id === preset.id
-                const label = presetLabel(preset, t)
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => applyTemplate(preset)}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[12px] transition-colors',
-                      active
-                        ? 'border-primary/55 bg-primary/10 font-medium text-foreground'
-                        : 'border-border/65 bg-background text-foreground-secondary hover:bg-[var(--bg-hover)] hover:text-foreground',
-                    )}
-                  >
-                    <ProviderAvatar preset={preset} label={label} />
-                    <span>{label}</span>
-                  </button>
+            {category === 'custom' ? (
+              <div className="studio-thin-scroll flex max-h-[116px] flex-wrap gap-1.5 overflow-y-auto pt-0.5">
+                {filteredPresets.map((preset) => {
+                  const active = selectedPreset.id === preset.id
+                  const label = presetLabel(preset, t)
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyTemplate(preset)}
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[12px] transition-colors',
+                        active
+                          ? 'border-primary/55 bg-primary/10 font-medium text-foreground'
+                          : 'border-border/65 bg-background text-foreground-secondary hover:bg-[var(--bg-hover)] hover:text-foreground',
+                      )}
+                    >
+                      <ProviderAvatar preset={preset} label={label} />
+                      <span>{label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="studio-thin-scroll max-h-[260px] space-y-1 overflow-y-auto pt-0.5">
+                {(category === 'subscription'
+                  ? authRows.filter((row) => !!row.oauth)
+                  : authRows.filter((row) => !!row.apiKey)
                 )
-              })}
-            </div>
+                  .slice()
+                  .sort((a, b) => Number(!!b.configured) - Number(!!a.configured) || (a.name || a.id).localeCompare(b.name || b.id))
+                  .map((row) => (
+                    <div key={row.id} className="flex items-center gap-2 rounded-lg border border-border/60 px-2.5 py-1.5">
+                      <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', row.configured ? 'bg-emerald-500/80' : 'bg-foreground/15')} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-[12.5px] text-foreground">{row.name || row.id}</span>
+                          <span className="shrink-0 font-mono text-[10.5px] text-foreground-secondary/70">{row.id}</span>
+                        </div>
+                        <div className="truncate text-[11px] text-foreground-secondary/75">
+                          {row.configured ? row.source || t('models.authConfiguredLabel') : category === 'subscription' ? row.oauth : row.apiKey}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={cn(btnOutline, 'shrink-0')}
+                        onClick={() => {
+                          onClose()
+                          showAuth('login', row.id)
+                        }}
+                      >
+                        {row.configured ? t('models.sdkManageAuth') : category === 'subscription' ? t('models.sdkSignInOAuth') : t('models.sdkSignIn')}
+                      </button>
+                    </div>
+                  ))}
+                {authRows.length === 0 ? (
+                  <div className="px-2 py-4 text-center text-[12px] text-muted-foreground">{t('models.authProvidersLoading')}</div>
+                ) : null}
+              </div>
+            )}
           </div>
 
+          {category === 'custom' ? (
+          <>
           {/* Primary Identity Fields: Channel ID (Key) + Optional Display Name */}
           <div className="grid gap-2.5 sm:grid-cols-2">
             <div>
@@ -352,8 +395,11 @@ export function ProviderAddDialog({
               />
             </div>
           </div>
+          </>
+          ) : null}
         </div>
 
+        {category === 'custom' ? (
         <div className="flex items-center justify-between gap-2 border-t border-border/60 bg-[var(--bg-1)]/35 px-4 py-2.5">
           <span className="text-[11px] text-muted-foreground">{t('models.zeroPollutionHint')}</span>
           <div className="flex items-center gap-1.5">
@@ -371,6 +417,7 @@ export function ProviderAddDialog({
             </button>
           </div>
         </div>
+        ) : null}
       </form>
     </div>,
     document.body,
