@@ -1,4 +1,6 @@
 import { app } from 'electron'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { errorMessage } from '@shared/error-message'
 import { workerManager } from '../../worker-manager'
 import { resolveActiveAgentDir } from '../../agent-dir'
@@ -34,6 +36,32 @@ function refreshWorkers(): void {
 }
 
 export function registerProviderAuthHandlers(): void {
+  registerHandler('ipc:auth.snapshot', async () => {
+    const authPath = join(resolveActiveAgentDir(), 'auth.json')
+    try {
+      const raw = await readFile(authPath, 'utf8')
+      return { ok: true, exists: true, raw }
+    } catch (e: unknown) {
+      if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return { ok: true, exists: false, raw: '' }
+      return { ok: false, error: errorMessage(e), raw: '' }
+    }
+  })
+  registerHandler('ipc:auth.restoreSnapshot', async (req: { raw?: string }) => {
+    const authPath = join(resolveActiveAgentDir(), 'auth.json')
+    const raw = typeof req?.raw === 'string' ? req.raw : ''
+    try {
+      if (!raw.trim()) {
+        await rm(authPath, { force: true })
+      } else {
+        await mkdir(dirname(authPath), { recursive: true })
+        await writeFile(authPath, raw, { mode: 0o600 })
+      }
+      refreshWorkers()
+      return { ok: true }
+    } catch (e: unknown) {
+      return { ok: false, error: errorMessage(e) }
+    }
+  })
   registerHandler('ipc:providerUsage.query', async (req: { providerId: string }) => queryProviderUsage(String(req?.providerId || '')))
   registerHandler('ipc:auth.providers', async () => {
     try {

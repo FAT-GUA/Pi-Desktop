@@ -29,6 +29,25 @@ import { ModelsProviderCard } from './models-provider-card'
 import { ModelsSdkProviderSection } from './models-sdk-provider-section'
 import { ProviderAddDialog } from './provider-add-dialog'
 import { saveModelsConfigDraft } from './save-models-config'
+
+/** Stable text for comparing auth.json snapshots regardless of formatting/order. */
+function canonicalAuth(raw: string): string {
+  if (!raw.trim()) return ''
+  try {
+    const sort = (v: unknown): unknown => {
+      if (Array.isArray(v)) return v.map(sort)
+      if (v && typeof v === 'object') {
+        const out: Record<string, unknown> = {}
+        for (const k of Object.keys(v as Record<string, unknown>).sort()) out[k] = sort((v as Record<string, unknown>)[k])
+        return out
+      }
+      return v
+    }
+    return JSON.stringify(sort(JSON.parse(raw)))
+  } catch {
+    return raw.trim()
+  }
+}
 import { ModelDefaultsSection } from './model-defaults-section'
 import { invalidateAvailableModels, prefetchAvailableModels } from '@renderer/lib/available-models-cache'
 import { cn } from '@renderer/lib/utils'
@@ -177,6 +196,17 @@ export function ModelsSettingsPanel() {
   draftRef.current = draft
   const baselineRef = useRef(baseline)
   baselineRef.current = baseline
+  const authBaselineRef = useRef<string | null>(null)
+  const authCurrentRef = useRef<string | null>(null)
+
+  const refreshAuthSnapshot = useCallback(async (): Promise<string | null> => {
+    const res = await ipcClient.invoke('auth.snapshot').catch(() => null) as { raw?: string } | null
+    if (!res) return null
+    const raw = typeof res.raw === 'string' ? res.raw : ''
+    authCurrentRef.current = raw
+    notifySettingsDirtyChanged()
+    return raw
+  }, [])
 
   /** Reload from disk; with unsaved edits, ask first instead of silently dropping them. */
   const reloadFromDisk = useCallback(() => {
@@ -202,6 +232,18 @@ export function ModelsSettingsPanel() {
   reloadFromDiskRef.current = reloadFromDisk
 
   useEffect(() => {
+    let cancelled = false
+    void ipcClient.invoke('auth.snapshot').then((res) => {
+      if (cancelled) return
+      const raw = typeof (res as { raw?: string } | null)?.raw === 'string' ? (res as { raw?: string }).raw! : ''
+      if (authBaselineRef.current === null) authBaselineRef.current = raw
+      authCurrentRef.current = raw
+      notifySettingsDirtyChanged()
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+
+  useEffect(() => {
     void ensureUpstreamCatalogLoaded()
     void useModelVisibility.getState().load()
     // Stale-while-revalidate: when a recent cache exists the panel already painted
@@ -224,8 +266,9 @@ export function ModelsSettingsPanel() {
     // so re-check shortly after the event as well.
     const onProviderAuthChanged = () => {
       refreshModelsOnly()
-      window.setTimeout(refreshModelsOnly, 400)
-      window.setTimeout(refreshModelsOnly, 1200)
+      void refreshAuthSnapshot()
+      window.setTimeout(() => { refreshModelsOnly(); void refreshAuthSnapshot() }, 400)
+      window.setTimeout(() => { refreshModelsOnly(); void refreshAuthSnapshot() }, 1200)
       window.setTimeout(() => { void load().catch(() => {}) }, 600)
     }
     window.addEventListener(PROVIDER_AUTH_CHANGED_EVENT, onProviderAuthChanged)
@@ -236,7 +279,7 @@ export function ModelsSettingsPanel() {
       window.removeEventListener(PROVIDER_AUTH_CHANGED_EVENT, onProviderAuthChanged)
       unsubscribe()
     }
-  }, [load, t])
+  }, [load, refreshAuthSnapshot, t])
 
   const patchDraft = useCallback((fn: (c: PiModelsConfigPayload) => void) => {
     const prev = draftRef.current
@@ -261,10 +304,15 @@ export function ModelsSettingsPanel() {
     [patchDraft],
   )
 
+  const isAuthDirty = () =>
+    authBaselineRef.current !== null &&
+    authCurrentRef.current !== null &&
+    canonicalAuth(authBaselineRef.current) !== canonicalAuth(authCurrentRef.current)
+
   useSettingsDirtySlice({
     id: 'pi-models',
     label: t('models.modelConfig'),
-    isDirty: () => !configEqual(draft, baseline) || !sameVisibility(visibilityBaselineRef.current, snapshotVisibility()),
+    isDirty: () => !configEqual(draft, baseline) || !sameVisibility(visibilityBaselineRef.current, snapshotVisibility()) || isAuthDirty(),
     commit: async () => {
       if (draft && !configEqual(draft, baseline)) {
         try {
@@ -288,12 +336,27 @@ export function ModelsSettingsPanel() {
         await ipcClient.invoke('model.visibility.set', currentVis).catch(() => undefined)
         visibilityBaselineRef.current = currentVis
       }
+      if (isAuthDirty()) {
+        const latest = await refreshAuthSnapshot()
+        authBaselineRef.current = latest ?? authCurrentRef.current
+      }
       notifySettingsDirtyChanged()
     },
     discard: () => {
       if (baseline) setDraft(cloneConfig(baseline))
       if (visibilityBaselineRef.current && !sameVisibility(visibilityBaselineRef.current, snapshotVisibility())) {
         useModelVisibility.getState().restoreVisibility(visibilityBaselineRef.current)
+      }
+      if (isAuthDirty()) {
+        void ipcClient.invoke('auth.restoreSnapshot', { raw: authBaselineRef.current ?? '' }).then(async (res) => {
+          if (res?.ok !== false) {
+            invalidateAvailableModels()
+            prefetchAvailableModels()
+            await refreshAuthSnapshot()
+            void load(true).catch(() => {})
+          }
+          notifySettingsDirtyChanged()
+        }).catch(() => notifySettingsDirtyChanged())
       }
       notifySettingsDirtyChanged()
     },
