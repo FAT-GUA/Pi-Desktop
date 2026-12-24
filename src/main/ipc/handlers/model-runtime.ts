@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { registerHandler, registerHandlerWithSchema } from '../registry'
 import { workerManager } from '../../worker-manager'
 import { configStore } from '../../config-store'
-import { filterVisibleModels } from '../../model-visibility'
+import { filterVisibleModels, filterVisibleModelsWithoutAddedWhitelist } from '../../model-visibility'
 import { isSandboxWorkspacePath } from '../../sandbox-workspaces'
 import { readModelsConfigRaw, modelsCatalogFromConfig } from '../../pi-models-json'
 import { getActiveSdkModule } from '../sdk-session'
@@ -100,7 +100,7 @@ export function registerModelRuntimeHandlers(): void {
           (model): model is typeof model & { id: string } => typeof model.id === 'string',
         )
         return {
-          models: mapRegistry(filterVisibleModels(augmentModelsWithGoogleAiPlan(workerSnapshot, 'settings'))),
+          models: mapRegistry(filterVisibleModelsWithoutAddedWhitelist(augmentModelsWithGoogleAiPlan(workerSnapshot, 'settings'))),
         }
       } catch (error) {
         console.error('[IPC] model.list settings worker failed:', error)

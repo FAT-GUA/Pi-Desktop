@@ -53,6 +53,19 @@ export function setModelVisibility(disabledProviders: string[], disabledModels: 
   return { disabledProviders: providers, disabledModels: models, addedProviderModels: added }
 }
 
+
+export function filterVisibleModelsWithoutAddedWhitelist<T extends { provider?: string; id?: string }>(models: readonly T[]): T[] {
+  const providers = new Set(getDisabledProviders())
+  const disabledModels = new Set(getDisabledModels())
+  return models.filter((m) => {
+    const provider = String(m.provider || '')
+    const id = String(m.id || '')
+    if (provider && providers.has(provider)) return false
+    if (provider && id && disabledModels.has(modelVisibilityKey(provider, id))) return false
+    return true
+  })
+}
+
 export function filterVisibleModels<T extends { provider?: string; id?: string }>(models: readonly T[]): T[] {
   const providers = new Set(getDisabledProviders())
   const disabledModels = new Set(getDisabledModels())

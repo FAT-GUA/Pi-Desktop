@@ -91,14 +91,22 @@ export function ModelsSdkProviderSection({
   useEffect(() => {
     if (!visibility.loaded) return
     for (const providerId of configuredIds) {
-      if (Object.prototype.hasOwnProperty.call(addedProviderModels, providerId)) continue
       const models = modelsByProvider[providerId] || []
+      const localDefIds = ((providerConfig?.(providerId)?.models || []) as LocalModelEntry[]).map((m) => m.id)
+      const catalogIds = new Set([...models.map((m) => m.id), ...localDefIds])
+      const current = addedProviderModels[providerId]
+      const hasKey = Object.prototype.hasOwnProperty.call(addedProviderModels, providerId)
+      // Seed when never initialised, or when an old/stale whitelist no longer matches any
+      // model (e.g. after discarding a model-ID rename). An explicit empty list is kept.
+      const stale = hasKey && Array.isArray(current) && current.length > 0 && !current.some((id) => catalogIds.has(id))
+      if (hasKey && !stale) continue
+      if (hasKey && Array.isArray(current) && current.length === 0) continue
       const visible = models
         .map((m) => m.id)
         .filter((id) => !disabledModels.includes(modelKey(providerId, id)))
-      visibility.setAddedModels(providerId, visible)
+      visibility.setAddedModels(providerId, visible.length > 0 ? visible : localDefIds)
     }
-  }, [visibility.loaded, configuredIds, addedProviderModels, disabledModels, modelsByProvider])
+  }, [visibility.loaded, configuredIds, addedProviderModels, disabledModels, modelsByProvider, providerConfig])
 
   if (configuredIds.length === 0) return null
 
