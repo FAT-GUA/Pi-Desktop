@@ -270,23 +270,15 @@ export function ModelsSettingsPanel() {
     return !p.baseUrl && !p.apiKey && !p.api && !(p.models && p.models.length > 0) && !!p.modelOverrides && Object.keys(p.modelOverrides).length > 0
   }
 
-  const sdkCatalogProviderIds = useMemo(() => {
-    const customIds = new Set(
-      Object.entries(draft?.providers || {})
-        .filter(([id, p]) => !isBuiltinOverrideOnly(id, p))
-        .map(([id]) => id),
-    )
-    const managed = new Set(sdkManagedProviderIds)
-    return sdkProviderIds.filter((id) => !customIds.has(id) || managed.has(id))
-  }, [sdkProviderIds, sdkManagedProviderIds, draft])
+  const sdkCatalogProviderIds = useMemo(() => sdkProviderIds, [sdkProviderIds])
 
   const providerIds = useMemo(
     () => Object.keys(draft?.providers || {}).sort((a, b) => a.localeCompare(b)),
     [draft],
   )
   const customProviderIds = useMemo(
-    () => providerIds.filter((id) => !isBuiltinOverrideOnly(id, draft?.providers?.[id])),
-    [providerIds, draft, sdkProviderIds],
+    () => providerIds.filter((id) => !sdkProviderIds.includes(id)),
+    [providerIds, sdkProviderIds],
   )
 
   const handleConfirmAddProvider = (key: string, config: PiModelsProviderConfig) => {

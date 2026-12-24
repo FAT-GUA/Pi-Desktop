@@ -22,7 +22,8 @@ import {
 } from '../../sdk-manager'
 import { errorMessage } from '@shared/error-message'
 import { confirmSdkSelection } from '../../sdk-selection-transaction'
-import { probeSelectedSdk } from '../sdk-session'
+import { probeSelectedSdk, getActiveSdkModule } from '../sdk-session'
+import { resolveActiveAgentDir } from '../../agent-dir'
 import { getAgentRuntimeConfig } from '../../wsl/runtime-config'
 import { assertWslSdkAvailable } from '../../wsl/sdk-resolve'
 import { sessionPreviewProcess } from '../../session-preview-process'
@@ -99,6 +100,47 @@ export function registerPiSdkHandlers(): void {
       authHeader: req?.authHeader,
     }),
   )
+
+  registerHandler('ipc:pi.models.fetchForProvider', async (req) => {
+    const providerId = String(req?.providerId || '').trim()
+    if (!providerId) return { ok: false, error: 'providerId required' }
+    try {
+      const sdk = await getActiveSdkModule(app.getPath('userData')) as unknown as {
+        ModelRuntime?: { create?: (opts: Record<string, unknown>) => Promise<{
+          getProvider?: (id: string) => { baseUrl?: string; api?: string; getModels?: () => Array<{ baseUrl?: string; api?: string }> } | undefined
+          getAuth?: (id: string) => Promise<{ auth?: { apiKey?: string; headers?: Record<string, string | null> } } | undefined>
+        }> }
+      }
+      const create = sdk.ModelRuntime?.create
+      if (!create) return { ok: false, error: 'SDK_UNSUPPORTED' }
+      const { join } = await import('node:path')
+      const agentDir = resolveActiveAgentDir()
+      const runtime = await create({
+        authPath: join(agentDir, 'auth.json'),
+        modelsPath: join(agentDir, 'models.json'),
+        allowModelNetwork: false,
+        refreshOnCreate: false,
+      })
+      const provider = runtime.getProvider?.(providerId)
+      const firstModel = provider?.getModels?.()[0]
+      const baseUrl = provider?.baseUrl || firstModel?.baseUrl || ''
+      const api = provider?.api || firstModel?.api || ''
+      const resolved = await runtime.getAuth?.(providerId).catch(() => undefined)
+      const authHeaders: Record<string, string> = {}
+      for (const [k, v] of Object.entries(resolved?.auth?.headers || {})) {
+        if (typeof v === 'string') authHeaders[k] = v
+      }
+      const fetched = await fetchRemoteModelIds({
+        baseUrl,
+        apiKey: resolved?.auth?.apiKey,
+        authHeader: true,
+        headers: authHeaders,
+      })
+      return { ...fetched, baseUrl, api }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
 
   registerHandler('ipc:pi.models.catalog', async (req) =>
     getUpstreamModelCatalog({ force: req?.force === true }),

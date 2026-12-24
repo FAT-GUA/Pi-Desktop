@@ -307,13 +307,14 @@ export async function fetchRemoteModelIds(input: {
   baseUrl: string
   apiKey?: string
   authHeader?: boolean
+  headers?: Record<string, string>
 }): Promise<{ ok: true; ids: string[] } | { ok: false; error: string }> {
   const baseUrl = input.baseUrl?.trim()
   if (!baseUrl) return { ok: false, error: mainLabel(getMainUiLanguage(), 'models.baseUrlMissing') }
   const key = resolveApiKeyForFetch(input.apiKey)
   const candidates = modelsListCandidateUrls(baseUrl)
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (key) {
+  const headers: Record<string, string> = { Accept: 'application/json', ...(input.headers || {}) }
+  if (key && !headers.Authorization && !headers.authorization) {
     if (input.authHeader !== false) headers.Authorization = `Bearer ${key}`
     else headers['x-api-key'] = key
   }

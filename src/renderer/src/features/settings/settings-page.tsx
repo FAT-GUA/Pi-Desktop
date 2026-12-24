@@ -88,7 +88,6 @@ const WIDE_PAGES: SettingsPage[] = ['appearance', 'rightPanels', 'archive', 'pi'
 
 export function SettingsPage() {
   const { t } = useTranslation()
-  const [, startPageTransition] = useTransition()
   const [page, setPage] = useState<SettingsPage>(() => {
     const pending = consumePendingSettingsPage()
     return pending === 'adapters' ? 'extensions' : (pending as SettingsPage) || 'general'
@@ -158,8 +157,7 @@ export function SettingsPage() {
                   label={t(`settings:nav.${p.key}`)}
                   onClick={() => {
                     setConfigExt(null)
-                    // Heavy panels (models/usage/...) mount in a transition so the click never blocks.
-                    startPageTransition(() => setPage(p.key))
+                    setPage(p.key)
                   }}
                 />
               ))}

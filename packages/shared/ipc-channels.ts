@@ -130,6 +130,7 @@ export const IPC_INVOKE_CHANNELS = [
   'ipc:pi.getInfo',
   'ipc:pi.models.catalog',
   'ipc:pi.models.fetch',
+  'ipc:pi.models.fetchForProvider',
   'ipc:pi.models.get',
   'ipc:pi.models.set',
   'ipc:pi.settings.get',
