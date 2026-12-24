@@ -199,6 +199,7 @@ export function ModelPicker() {
 
   useEffect(() => setActiveIndex(0), [query])
   useEffect(() => {
+    if (activeIndex < 0) return
     listRef.current?.querySelector('[data-nav-active]')?.scrollIntoView({ block: 'nearest' })
   }, [activeIndex])
 
@@ -208,7 +209,10 @@ export function ModelPicker() {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       if (navRows.length === 0) return
-      setActiveIndex((i) => (i + (e.key === 'ArrowDown' ? 1 : -1) + navRows.length) % navRows.length)
+      setActiveIndex((i) => {
+        if (i < 0) return e.key === 'ArrowDown' ? 0 : navRows.length - 1
+        return (i + (e.key === 'ArrowDown' ? 1 : -1) + navRows.length) % navRows.length
+      })
     } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault()
       const row = navRows[activeIndex]
@@ -282,7 +286,7 @@ export function ModelPicker() {
         </div>
       </div>
 
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-1">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-1" onMouseLeave={() => setActiveIndex(-1)}>
         {filtered.length === 0 && (
           <div className="flex items-center justify-center gap-1.5 px-4 py-6 text-center text-[12px] text-muted-foreground/50">
             {models.length > 0 ? (

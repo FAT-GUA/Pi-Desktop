@@ -301,9 +301,12 @@ export function ModelsSettingsPanel() {
     (providerId: string, updater: (config: PiModelsProviderConfig) => void) => {
       patchDraft((c) => {
         const providers = (c.providers ||= {})
-        const current = (providers[providerId] || {}) as PiModelsProviderConfig
+        const current = { ...(providers[providerId] || {}) } as PiModelsProviderConfig
         updater(current)
-        providers[providerId] = current
+        // Never persist an empty provider entry for a built-in SDK provider
+        // (e.g. after deleting its last model/override): models.json validation rejects {}.
+        if (Object.keys(current).length === 0) delete providers[providerId]
+        else providers[providerId] = current
       })
     },
     [patchDraft],
