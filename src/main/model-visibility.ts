@@ -69,15 +69,11 @@ export function filterVisibleModelsWithoutAddedWhitelist<T extends { provider?: 
 export function filterVisibleModels<T extends { provider?: string; id?: string }>(models: readonly T[]): T[] {
   const providers = new Set(getDisabledProviders())
   const disabledModels = new Set(getDisabledModels())
-  const added = getAddedProviderModels()
-  const addedSets = new Map(Object.entries(added).map(([k, v]) => [k, new Set(v)]))
   return models.filter((m) => {
     const provider = String(m.provider || '')
     const id = String(m.id || '')
     if (provider && providers.has(provider)) return false
     if (provider && id && disabledModels.has(modelVisibilityKey(provider, id))) return false
-    // Providers with an explicit added-model whitelist only expose those models.
-    if (provider && id && addedSets.has(provider) && !addedSets.get(provider)!.has(id)) return false
     return true
   })
 }

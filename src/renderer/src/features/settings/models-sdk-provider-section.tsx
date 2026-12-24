@@ -86,27 +86,6 @@ export function ModelsSdkProviderSection({
     [providerIds, modelsByProvider],
   )
 
-  // One-time migration for providers that existed before explicit model lists:
-  // seed the added whitelist from the currently visible catalog models.
-  useEffect(() => {
-    if (!visibility.loaded) return
-    for (const providerId of configuredIds) {
-      const models = modelsByProvider[providerId] || []
-      const localDefIds = ((providerConfig?.(providerId)?.models || []) as LocalModelEntry[]).map((m) => m.id)
-      const catalogIds = new Set([...models.map((m) => m.id), ...localDefIds])
-      const current = addedProviderModels[providerId]
-      const hasKey = Object.prototype.hasOwnProperty.call(addedProviderModels, providerId)
-      // Seed when never initialised, or when an old/stale whitelist no longer matches any
-      // model (e.g. after discarding a model-ID rename). An explicit empty list is kept.
-      const stale = hasKey && Array.isArray(current) && current.length > 0 && !current.some((id) => catalogIds.has(id))
-      if (hasKey && !stale) continue
-      if (hasKey && Array.isArray(current) && current.length === 0) continue
-      const visible = models
-        .map((m) => m.id)
-        .filter((id) => !disabledModels.includes(modelKey(providerId, id)))
-      visibility.setAddedModels(providerId, visible.length > 0 ? visible : localDefIds)
-    }
-  }, [visibility.loaded, configuredIds, addedProviderModels, disabledModels, modelsByProvider, providerConfig])
 
   if (configuredIds.length === 0) return null
 
@@ -136,13 +115,12 @@ export function ModelsSdkProviderSection({
                 _fromCatalog: false,
               }) as unknown as ModelInfo & { _fromCatalog?: boolean }),
           ]
-          const addedSet = new Set(addedProviderModels[providerId] || [])
           const providerOrder = (rowOrderRef.current[providerId] ||= {})
           combined.forEach((m, i) => {
             if (providerOrder[m.id] === undefined) providerOrder[m.id] = i
           })
           const activeModels = combined
-            .filter((m) => addedSet.has(m.id) && !disabledModels.includes(modelKey(providerId, m.id)))
+            .slice()
             .sort((a, b) => (providerOrder[a.id] ?? 9999) - (providerOrder[b.id] ?? 9999))
           const localIds = new Set(activeModels.map((m) => m.id))
           const remoteInfo = remoteCatalog[providerId]
@@ -152,7 +130,6 @@ export function ModelsSdkProviderSection({
             const existingDef = addedDefs.some((m) => m.id === id)
             if (existingCatalog || existingDef) {
               visibility.setModelEnabled(providerId, id, true)
-              visibility.addModelToAdded(providerId, id)
               return
             }
             const built = defaultModelEntry(id, { catalog: snap, providerId, baseUrl: remoteInfo?.baseUrl })
@@ -162,7 +139,6 @@ export function ModelsSdkProviderSection({
               cfg.models = [...(cfg.models || []), built]
             })
             visibility.setModelEnabled(providerId, id, true)
-              visibility.addModelToAdded(providerId, id)
           }
           const removeModel = (id: string) => {
             if (addedDefs.some((m) => m.id === id)) {
@@ -173,7 +149,6 @@ export function ModelsSdkProviderSection({
               })
             }
             visibility.setModelEnabled(providerId, id, false)
-            visibility.removeModelFromAdded(providerId, id)
           }
           const renameModel = (oldId: string, nextId: string): boolean => {
             if (!nextId || /\s/.test(nextId)) return false
@@ -225,10 +200,6 @@ export function ModelsSdkProviderSection({
                   cfg.modelOverrides = ov as never
                 }
               })
-              const curAdded = addedProviderModels[providerId] || []
-              const nextAdded = curAdded.filter((id) => id !== oldId)
-              if (!nextAdded.includes(originId)) nextAdded.push(originId)
-              visibility.setAddedModels(providerId, nextAdded)
               delete originMap[oldId]
               delete orderMap[oldId]
               return true
@@ -264,10 +235,6 @@ export function ModelsSdkProviderSection({
                 if (ov[oldId] !== undefined) { ov[nextId] = ov[oldId]; delete ov[oldId]; cfg.modelOverrides = ov as never }
               })
             }
-            const curAdded = addedProviderModels[providerId] || []
-            const nextAdded = curAdded.filter((id) => id !== oldId)
-            if (!nextAdded.includes(nextId)) nextAdded.push(nextId)
-            visibility.setAddedModels(providerId, nextAdded)
             // Preserve the row's display position so typing doesn't move/unmount the input.
             if (orderMap[oldId] !== undefined) orderMap[nextId] = orderMap[oldId]
             delete orderMap[oldId]
