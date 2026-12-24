@@ -1004,9 +1004,9 @@
     "presetSearchPlaceholder": "Search vendor, alias, or URL (e.g. kimi, openrouter, relay)…",
     "presetCategory": {
       "all": "All",
-      "official": "Official",
-      "relay": "Relays & Hubs",
-      "local": "Local"
+      "custom": "Custom",
+      "subscription": "Subscription",
+      "apikey": "API Key"
     },
     "delete": "Delete",
     "deleteProvider": "Delete provider",
@@ -1053,11 +1053,11 @@
     "loadingModels": "Loading models.json…",
     "autoFixedCount": "Auto-fixed {{count}} issue(s) from models.json",
     "addProviderBtn": "Add Provider",
-    "userProvidersTitle": "User-configured providers",
-    "userProvidersDescription": "Editable providers in models.json · {{count}}",
+    "userProvidersTitle": "Custom providers",
+    "userProvidersDescription": "User-defined providers in models.json · {{count}}",
     "userProvidersEmpty": "No user provider yet. Start from a template or configure your own relay.",
-    "sdkProvidersTitle": "Active Pi SDK providers",
-    "sdkProvidersDescription": "Built into the runtime, read-only · {{count}} — sign in or configure API keys here",
+    "sdkProvidersTitle": "Subscriptions & API keys",
+    "sdkProvidersDescription": "Built-in providers: sign in to subscriptions, add API keys, expand for models and usage · {{count}}",
     "sdkProvidersEmpty": "The active Pi SDK did not return a provider catalog.",
     "sdkFilterConfigured": "Configured {{count}}",
     "sdkFilterAll": "All {{count}}",
@@ -1206,7 +1206,7 @@
     "thinkingMapHint": "Thinking level → value sent to the model",
     "invalidIdProblem": "\"{{id}}\": {{reason}}",
     "presetZhipu": "Zhipu GLM",
-    "presetCustomRelay": "Custom Channel / Relay",
+    "presetCustomRelay": "Custom channel",
     "presetTaglines": {
       "openai": "Official or OpenAI-compatible",
       "anthropic": "Claude Messages API",
@@ -1231,7 +1231,17 @@
     "useIsolatedKeyBtn": "Use isolated ID \"{{key}}\"",
     "zeroPollutionHint": "Fetch /models or add models after creating",
     "confirmCreateProvider": "Create Provider",
-    "renamedProviderToast": "Renamed provider ID from {{from}} to {{to}}"
+    "renamedProviderToast": "Renamed provider ID from {{from}} to {{to}}",
+    "providerUsage": {
+      "title": "用量",
+      "refresh": "刷新用量",
+      "refreshing": "查询中…",
+      "notQueried": "点击刷新查询用量",
+      "updated": "更新于 {{time}}",
+      "queryFailed": "用量查询失败",
+      "authUnavailable": "尚未登录或配置密钥",
+      "available": "可用"
+    }
   },
   "prompts": {
     "title": "Prompts & Context",

@@ -18,7 +18,7 @@ export type ProviderPresetId =
   | 'atlascloud'
   | 'ollama'
 
-export type ProviderPresetCategory = 'official' | 'relay' | 'local'
+export type ProviderPresetCategory = 'custom' | 'subscription' | 'apikey'
 
 export type ProviderPreset = {
   id: ProviderPresetId
@@ -117,14 +117,14 @@ export function validateProviderKey(
 export const PROVIDER_PRESETS: ProviderPreset[] = [
   {
     id: 'custom-openai',
-    category: 'relay',
+    category: 'custom',
     label: 'Custom Channel',
     labelKey: 'settings:models.presetCustomRelay',
     tagline: 'Custom baseUrl & API protocol',
     taglineKey: 'settings:models.presetTaglines.customBaseUrl',
-    aliases: ['中转', '自定义', '代理', '渠道', 'proxy', 'newapi', 'oneapi', 'relay', 'cpa'],
+    aliases: ['自定义', '渠道', 'proxy', 'cpa'],
     defaultKey: 'custom',
-    baseUrlPlaceholder: 'https://your-relay.example.com/v1',
+    baseUrlPlaceholder: 'https://api.example.com/v1',
     apiKeyPlaceholder: 'sk-... or $MY_API_KEY',
     accentClass: 'bg-slate-600',
     config: {
@@ -133,7 +133,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: 'openai',
-    category: 'official',
+    category: 'subscription',
     label: 'OpenAI',
     tagline: 'Official or OpenAI-compatible',
     taglineKey: 'settings:models.presetTaglines.openai',
@@ -149,7 +149,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: 'anthropic',
-    category: 'official',
+    category: 'subscription',
     label: 'Anthropic',
     tagline: 'Claude Messages API',
     taglineKey: 'settings:models.presetTaglines.anthropic',
@@ -165,7 +165,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: 'gemini',
-    category: 'official',
+    category: 'subscription',
     label: 'Google Gemini',
     tagline: 'Gemini API',
     taglineKey: 'settings:models.presetTaglines.gemini',
@@ -181,7 +181,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: 'deepseek',
-    category: 'official',
+    category: 'subscription',
     label: 'DeepSeek',
     tagline: 'OpenAI-compatible',
     taglineKey: 'settings:models.presetTaglines.openaiCompatible',
@@ -197,7 +197,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: 'moonshot',
-    category: 'official',
+    category: 'subscription',
     label: 'Moonshot / Kimi',
     tagline: 'OpenAI-compatible',
     taglineKey: 'settings:models.presetTaglines.openaiCompatible',
@@ -213,7 +213,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: 'zhipu',
-    category: 'official',
+    category: 'subscription',
     label: 'Zhipu GLM',
     labelKey: 'settings:models.presetZhipu',
     tagline: 'OpenAI-compatible',
@@ -230,7 +230,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: 'qwen',
-    category: 'official',
+    category: 'subscription',
     label: 'Qwen / DashScope',
     tagline: 'OpenAI-compatible',
     taglineKey: 'settings:models.presetTaglines.openaiCompatible',
@@ -246,7 +246,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: 'minimax',
-    category: 'official',
+    category: 'subscription',
     label: 'MiniMax',
     tagline: 'OpenAI-compatible',
     taglineKey: 'settings:models.presetTaglines.openaiCompatible',
@@ -261,71 +261,8 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     },
   },
   {
-    id: 'openrouter',
-    category: 'relay',
-    label: 'OpenRouter',
-    tagline: 'OpenAI-compatible aggregator',
-    taglineKey: 'settings:models.presetTaglines.openrouter',
-    aliases: ['聚合', 'aggregator', 'or'],
-    defaultKey: 'openrouter-custom',
-    sdkBuiltInKey: 'openrouter',
-    apiKeyPlaceholder: '$OPENROUTER_API_KEY',
-    accentClass: 'bg-violet-600',
-    config: {
-      baseUrl: 'https://openrouter.ai/api/v1',
-      api: 'openai-completions',
-    },
-  },
-  {
-    id: 'siliconflow',
-    category: 'relay',
-    label: 'SiliconFlow',
-    tagline: 'OpenAI-compatible aggregator',
-    taglineKey: 'settings:models.presetTaglines.openaiCompatible',
-    aliases: ['硅基流动', '硅基', 'sf'],
-    defaultKey: 'siliconflow-custom',
-    sdkBuiltInKey: 'siliconflow',
-    apiKeyPlaceholder: '$SILICONFLOW_API_KEY',
-    accentClass: 'bg-purple-600',
-    config: {
-      baseUrl: 'https://api.siliconflow.cn/v1',
-      api: 'openai-completions',
-    },
-  },
-  {
-    id: 'groq',
-    category: 'relay',
-    label: 'Groq',
-    tagline: 'OpenAI-compatible',
-    taglineKey: 'settings:models.presetTaglines.openaiCompatible',
-    aliases: ['llama', 'fast'],
-    defaultKey: 'groq-custom',
-    sdkBuiltInKey: 'groq',
-    apiKeyPlaceholder: '$GROQ_API_KEY',
-    accentClass: 'bg-fuchsia-600',
-    config: {
-      baseUrl: 'https://api.groq.com/openai/v1',
-      api: 'openai-completions',
-    },
-  },
-  {
-    id: 'atlascloud',
-    category: 'relay',
-    label: 'Atlas Cloud',
-    tagline: 'OpenAI-compatible aggregator',
-    taglineKey: 'settings:models.presetTaglines.openrouter',
-    aliases: ['atlas', 'aggregator'],
-    defaultKey: 'atlascloud-custom',
-    apiKeyPlaceholder: '$ATLASCLOUD_API_KEY',
-    accentClass: 'bg-teal-600',
-    config: {
-      baseUrl: 'https://api.atlascloud.ai/v1',
-      api: 'openai-completions',
-    },
-  },
-  {
     id: 'ollama',
-    category: 'local',
+    category: 'apikey',
     label: 'Ollama',
     tagline: 'Local OpenAI-compatible',
     taglineKey: 'settings:models.presetTaglines.localOpenai',
@@ -357,9 +294,7 @@ export function guessPresetForProvider(
   if (url.includes('anthropic')) return PROVIDER_PRESETS.find((p) => p.id === 'anthropic')
   if (url.includes('generativelanguage') || url.includes('google')) return PROVIDER_PRESETS.find((p) => p.id === 'gemini')
   if (url.includes('deepseek')) return PROVIDER_PRESETS.find((p) => p.id === 'deepseek')
-  if (url.includes('groq')) return PROVIDER_PRESETS.find((p) => p.id === 'groq')
   if (url.includes('11434') || url.includes('ollama')) return PROVIDER_PRESETS.find((p) => p.id === 'ollama')
-  if (url.includes('openrouter')) return PROVIDER_PRESETS.find((p) => p.id === 'openrouter')
   if (url.includes('siliconflow')) return PROVIDER_PRESETS.find((p) => p.id === 'siliconflow')
   if (url.includes('atlascloud')) return PROVIDER_PRESETS.find((p) => p.id === 'atlascloud')
   if (url.includes('moonshot')) return PROVIDER_PRESETS.find((p) => p.id === 'moonshot')

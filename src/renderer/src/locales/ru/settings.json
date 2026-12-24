@@ -1004,9 +1004,9 @@
     "presetSearchPlaceholder": "Поиск провайдера, алиаса или URL…",
     "presetCategory": {
       "all": "Все",
-      "official": "Официальные",
-      "relay": "Агрегаторы и релеи",
-      "local": "Локальные"
+      "custom": "Пользовательский",
+      "subscription": "Подписка",
+      "apikey": "API Key"
     },
     "delete": "Удалить",
     "deleteProvider": "Удалить провайдера",
@@ -1207,7 +1207,7 @@
     "thinkingMapHint": "Уровень размышлений → значение, отправляемое модели",
     "invalidIdProblem": "«{{id}}»: {{reason}}",
     "presetZhipu": "Zhipu GLM",
-    "presetCustomRelay": "Свой канал / прокси",
+    "presetCustomRelay": "Пользовательский канал",
     "presetTaglines": {
       "openai": "Официальный или совместимый с OpenAI",
       "anthropic": "API сообщений Claude",
@@ -1232,7 +1232,17 @@
     "useIsolatedKeyBtn": "Использовать «{{key}}»",
     "zeroPollutionHint": "Загрузите /models или добавьте модели после создания",
     "confirmCreateProvider": "Создать канал",
-    "renamedProviderToast": "ID канала изменён с {{from}} на {{to}}"
+    "renamedProviderToast": "ID канала изменён с {{from}} на {{to}}",
+    "providerUsage": {
+      "title": "用量",
+      "refresh": "刷新用量",
+      "refreshing": "查询中…",
+      "notQueried": "点击刷新查询用量",
+      "updated": "更新于 {{time}}",
+      "queryFailed": "用量查询失败",
+      "authUnavailable": "尚未登录或配置密钥",
+      "available": "可用"
+    }
   },
   "prompts": {
     "title": "Промпты и контекст",

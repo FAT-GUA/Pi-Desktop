@@ -183,6 +183,7 @@ export const IPC_INVOKE_CHANNELS = [
   'ipc:pi.changelog',
   'ipc:pi.reload',
   'ipc:auth.providers',
+  'ipc:providerUsage.query',
   'ipc:auth.login',
   'ipc:auth.next',
   'ipc:auth.respond',

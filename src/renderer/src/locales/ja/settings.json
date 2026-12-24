@@ -1004,9 +1004,9 @@
     "presetSearchPlaceholder": "サービス名、別名、URL で検索（例：kimi、openrouter、relay）…",
     "presetCategory": {
       "all": "すべて",
-      "official": "公式",
-      "relay": "中継・ハブ",
-      "local": "ローカル"
+      "custom": "カスタム",
+      "subscription": "サブスクリプション",
+      "apikey": "API Key"
     },
     "delete": "削除",
     "deleteProvider": "プロバイダーを削除",
@@ -1198,7 +1198,7 @@
     "thinkingMapHint": "思考レベル → モデルに送信する値",
     "invalidIdProblem": "「{{id}}」：{{reason}}",
     "presetZhipu": "Zhipu GLM",
-    "presetCustomRelay": "カスタムチャネル / 中継",
+    "presetCustomRelay": "カスタムチャネル",
     "presetTaglines": {
       "openai": "公式または OpenAI 互換",
       "anthropic": "Claude Messages API",
@@ -1230,7 +1230,17 @@
     "manageSignIns": "ログイン・API キー管理",
     "sdkSignIn": "ログイン",
     "sdkManageAuth": "管理",
-    "googleAiPlanUpToDate": "拡張機能はすでに最新です（{{sha}}）"
+    "googleAiPlanUpToDate": "拡張機能はすでに最新です（{{sha}}）",
+    "providerUsage": {
+      "title": "用量",
+      "refresh": "刷新用量",
+      "refreshing": "查询中…",
+      "notQueried": "点击刷新查询用量",
+      "updated": "更新于 {{time}}",
+      "queryFailed": "用量查询失败",
+      "authUnavailable": "尚未登录或配置密钥",
+      "available": "可用"
+    }
   },
   "prompts": {
     "title": "プロンプトとコンテキスト",

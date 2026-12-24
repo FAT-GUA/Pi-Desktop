@@ -13,6 +13,7 @@ import {
   startLogin,
 } from '../../provider-auth-flow'
 import { registerHandler, registerHandlerWithSchema } from '../registry'
+import { queryProviderUsage } from '../../provider-usage'
 import {
   providerAuthLoginSchema,
   providerAuthLogoutSchema,
@@ -33,6 +34,7 @@ function refreshWorkers(): void {
 }
 
 export function registerProviderAuthHandlers(): void {
+  registerHandler('ipc:providerUsage.query', async (req: { providerId: string }) => queryProviderUsage(String(req?.providerId || '')))
   registerHandler('ipc:auth.providers', async () => {
     try {
       return { ok: true, providers: listProviderAuth(await runtime()) }

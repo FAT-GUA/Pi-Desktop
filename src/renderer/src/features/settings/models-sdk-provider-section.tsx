@@ -5,6 +5,7 @@ import { showAuth } from '@renderer/features/cli/cli-actions'
 import type { ModelInfo } from '@shared/ipc-contract'
 import { cn } from '@renderer/lib/utils'
 import { btnCompact, btnOutline } from './settings-controls'
+import { ProviderUsageSummary } from './provider-usage-summary'
 
 interface ModelsSdkProviderSectionProps {
   providerIds: string[]
@@ -123,13 +124,16 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
                     </button>
                   ) : null}
                 </summary>
-                <ul className="grid max-h-[min(260px,40vh)] gap-x-4 gap-y-0.5 overflow-y-auto px-4 pb-3 pl-[54px] sm:grid-cols-2">
-                  {models.map((model) => (
-                    <li key={model.id} className="truncate font-mono text-[11.5px] text-foreground-secondary" title={model.id}>
-                      {model.id}
-                    </li>
-                  ))}
-                </ul>
+                <div className="px-4 pb-3 pl-[54px]">
+                  <ProviderUsageSummary providerId={providerId} enabled={configured} />
+                  <ul className="grid max-h-[min(260px,40vh)] gap-x-4 gap-y-0.5 overflow-y-auto sm:grid-cols-2">
+                    {models.map((model) => (
+                      <li key={model.id} className="truncate font-mono text-[11.5px] text-foreground-secondary" title={model.id}>
+                        {model.id}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </details>
             )
           })}

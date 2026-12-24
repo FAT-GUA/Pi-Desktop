@@ -1004,9 +1004,9 @@
     "presetSearchPlaceholder": "搜索厂商、中文别名或地址（如 kimi、智谱、中转）…",
     "presetCategory": {
       "all": "全部",
-      "official": "官方厂商",
-      "relay": "聚合与中转",
-      "local": "本地"
+      "custom": "自定义",
+      "subscription": "订阅服务",
+      "apikey": "API Key"
     },
     "delete": "删除",
     "deleteProvider": "删除供应商",
@@ -1053,11 +1053,11 @@
     "loadingModels": "加载 models.json…",
     "autoFixedCount": "已从 models.json 自动修正 {{count}} 处",
     "addProviderBtn": "添加供应商",
-    "userProvidersTitle": "用户配置的供应商",
-    "userProvidersDescription": "models.json 里可编辑的供应商 · {{count}} 个",
+    "userProvidersTitle": "自定义供应商",
+    "userProvidersDescription": "models.json 中自定义添加的供应商 · {{count}} 个",
     "userProvidersEmpty": "尚未添加用户供应商。可从模板创建，或配置自己的中转。",
-    "sdkProvidersTitle": "当前 Pi SDK 供应商",
-    "sdkProvidersDescription": "运行时内置，只读目录 · {{count}} 个，可直接登录或配置 API 密钥",
+    "sdkProvidersTitle": "订阅服务与 API Key",
+    "sdkProvidersDescription": "内置厂商：可登录订阅、填写 API 密钥，展开可查看模型与用量 · {{count}} 个",
     "sdkProvidersEmpty": "当前 Pi SDK 未返回供应商目录。",
     "sdkFilterConfigured": "已配置 {{count}}",
     "sdkFilterAll": "全部 {{count}}",
@@ -1204,7 +1204,7 @@
     "thinkingMapHint": "思考等级 → 传给模型的值",
     "invalidIdProblem": "「{{id}}」{{reason}}",
     "presetZhipu": "智谱 GLM",
-    "presetCustomRelay": "自定义渠道 / 中转",
+    "presetCustomRelay": "自定义渠道",
     "presetTaglines": {
       "openai": "官方或兼容 OpenAI 协议",
       "anthropic": "Claude Messages 协议",
@@ -1229,7 +1229,17 @@
     "useIsolatedKeyBtn": "改用独立 ID「{{key}}」",
     "zeroPollutionHint": "创建后点击「从接口拉取」或搜索添加模型",
     "confirmCreateProvider": "创建渠道",
-    "renamedProviderToast": "已将渠道 ID 从 {{from}} 改为 {{to}}"
+    "renamedProviderToast": "已将渠道 ID 从 {{from}} 改为 {{to}}",
+    "providerUsage": {
+      "title": "用量",
+      "refresh": "刷新用量",
+      "refreshing": "查询中…",
+      "notQueried": "点击刷新查询用量",
+      "updated": "更新于 {{time}}",
+      "queryFailed": "用量查询失败",
+      "authUnavailable": "尚未登录或配置密钥",
+      "available": "可用"
+    }
   },
   "prompts": {
     "title": "提示词与上下文",

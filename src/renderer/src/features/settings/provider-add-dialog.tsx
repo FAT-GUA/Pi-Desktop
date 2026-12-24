@@ -16,7 +16,7 @@ import {
 import { API_OPTS, btnOutline, btnPrimary, inputCls, ProviderAvatar, selectCls } from './models-settings-shared'
 import { cn } from '@renderer/lib/utils'
 
-type FilterCategory = 'all' | ProviderPresetCategory
+type FilterCategory = ProviderPresetCategory
 
 const fieldCls = 'settings-field h-[32px] py-0 text-[12.5px]'
 
@@ -42,7 +42,7 @@ export function ProviderAddDialog({
 }) {
   const { t } = useTranslation('settings')
   const [selectedPreset, setSelectedPreset] = useState<ProviderPreset>(PROVIDER_PRESETS[0])
-  const [category, setCategory] = useState<FilterCategory>('all')
+  const [category, setCategory] = useState<FilterCategory>('custom')
   const [presetSearch, setPresetSearch] = useState('')
   const [providerKey, setProviderKey] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -57,7 +57,7 @@ export function ProviderAddDialog({
     if (!open) return
     const initial = PROVIDER_PRESETS[0]
     setSelectedPreset(initial)
-    setCategory('all')
+    setCategory('custom')
     setPresetSearch('')
     setProviderKey('')
     setDisplayName('')
@@ -85,7 +85,7 @@ export function ProviderAddDialog({
   const filteredPresets = useMemo(() => {
     const q = presetSearch.trim().toLowerCase()
     return PROVIDER_PRESETS.filter((p) => {
-      if (category !== 'all' && p.category !== category) return false
+      if (p.category !== category) return false
       if (!q) return true
       const hay = [
         p.id,
@@ -184,7 +184,7 @@ export function ProviderAddDialog({
                 {t('models.presetPickerLabel')}
               </span>
               <div className="flex items-center gap-0.5">
-                {(['all', 'relay', 'official', 'local'] as const).map((cat) => (
+                {(['custom', 'subscription', 'apikey'] as const).map((cat) => (
                   <button
                     key={cat}
                     type="button"
