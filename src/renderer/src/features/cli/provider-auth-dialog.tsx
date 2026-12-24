@@ -165,6 +165,11 @@ export function ProviderAuthDialog({ providerId, authType, onClose }: { provider
         } else {
           liveRef.current = null
           setFlow(null)
+          if (step.error === 'cancelled' && providerId) {
+            onClose()
+            void load()
+            return
+          }
           if (step.ok) {
             toast.success(t('composer:cli.auth.loggedIn', { provider }))
             notifyProviderAuthChanged()
@@ -209,6 +214,17 @@ export function ProviderAuthDialog({ providerId, authType, onClose }: { provider
 
   const cancelFlow = () => {
     if (flow) void ipcClient.invoke('auth.cancel', { loginId: flow.loginId })
+    if (providerId) {
+      setFlow(null)
+      onClose()
+    }
+  }
+  const cancelPrompt = (value: string | null) => {
+    respond(value)
+    if (value === null && providerId) {
+      setFlow(null)
+      onClose()
+    }
   }
 
   const logout = async (row: ProviderRow) => {
@@ -233,7 +249,7 @@ export function ProviderAuthDialog({ providerId, authType, onClose }: { provider
             <EventLine key={i} event={e} />
           ))}
           {flow.prompt?.kind === 'prompt' ? (
-            <PromptForm key={flow.prompt.promptId} prompt={flow.prompt.prompt} onSubmit={(v) => respond(v)} onCancel={() => respond(null)} />
+            <PromptForm key={flow.prompt.promptId} prompt={flow.prompt.prompt} onSubmit={(v) => respond(v)} onCancel={() => cancelPrompt(null)} />
           ) : (
             <button type="button" className="text-[12px] text-muted-foreground hover:text-foreground" onClick={cancelFlow}>
               {t('composer:cli.auth.cancel')}
@@ -242,8 +258,16 @@ export function ProviderAuthDialog({ providerId, authType, onClose }: { provider
         </div>
       ) : providerId && authType ? (
         <div className="space-y-2 py-1 text-[12.5px] text-muted-foreground">
-          <p>{t('composer:cli.auth.loading')}</p>
-          {error ? <p className="text-destructive">{error}</p> : null}
+          {error ? (
+            <>
+              <p className="text-destructive">{error}</p>
+              <button type="button" className="text-[12px] text-muted-foreground hover:text-foreground" onClick={onClose}>
+                {t('composer:cli.auth.cancel')}
+              </button>
+            </>
+          ) : (
+            <p>{t('composer:cli.auth.loading')}</p>
+          )}
         </div>
       ) : (
         <div>

@@ -1254,7 +1254,10 @@
     "authProvidersLoading": "Загрузка…",
     "sdkReloginOAuth": "Войти снова",
     "sdkSetApiKey": "Задать ключ",
-    "sdkReplaceApiKey": "Заменить ключ"
+    "sdkReplaceApiKey": "Заменить ключ",
+    "sdkAddProvider": "Добавить",
+    "addedProvidersTitle": "Добавленные провайдеры",
+    "addedProvidersDescription": "Все добавленные пользовательские, подписочные и API-ключевые провайдеры."
   },
   "prompts": {
     "title": "Промпты и контекст",

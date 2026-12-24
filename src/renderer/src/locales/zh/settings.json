@@ -1251,7 +1251,10 @@
     "authProvidersLoading": "加载中…",
     "sdkReloginOAuth": "重新登录",
     "sdkSetApiKey": "填写密钥",
-    "sdkReplaceApiKey": "更换密钥"
+    "sdkReplaceApiKey": "更换密钥",
+    "sdkAddProvider": "添加",
+    "addedProvidersTitle": "已添加的供应商",
+    "addedProvidersDescription": "所有已添加的自定义、订阅服务和 API Key 供应商。"
   },
   "prompts": {
     "title": "提示词与上下文",

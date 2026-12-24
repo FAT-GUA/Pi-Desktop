@@ -1252,7 +1252,10 @@
     "authProvidersLoading": "読み込み中…",
     "sdkReloginOAuth": "再ログイン",
     "sdkSetApiKey": "キーを設定",
-    "sdkReplaceApiKey": "キーを変更"
+    "sdkReplaceApiKey": "キーを変更",
+    "sdkAddProvider": "追加",
+    "addedProvidersTitle": "追加済みのプロバイダー",
+    "addedProvidersDescription": "追加済みのカスタム・サブスクリプション・API キープロバイダー。"
   },
   "prompts": {
     "title": "プロンプトとコンテキスト",

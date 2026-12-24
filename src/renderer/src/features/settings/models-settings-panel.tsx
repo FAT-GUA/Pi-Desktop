@@ -562,9 +562,9 @@ export function ModelsSettingsPanel() {
       <section className="space-y-2.5" data-testid="user-provider-section">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0 px-1">
-            <h3 className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-foreground">{t('models.userProvidersTitle')}</h3>
+            <h3 className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-foreground">{t('models.addedProvidersTitle')}</h3>
             <p className="mt-0.5 text-[12px] leading-[1.55] text-foreground-secondary/85">
-              {t('models.userProvidersDescription', { count: providerIds.length })}
+              {t('models.addedProvidersDescription')}
             </p>
           </div>
           <button
@@ -674,9 +674,9 @@ export function ModelsSettingsPanel() {
             })}
           </div>
         )}
-      </section>
 
-      <ModelsSdkProviderSection providerIds={sdkCatalogProviderIds} modelsByProvider={sdkModelsByProvider} />
+        <ModelsSdkProviderSection providerIds={sdkCatalogProviderIds} modelsByProvider={sdkModelsByProvider} />
+      </section>
 
       <ProviderAddDialog
         open={addDialogOpen}

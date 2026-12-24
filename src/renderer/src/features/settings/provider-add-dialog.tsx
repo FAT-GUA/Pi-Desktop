@@ -243,8 +243,8 @@ export function ProviderAddDialog({
             ) : (
               <div className="studio-thin-scroll max-h-[260px] space-y-1 overflow-y-auto pt-0.5">
                 {(category === 'subscription'
-                  ? authRows.filter((row) => !!row.oauth && !existingProviders[row.id])
-                  : authRows.filter((row) => !!row.apiKey && !existingProviders[row.id])
+                  ? authRows.filter((row) => !!row.oauth && !existingProviders[row.id] && !row.configured)
+                  : authRows.filter((row) => !!row.apiKey && !existingProviders[row.id] && !row.configured)
                 )
                   .slice()
                   .sort((a, b) => Number(!!b.configured) - Number(!!a.configured) || (a.name || a.id).localeCompare(b.name || b.id))
@@ -269,7 +269,7 @@ export function ProviderAddDialog({
                           showAuth('login', row.id, category === 'subscription' ? 'oauth' : 'api_key')
                         }}
                       >
-                        {row.configured ? t('models.sdkManageAuth') : category === 'subscription' ? t('models.sdkSignInOAuth') : t('models.sdkSignIn')}
+                        {category === 'subscription' ? t('models.sdkSignInOAuth') : t('models.sdkAddProvider')}
                       </button>
                     </div>
                   ))}

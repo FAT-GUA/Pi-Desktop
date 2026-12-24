@@ -1253,7 +1253,10 @@
     "authProvidersLoading": "Loading…",
     "sdkReloginOAuth": "Sign in again",
     "sdkSetApiKey": "Set key",
-    "sdkReplaceApiKey": "Replace key"
+    "sdkReplaceApiKey": "Replace key",
+    "sdkAddProvider": "Add",
+    "addedProvidersTitle": "Added providers",
+    "addedProvidersDescription": "All added custom providers, subscriptions and API key providers."
   },
   "prompts": {
     "title": "Prompts & Context",
