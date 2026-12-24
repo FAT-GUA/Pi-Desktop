@@ -133,7 +133,6 @@ export function ProviderAuthDialog({ providerId, authType, onClose }: { provider
   const [flow, setFlow] = useState<{ loginId: string; provider: string; events: LoginEvent[]; prompt: Step | null } | null>(null)
   const liveRef = useRef<string | null>(null)
   const autoStartedRef = useRef(false)
-  const openedUrlRef = useRef<string | null>(null)
 
   const load = useCallback(async () => {
     const res = await ipcClient.invoke('auth.providers').catch((e: unknown) => ({ ok: false, error: String(e) }))
@@ -201,18 +200,6 @@ export function ProviderAuthDialog({ providerId, authType, onClose }: { provider
     autoStartedRef.current = true
     void start(row, authType)
   }, [providerId, authType, rows, flow, start, t])
-
-  // For OAuth flows, open the browser automatically on the first authorization URL.
-  useEffect(() => {
-    if (!flow) return
-    for (const event of flow.events) {
-      if (event.type === 'auth_url' && openedUrlRef.current !== event.url) {
-        openedUrlRef.current = event.url
-        openUrl(event.url)
-        break
-      }
-    }
-  }, [flow])
 
   const respond = (value: string | null) => {
     if (!flow?.prompt || flow.prompt.kind !== 'prompt') return
