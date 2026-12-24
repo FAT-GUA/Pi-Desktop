@@ -300,7 +300,7 @@ describe('ModelsSettingsPanel save', () => {
     expect((await screen.findAllByText('custom')).length).toBeGreaterThan(0)
     expect(screen.getAllByText('store-only').length).toBeGreaterThan(0)
     expect(screen.getByTestId('sdk-provider-section')).toHaveTextContent(/read-only/i)
-    expect(screen.getByText(/OAuth.*stored/i)).toBeTruthy()
+    expect(screen.getAllByText(/OAuth.*stored/i).length).toBeGreaterThan(0)
     expect(getRequest('pi.models.set')).toEqual([])
   })
 
