@@ -982,7 +982,7 @@
     "fetchModels": "Fetch models",
     "fetching": "Fetching…",
     "manualAdd": "Add manually",
-    "batchAddBtn": "Batch",
+    "batchAddBtn": "Manual batch add",
     "autocompletePlaceholder": "Type model name to autocomplete (models.dev / endpoint / SDK)…",
     "autocompleteEmptyHint": "Type a model name above and press Enter (auto-fills context & pricing), or click Fetch models",
     "addCustomInline": "Add custom model \"{{id}}\"",

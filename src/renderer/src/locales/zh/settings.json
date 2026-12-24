@@ -982,7 +982,7 @@
     "fetchModels": "拉取模型",
     "fetching": "拉取中…",
     "manualAdd": "手动添加",
-    "batchAddBtn": "批量",
+    "batchAddBtn": "手动批量添加",
     "autocompletePlaceholder": "输入模型名自动联想（支持 models.dev / 接口拉取 / SDK）…",
     "autocompleteEmptyHint": "在上方输入模型名回车添加（自动匹配上下文与定价），或点「拉取模型」",
     "addCustomInline": "添加自定义模型「{{id}}」",

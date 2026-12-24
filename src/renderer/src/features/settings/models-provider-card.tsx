@@ -84,7 +84,7 @@ export function ModelsProviderCard({
   onAddAllNew: () => void
   onUpdateModel: (modelId: string, patch: Partial<LocalModelEntry>) => void
   onRemoveModel: (modelId: string) => void
-  onRenameModel?: (oldId: string, nextId: string) => boolean
+  onRenameModel?: (oldId: string, nextId: string, index: number) => boolean
   sdkModels?: ModelInfo[]
 }) {
   const { t } = useTranslation('settings')
@@ -413,7 +413,7 @@ export function ModelsProviderCard({
                               : undefined
                           }
                           onRemove={() => onRemoveModel(m.id)}
-                          onRename={onRenameModel ? (nextId) => onRenameModel(m.id, nextId) : undefined}
+                          onRename={onRenameModel ? (nextId) => onRenameModel(m.id, nextId, modelIndex) : undefined}
                           enabled={providerEnabled && !visibility.disabledModels.includes(`${pid}\u0000${m.id}`)}
                           enabledDisabled={!providerEnabled}
                           onToggleEnabled={(next) => visibility.setModelEnabled(pid, m.id, next)}

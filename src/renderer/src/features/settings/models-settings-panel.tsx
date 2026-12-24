@@ -490,15 +490,21 @@ export function ModelsSettingsPanel() {
     toast.success(t('models.addedModels', { count: toAdd.length }))
   }
 
-  const renameModelEntry = (providerId: string, oldId: string, nextId: string): boolean => {
+  const renameModelEntry = (providerId: string, oldId: string, nextId: string, index?: number): boolean => {
     if (!nextId || /\s/.test(nextId)) return false
     const prov = draft?.providers?.[providerId]
     if (!prov?.models) return false
-    if (oldId === nextId) return true
-    if (prov.models.some((m) => m.id === nextId)) return false
+    const targetIndex = typeof index === 'number' && prov.models[index] && prov.models[index].id === oldId
+      ? index
+      : prov.models.findIndex((m) => m.id === oldId)
+    if (targetIndex < 0) return false
+    if (prov.models[targetIndex].id === nextId) return true
+    // Only compare against OTHER entries so an existing duplicate can still be resolved.
+    if (prov.models.some((m, i) => i !== targetIndex && m.id === nextId)) return false
     patchDraft((c) => {
       const target = c.providers[providerId]
-      target.models = (target.models || []).map((m) => (m.id === oldId ? { ...m, id: nextId } : m))
+      if (!target.models?.[targetIndex]) return
+      target.models = target.models.map((m, i) => (i === targetIndex ? { ...m, id: nextId } : m))
     })
     return true
   }
@@ -726,7 +732,7 @@ export function ModelsSettingsPanel() {
                   onAddAllNew={() => addAllNewToLocal(pid)}
                   onUpdateModel={(modelId, patch) => updateModelEntry(pid, modelId, patch)}
                   onRemoveModel={(modelId) => removeModel(pid, modelId)}
-                  onRenameModel={(oldId, nextId) => renameModelEntry(pid, oldId, nextId)}
+                  onRenameModel={(oldId, nextId, index) => renameModelEntry(pid, oldId, nextId, index)}
                   sdkModels={settingsModels}
                 />
               )
