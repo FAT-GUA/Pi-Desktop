@@ -391,12 +391,12 @@ export function ModelsProviderCard({
 
               {modelCount > 0 ? (
                 <div className="space-y-1.5">
-                  {models.map((m) => {
-                    const rowKey = `${pid}\0${m.id}`
+                  {models.map((m, modelIndex) => {
+                    const rowKey = `${pid}\0#${modelIndex}`
                     const rowExpanded = expandedLocalModel[rowKey] === true
                     const matchedSpec = matchedSpecsByModelId.get(m.id) ?? null
                     return (
-                      <div key={m.id} className={rowExpanded ? undefined : 'settings-virtual-row settings-virtual-row-sm'}>
+                      <div key={`${pid}-${modelIndex}`} className={rowExpanded ? undefined : 'settings-virtual-row settings-virtual-row-sm'}>
                         <ModelEntryEditor
                           model={m}
                           expanded={rowExpanded}

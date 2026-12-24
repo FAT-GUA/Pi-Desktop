@@ -490,7 +490,9 @@ export function ModelsSettingsPanel() {
     toast.success(t('models.addedModels', { count: toAdd.length }))
   }
 
-  const renameModelEntry = (providerId: string, oldId: string, nextId: string): boolean => {
+  const renameModelEntry = (providerId: string, oldId: string, rawNextId: string): boolean => {
+    const nextId = rawNextId.trim()
+    if (!nextId || /[\s\u0000-\u001f]/.test(rawNextId)) return false
     const prov = draft?.providers?.[providerId]
     if (!prov?.models) return false
     if (oldId === nextId) return true
@@ -498,14 +500,6 @@ export function ModelsSettingsPanel() {
     patchDraft((c) => {
       const target = c.providers[providerId]
       target.models = (target.models || []).map((m) => (m.id === oldId ? { ...m, id: nextId } : m))
-    })
-    setExpandedLocalModel((prev) => {
-      const from = `${providerId}\u0000${oldId}`
-      const to = `${providerId}\u0000${nextId}`
-      if (!(from in prev)) return prev
-      const next = { ...prev, [to]: prev[from] }
-      delete next[from]
-      return next
     })
     return true
   }

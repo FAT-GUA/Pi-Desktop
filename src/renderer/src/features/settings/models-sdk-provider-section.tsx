@@ -161,8 +161,10 @@ export function ModelsSdkProviderSection({
             visibility.setModelEnabled(providerId, id, false)
             visibility.removeModelFromAdded(providerId, id)
           }
-          const renameModel = (oldId: string, nextId: string): boolean => {
-            if (!nextId || nextId === oldId || /[\s\u0000-\u001f]/.test(nextId)) return false
+          const renameModel = (oldId: string, rawNextId: string): boolean => {
+            const nextId = rawNextId.trim()
+            if (!nextId || /[\s\u0000-\u001f]/.test(rawNextId)) return false
+            if (nextId === oldId) return true
             if ((modelsByProvider[providerId] || []).some((m) => m.id === nextId)) return false
             if ((config?.models || []).some((m) => m.id === nextId)) return false
             const prevDefs = (config?.models || []) as LocalModelEntry[]
@@ -326,8 +328,8 @@ export function ModelsSdkProviderSection({
                 />
                 <ProviderUsageSummary providerId={providerId} enabled />
                 <div className="space-y-1.5">
-                  {activeModels.map((model) => {
-                    const rowKey = `${providerId}\u0000${model.id}`
+                  {activeModels.map((model, modelIndex) => {
+                    const rowKey = `${providerId}\u0000#${modelIndex}`
                     const rowExpanded = expandedModels[rowKey] === true
                     const override = overrides[model.id] || {}
                     const matchedSpec = resolveUpstreamModelSpec(catalogSnapshot, model.id, { providerId, baseUrl: remoteInfo?.baseUrl })
@@ -354,7 +356,7 @@ export function ModelsSdkProviderSection({
                     const modelEnabled = !disabledModels.includes(modelKey(providerId, model.id))
                     const effective = providerEnabled && modelEnabled
                     return (
-                      <div key={model.id} className={rowExpanded ? undefined : 'settings-virtual-row settings-virtual-row-sm'}>
+                      <div key={`${providerId}-${modelIndex}`} className={rowExpanded ? undefined : 'settings-virtual-row settings-virtual-row-sm'}>
                         <ModelEntryEditor
                           model={entry}
                           expanded={rowExpanded}

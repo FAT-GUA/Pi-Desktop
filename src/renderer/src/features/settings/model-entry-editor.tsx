@@ -149,10 +149,12 @@ export function ModelEntryEditor({
     setIdDraft(value)
   }
   const commitId = () => {
-    const next = idDraftRef.current.trim()
-    if (!next || next === model.id) { updateIdDraft(model.id); return }
-    if (/[\s\u0000-\u001f]/.test(next)) { updateIdDraft(model.id); return }
-    const ok = onRename?.(next)
+    const trimmed = idDraftRef.current.trim()
+    if (!trimmed || trimmed === model.id) {
+      updateIdDraft(model.id)
+      return
+    }
+    const ok = onRename?.(trimmed)
     if (ok === false) updateIdDraft(model.id)
   }
   const input = Array.isArray(model.input) ? model.input : ['text']
@@ -227,25 +229,9 @@ export function ModelEntryEditor({
             strokeWidth={2}
             data-open={expanded}
           />
-          {onRename ? (
-            <input
-              value={idDraft}
-              onChange={(e) => updateIdDraft(e.target.value)}
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => {
-                e.stopPropagation()
-                if (e.key === 'Enter') { e.preventDefault(); commitId(); (e.currentTarget as HTMLInputElement).blur() }
-                else if (e.key === 'Escape') { updateIdDraft(model.id); (e.currentTarget as HTMLInputElement).blur() }
-              }}
-              onBlur={commitId}
-              aria-label={t('models.modelId')}
-              className="min-w-0 max-w-[260px] flex-1 truncate rounded border border-transparent bg-transparent px-1 py-0.5 font-mono text-[12.5px] font-medium text-foreground hover:border-border focus:border-primary/60 focus:outline-none"
-            />
-          ) : (
-            <span className="truncate font-mono text-[12.5px] font-medium text-foreground" title={model.id}>
-              {model.id}
-            </span>
-          )}
+          <span className="truncate font-mono text-[12.5px] font-medium text-foreground" title={model.id}>
+            {model.id}
+          </span>
           {model.name && model.name !== model.id ? (
             <span className="hidden truncate text-[12px] text-foreground-secondary md:inline">
               {model.name}
