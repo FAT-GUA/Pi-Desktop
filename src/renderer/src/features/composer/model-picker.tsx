@@ -68,6 +68,7 @@ export function ModelPicker() {
   const [pendingModel, setPendingModel] = useState<string | null>(null)
   const [recents, setRecents] = useState<string[]>(() => readRecentModels())
   const [activeIndex, setActiveIndex] = useState(-1)
+  const [keyboardNav, setKeyboardNav] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
 
   const [loading, setLoading] = useState(() => isAvailableModelsPending())
@@ -94,6 +95,7 @@ export function ModelPicker() {
     setExpanded({})
     setRecents(readRecentModels())
     setActiveIndex(-1)
+    setKeyboardNav(false)
     void loadModelThinkingBindings()
     void reload()
     const unsub = onAppEvent((event) => {
@@ -197,11 +199,14 @@ export function ModelPicker() {
     [recentRows, groups, expanded, searching],
   )
 
-  useEffect(() => setActiveIndex(-1), [query])
   useEffect(() => {
-    if (activeIndex < 0) return
+    setActiveIndex(-1)
+    setKeyboardNav(false)
+  }, [query])
+  useEffect(() => {
+    if (activeIndex < 0 || !keyboardNav) return
     listRef.current?.querySelector('[data-nav-active]')?.scrollIntoView({ block: 'nearest' })
-  }, [activeIndex])
+  }, [activeIndex, keyboardNav])
 
   if (!open) return null
 
@@ -209,13 +214,14 @@ export function ModelPicker() {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       if (navRows.length === 0) return
+      setKeyboardNav(true)
       setActiveIndex((i) => {
         if (i < 0) return e.key === 'ArrowDown' ? 0 : navRows.length - 1
         return (i + (e.key === 'ArrowDown' ? 1 : -1) + navRows.length) % navRows.length
       })
     } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault()
-      const row = navRows[activeIndex]
+      const row = keyboardNav ? navRows[activeIndex] : navRows[activeIndex]
       if (row && pendingModel === null) void pick(row)
     }
   }
@@ -224,13 +230,18 @@ export function ModelPicker() {
     const key = `${m.provider}/${m.id}`
     const active = currentModel === key
     const pending = pendingModel === key
-    const focused = navIndex === activeIndex
+    const focused = keyboardNav && navIndex === activeIndex
     return (
       <button
         key={`${indent ? 'g' : 'r'}:${key}`}
         type="button"
         onClick={() => pick(m)}
-        onMouseMove={() => setActiveIndex(navIndex)}
+        onMouseMove={() => {
+          if (keyboardNav) {
+            setKeyboardNav(false)
+            setActiveIndex(-1)
+          }
+        }}
         disabled={pendingModel !== null}
         aria-busy={pending}
         data-nav-active={focused || undefined}
@@ -238,7 +249,7 @@ export function ModelPicker() {
           'picker-row flex w-full items-center gap-2 py-1.5 pr-3 text-left disabled:cursor-wait disabled:opacity-70',
           indent ? 'pl-8' : 'pl-3',
           focused && 'bg-[var(--bg-hover)]',
-          active && 'bg-[var(--bg-active)]',
+          active && 'font-medium text-foreground',
         )}
       >
         <div className="min-w-0 flex-1">
@@ -286,7 +297,10 @@ export function ModelPicker() {
         </div>
       </div>
 
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-1" onMouseLeave={() => setActiveIndex(-1)}>
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-1" onMouseLeave={() => {
+          setActiveIndex(-1)
+          setKeyboardNav(false)
+        }}>
         {filtered.length === 0 && (
           <div className="flex items-center justify-center gap-1.5 px-4 py-6 text-center text-[12px] text-muted-foreground/50">
             {models.length > 0 ? (
