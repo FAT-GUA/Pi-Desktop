@@ -1256,7 +1256,8 @@
     "addedProvidersTitle": "已添加的供应商",
     "addedProvidersDescription": "所有已添加的自定义、订阅服务和 API Key 供应商。",
     "toggleProviderLabel": "启用或关闭供应商 {{name}}",
-    "toggleModelLabel": "启用或关闭模型 {{id}}"
+    "toggleModelLabel": "启用或关闭模型 {{id}}",
+    "addProviderTypeLabel": "添加方式"
   },
   "prompts": {
     "title": "提示词与上下文",

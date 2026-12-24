@@ -196,7 +196,7 @@ export function ProviderAddDialog({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11.5px] font-medium text-foreground-secondary">
-                {t('models.presetPickerLabel')}
+                {t('models.addProviderTypeLabel')}
               </span>
               <div className="flex items-center gap-0.5">
                 {(['custom', 'subscription', 'apikey'] as const).map((cat) => (
@@ -217,30 +217,7 @@ export function ProviderAddDialog({
               </div>
             </div>
 
-            {category === 'custom' ? (
-              <div className="studio-thin-scroll flex max-h-[116px] flex-wrap gap-1.5 overflow-y-auto pt-0.5">
-                {filteredPresets.map((preset) => {
-                  const active = selectedPreset.id === preset.id
-                  const label = presetLabel(preset, t)
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => applyTemplate(preset)}
-                      className={cn(
-                        'inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[12px] transition-colors',
-                        active
-                          ? 'border-primary/55 bg-primary/10 font-medium text-foreground'
-                          : 'border-border/65 bg-background text-foreground-secondary hover:bg-[var(--bg-hover)] hover:text-foreground',
-                      )}
-                    >
-                      <ProviderAvatar preset={preset} label={label} />
-                      <span>{label}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            ) : (
+            {category !== 'custom' ? (
               <div className="studio-thin-scroll max-h-[260px] space-y-1 overflow-y-auto pt-0.5">
                 {(category === 'subscription'
                   ? authRows.filter((row) => !!row.oauth && !existingProviders[row.id] && !row.configured)
@@ -277,7 +254,7 @@ export function ProviderAddDialog({
                   <div className="px-2 py-4 text-center text-[12px] text-muted-foreground">{t('models.authProvidersLoading')}</div>
                 ) : null}
               </div>
-            )}
+            ) : null}
           </div>
 
           {category === 'custom' ? (
