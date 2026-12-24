@@ -40,22 +40,41 @@ export function ThinkingLevelControls() {
     return subscribeModelThinkingBindings(() => setBound(boundThinkingLevelFor(model)))
   }, [model])
 
-  const supported = (level: string) => !available || available.length === 0 || available.includes(level)
-  const usable = THINKING_LEVELS.map((level) => supported(level))
-  const shown = preview ?? current
-  const shownIndex = Math.max(0, THINKING_LEVELS.indexOf(shown as (typeof THINKING_LEVELS)[number]))
-  const pct = (i: number) => `${(i / (THINKING_LEVELS.length - 1)) * 100}%`
+  // The slider shows exactly the levels this model supports (from the model's
+  // configured thinkingLevelMap as reported by the runtime), never levels the
+  // model configuration does not have.
+  const levels = available && available.length > 0
+    ? THINKING_LEVELS.filter((level) => available.includes(level))
+    : [...THINKING_LEVELS]
+  const levelList = levels.length > 0 ? levels : [...THINKING_LEVELS]
+  const currentSupported = current && levelList.includes(current as (typeof THINKING_LEVELS)[number])
+    ? current
+    : (() => {
+        const currentIdx = THINKING_LEVELS.indexOf(current as (typeof THINKING_LEVELS)[number])
+        const start = Math.max(0, currentIdx)
+        for (let i = start; i < THINKING_LEVELS.length; i++) {
+          if (levelList.includes(THINKING_LEVELS[i])) return THINKING_LEVELS[i]
+        }
+        for (let i = start - 1; i >= 0; i--) {
+          if (levelList.includes(THINKING_LEVELS[i])) return THINKING_LEVELS[i]
+        }
+        return levelList[0]
+      })()
+  const usable = levelList.map(() => true)
+  const shown = preview && levelList.includes(preview as (typeof THINKING_LEVELS)[number]) ? preview : currentSupported
+  const shownIndex = Math.max(0, levelList.indexOf(shown as (typeof THINKING_LEVELS)[number]))
+  const pct = (i: number) => `${levelList.length <= 1 ? 0 : (i / (levelList.length - 1)) * 100}%`
 
   const commit = (level: string) => {
     setPreview(null)
-    if (level !== current && supported(level)) void applyThinkingLevel(level)
+    if (level !== current && levelList.includes(level as (typeof THINKING_LEVELS)[number])) void applyThinkingLevel(level)
   }
 
   const levelAt = (clientX: number): string | null => {
     const rect = trackRef.current?.getBoundingClientRect()
     if (!rect || rect.width === 0) return null
-    const i = nearestUsableStop((clientX - rect.left) / rect.width, THINKING_LEVELS.length, usable)
-    return i < 0 ? null : THINKING_LEVELS[i]
+    const i = nearestUsableStop((clientX - rect.left) / rect.width, levelList.length, usable)
+    return i < 0 ? null : levelList[i]
   }
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -77,7 +96,7 @@ export function ThinkingLevelControls() {
   }
 
   const onSliderKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const i = THINKING_LEVELS.indexOf(current as (typeof THINKING_LEVELS)[number])
+    const i = levelList.indexOf(currentSupported as (typeof THINKING_LEVELS)[number])
     let next = -1
     if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = stepUsableStop(i, 1, usable)
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = stepUsableStop(i, -1, usable)
@@ -88,7 +107,7 @@ export function ThinkingLevelControls() {
       return
     } else return
     e.preventDefault()
-    if (next >= 0) commit(THINKING_LEVELS[next])
+    if (next >= 0) commit(levelList[next])
   }
 
   const toggleBinding = async (next: boolean) => {
@@ -127,7 +146,7 @@ export function ThinkingLevelControls() {
             tabIndex={0}
             aria-label={t('composer:thinkingPicker.title')}
             aria-valuemin={0}
-            aria-valuemax={THINKING_LEVELS.length - 1}
+            aria-valuemax={Math.max(0, levelList.length - 1)}
             aria-valuenow={shownIndex}
             aria-valuetext={formatThinkingChip(shown)}
             onKeyDown={onSliderKeyDown}
@@ -143,7 +162,7 @@ export function ThinkingLevelControls() {
             <div ref={trackRef} className="absolute inset-x-1.5 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-foreground/10">
               <div className="thinking-slider-fill absolute inset-y-0 left-0 rounded-full bg-foreground/65" style={{ width: pct(shownIndex) }} />
               {/* Stops ahead of the value only; the filled part stays one clean line. */}
-              {THINKING_LEVELS.map((level, i) =>
+              {levelList.map((level, i) =>
                 i <= shownIndex && usable[i] ? null : (
                   <span
                     key={level}
@@ -162,15 +181,10 @@ export function ThinkingLevelControls() {
             </div>
           </div>
           <div className="mt-0.5 flex justify-between text-[10px] text-muted-foreground/50">
-            <span>{formatThinkingChip('off')}</span>
-            <span>{formatThinkingChip('max')}</span>
+            <span>{formatThinkingChip(levelList[0])}</span>
+            <span>{formatThinkingChip(levelList[levelList.length - 1])}</span>
           </div>
-          {/* Only a level the model lacks gets a note; the level names speak for themselves. */}
-          {supported(shown) ? (
-            <div className="h-2" />
-          ) : (
-            <div className="mb-2 mt-1.5 truncate text-[11px] text-muted-foreground/75">{t('composer:thinkingPicker.unsupported')}</div>
-          )}
+          <div className="h-2" />
         </div>
 
         <div
