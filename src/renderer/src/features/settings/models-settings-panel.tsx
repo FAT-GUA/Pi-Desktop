@@ -490,9 +490,8 @@ export function ModelsSettingsPanel() {
     toast.success(t('models.addedModels', { count: toAdd.length }))
   }
 
-  const renameModelEntry = (providerId: string, oldId: string, rawNextId: string): boolean => {
-    const nextId = rawNextId.trim()
-    if (!nextId || /[\s\u0000-\u001f]/.test(rawNextId)) return false
+  const renameModelEntry = (providerId: string, oldId: string, nextId: string): boolean => {
+    if (!nextId || /\s/.test(nextId)) return false
     const prov = draft?.providers?.[providerId]
     if (!prov?.models) return false
     if (oldId === nextId) return true

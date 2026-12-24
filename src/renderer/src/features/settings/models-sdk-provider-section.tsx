@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Trash2 } from '@renderer/components/icons'
 import { notifyProviderAuthChanged, showAuth } from '@renderer/features/cli/cli-actions'
@@ -72,6 +72,8 @@ export function ModelsSdkProviderSection({
   const disabledProviders = visibility.disabledProviders
   const disabledModels = visibility.disabledModels
   const addedProviderModels = visibility.addedProviderModels
+  const renameStateRef = useRef<Record<string, Record<string, { originId: string; wasDef: boolean }>>>({})
+  const rowOrderRef = useRef<Record<string, Record<string, number>>>({})
 
   const authOf = (id: string) => modelsByProvider[id]?.find((model) => model.auth)?.auth
   const configuredIds = useMemo(
@@ -127,9 +129,13 @@ export function ModelsSdkProviderSection({
               }) as unknown as ModelInfo & { _fromCatalog?: boolean }),
           ]
           const addedSet = new Set(addedProviderModels[providerId] || [])
-          const activeModels = combined.filter(
-            (m) => addedSet.has(m.id) && !disabledModels.includes(modelKey(providerId, m.id)),
-          )
+          const providerOrder = (rowOrderRef.current[providerId] ||= {})
+          combined.forEach((m, i) => {
+            if (providerOrder[m.id] === undefined) providerOrder[m.id] = i
+          })
+          const activeModels = combined
+            .filter((m) => addedSet.has(m.id) && !disabledModels.includes(modelKey(providerId, m.id)))
+            .sort((a, b) => (providerOrder[a.id] ?? 9999) - (providerOrder[b.id] ?? 9999))
           const localIds = new Set(activeModels.map((m) => m.id))
           const remoteInfo = remoteCatalog[providerId]
           const snap = useUpstreamModelCatalogStore.getState().snapshot
@@ -161,25 +167,73 @@ export function ModelsSdkProviderSection({
             visibility.setModelEnabled(providerId, id, false)
             visibility.removeModelFromAdded(providerId, id)
           }
-          const renameModel = (oldId: string, rawNextId: string): boolean => {
-            const nextId = rawNextId.trim()
-            if (!nextId || /[\s\u0000-\u001f]/.test(rawNextId)) return false
+          const renameModel = (oldId: string, nextId: string): boolean => {
+            if (!nextId || /\s/.test(nextId)) return false
             if (nextId === oldId) return true
-            if ((modelsByProvider[providerId] || []).some((m) => m.id === nextId)) return false
-            if ((config?.models || []).some((m) => m.id === nextId)) return false
+            const modelsByProv = modelsByProvider[providerId] || []
             const prevDefs = (config?.models || []) as LocalModelEntry[]
+            const originMap = (renameStateRef.current[providerId] ||= {})
+            const orderMap = (rowOrderRef.current[providerId] ||= {})
+            const currentMeta = originMap[oldId]
             const oldDef = prevDefs.find((m) => m.id === oldId)
-            if (oldDef) {
+            const oldCatalog = modelsByProv.find((m) => m.id === oldId)
+            const originId = currentMeta?.originId || oldId
+            const wasDef = currentMeta?.wasDef ?? Boolean(oldDef)
+
+            // Duplicate check against all other catalog / local definitions (allow reverting to origin).
+            const collides = (id: string) =>
+              (id === oldId ? false : (
+                modelsByProv.some((m) => m.id === id) && id !== originId ||
+                prevDefs.some((m) => m.id === id && m.id !== oldId && m.id !== originId)
+              ))
+            if (collides(nextId)) return false
+
+            const moveDefId = (fromId: string, toId: string, cfg: PiModelsProviderConfig) => {
+              if (!fromId || fromId === toId) return
+              if (cfg.models) {
+                cfg.models = cfg.models.map((m) => (m.id === fromId ? { ...m, id: toId } : m))
+              }
+              const ov = { ...(cfg.modelOverrides || {}) } as Record<string, unknown>
+              if (ov[fromId] !== undefined) {
+                ov[toId] = ov[fromId]
+                delete ov[fromId]
+                cfg.modelOverrides = ov as never
+              }
+            }
+
+            const isRevert = nextId === originId
+            if (isRevert && !wasDef) {
+              // Original was a catalog model: remove the temporary renamed definition and restore added list.
               onUpdateProviderConfig?.(providerId, (cfg) => {
-                cfg.models = (cfg.models || []).map((m) => (m.id === oldId ? { ...m, id: nextId } : m))
+                if (cfg.models) {
+                  const next = (cfg.models as LocalModelEntry[]).filter((m) => m.id !== oldId)
+                  if (next.length) cfg.models = next
+                  else delete cfg.models
+                }
                 const ov = { ...(cfg.modelOverrides || {}) } as Record<string, unknown>
-                if (ov[oldId] !== undefined) { ov[nextId] = ov[oldId]; delete ov[oldId]; cfg.modelOverrides = ov as never }
+                if (ov[oldId] !== undefined) {
+                  ov[originId] = ov[oldId]
+                  delete ov[oldId]
+                  cfg.modelOverrides = ov as never
+                }
               })
+              const curAdded = addedProviderModels[providerId] || []
+              const nextAdded = curAdded.filter((id) => id !== oldId)
+              if (!nextAdded.includes(originId)) nextAdded.push(originId)
+              visibility.setAddedModels(providerId, nextAdded)
+              delete originMap[oldId]
+              delete orderMap[oldId]
+              return true
+            }
+
+            if (oldDef || wasDef) {
+              // Local definition: rename it in place.
+              onUpdateProviderConfig?.(providerId, (cfg) => moveDefId(oldId, nextId, cfg))
             } else {
-              const oldCatalog = activeModels.find((m) => m.id === oldId)
-              if (!oldCatalog) return false
-              const baseUrl = oldCatalog.baseUrl || remoteInfo?.baseUrl || config?.baseUrl
-              const api = oldCatalog.api || remoteInfo?.api || config?.api
+              const catalogModel = oldCatalog || activeModels.find((m) => m.id === oldId)
+              if (!catalogModel) return false
+              const baseUrl = catalogModel.baseUrl || remoteInfo?.baseUrl || config?.baseUrl
+              const api = catalogModel.api || remoteInfo?.api || config?.api
               if (!baseUrl) {
                 toast.error(t('models.renameModelNeedBaseUrl'))
                 return false
@@ -188,13 +242,13 @@ export function ModelsSdkProviderSection({
               const newDef = {
                 ...override,
                 id: nextId,
-                name: (override.name as string | undefined) || oldCatalog.name,
-                api: api || oldCatalog.api,
+                name: (override.name as string | undefined) || catalogModel.name,
+                api: api || catalogModel.api,
                 baseUrl,
-                reasoning: (override.reasoning as boolean | undefined) ?? oldCatalog.reasoning,
-                input: (override.input as LocalModelEntry['input'] | undefined) ?? (oldCatalog.input as LocalModelEntry['input'] | undefined),
-                contextWindow: (override.contextWindow as number | undefined) ?? (oldCatalog.contextWindow || undefined),
-                maxTokens: (override.maxTokens as number | undefined) ?? (oldCatalog.maxOutput || undefined),
+                reasoning: (override.reasoning as boolean | undefined) ?? catalogModel.reasoning,
+                input: (override.input as LocalModelEntry['input'] | undefined) ?? (catalogModel.input as LocalModelEntry['input'] | undefined),
+                contextWindow: (override.contextWindow as number | undefined) ?? (catalogModel.contextWindow || undefined),
+                maxTokens: (override.maxTokens as number | undefined) ?? (catalogModel.maxOutput || undefined),
               } as LocalModelEntry
               onUpdateProviderConfig?.(providerId, (cfg) => {
                 cfg.models = [...(cfg.models || []), newDef]
@@ -202,8 +256,15 @@ export function ModelsSdkProviderSection({
                 if (ov[oldId] !== undefined) { ov[nextId] = ov[oldId]; delete ov[oldId]; cfg.modelOverrides = ov as never }
               })
             }
-            const cur = addedProviderModels[providerId] || []
-            visibility.setAddedModels(providerId, [...cur.filter((id) => id !== oldId), nextId])
+            const curAdded = addedProviderModels[providerId] || []
+            const nextAdded = curAdded.filter((id) => id !== oldId)
+            if (!nextAdded.includes(nextId)) nextAdded.push(nextId)
+            visibility.setAddedModels(providerId, nextAdded)
+            // Preserve the row's display position so typing doesn't move/unmount the input.
+            if (orderMap[oldId] !== undefined) orderMap[nextId] = orderMap[oldId]
+            delete orderMap[oldId]
+            if (!isRevert) originMap[nextId] = { originId, wasDef }
+            delete originMap[oldId]
             return true
           }
           const fetchRemote = () => {

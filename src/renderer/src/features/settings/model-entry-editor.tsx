@@ -138,25 +138,6 @@ export function ModelEntryEditor({
 }) {
   const { t } = useTranslation('settings')
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  const [idDraft, setIdDraft] = useState(model.id)
-  const idDraftRef = useRef(model.id)
-  useEffect(() => {
-    setIdDraft(model.id)
-    idDraftRef.current = model.id
-  }, [model.id])
-  const updateIdDraft = (value: string) => {
-    idDraftRef.current = value
-    setIdDraft(value)
-  }
-  const commitId = () => {
-    const trimmed = idDraftRef.current.trim()
-    if (!trimmed || trimmed === model.id) {
-      updateIdDraft(model.id)
-      return
-    }
-    const ok = onRename?.(trimmed)
-    if (ok === false) updateIdDraft(model.id)
-  }
   const input = Array.isArray(model.input) ? model.input : ['text']
   const hasImage = input.includes('image')
   const cost = (model.cost ?? {}) as Record<string, unknown>
@@ -305,14 +286,8 @@ export function ModelEntryEditor({
                   {onRename ? (
                     <input
                       className={cn(fieldCls, 'font-mono')}
-                      value={idDraft}
-                      onChange={(e) => updateIdDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        e.stopPropagation()
-                        if (e.key === 'Enter') { e.preventDefault(); commitId(); (e.currentTarget as HTMLInputElement).blur() }
-                        else if (e.key === 'Escape') { updateIdDraft(model.id); (e.currentTarget as HTMLInputElement).blur() }
-                      }}
-                      onBlur={commitId}
+                      value={model.id}
+                      onChange={(e) => onRename(e.target.value)}
                       aria-label={t('models.modelId')}
                     />
                   ) : (
