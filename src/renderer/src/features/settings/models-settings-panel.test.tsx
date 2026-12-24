@@ -111,10 +111,10 @@ describe('ModelsSettingsPanel save', () => {
 
     const userSection = await screen.findByTestId('user-provider-section')
     const sdkSection = screen.getByTestId('sdk-provider-section')
-    expect(userSection).toHaveTextContent(/User-configured providers/i)
+    expect(userSection).toHaveTextContent(/Custom providers/i)
     expect(userSection).toHaveTextContent(/Original provider/i)
     expect(userSection).toContainElement(screen.getByRole('button', { name: /Add Provider/i }))
-    expect(sdkSection).toHaveTextContent(/Active Pi SDK providers/i)
+    expect(sdkSection).toHaveTextContent(/Subscriptions & API keys/i)
     expect(sdkSection).toHaveTextContent('store-only')
     expect(sdkSection).not.toContainElement(screen.getByRole('button', { name: /Add Provider/i }))
   })

@@ -1057,7 +1057,7 @@
     "userProvidersDescription": "User-defined providers in models.json · {{count}}",
     "userProvidersEmpty": "No user provider yet. Start from a template or configure your own relay.",
     "sdkProvidersTitle": "Subscriptions & API keys",
-    "sdkProvidersDescription": "Built-in providers: sign in to subscriptions, add API keys, expand for models and usage · {{count}}",
+    "sdkProvidersDescription": "Built-in read-only catalog: sign in to subscriptions, add API keys, expand for models and usage · {{count}}",
     "sdkProvidersEmpty": "The active Pi SDK did not return a provider catalog.",
     "sdkFilterConfigured": "Configured {{count}}",
     "sdkFilterAll": "All {{count}}",

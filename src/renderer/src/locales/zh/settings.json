@@ -1057,7 +1057,7 @@
     "userProvidersDescription": "models.json 中自定义添加的供应商 · {{count}} 个",
     "userProvidersEmpty": "尚未添加用户供应商。可从模板创建，或配置自己的中转。",
     "sdkProvidersTitle": "订阅服务与 API Key",
-    "sdkProvidersDescription": "内置厂商：可登录订阅、填写 API 密钥，展开可查看模型与用量 · {{count}} 个",
+    "sdkProvidersDescription": "内置只读目录：可登录订阅、填写 API 密钥，展开可查看模型与用量 · {{count}} 个",
     "sdkProvidersEmpty": "当前 Pi SDK 未返回供应商目录。",
     "sdkFilterConfigured": "已配置 {{count}}",
     "sdkFilterAll": "全部 {{count}}",
