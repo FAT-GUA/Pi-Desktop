@@ -45,6 +45,7 @@ export function ModelsSdkProviderSection({
   const { t } = useTranslation('settings')
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
   const [expandedModels, setExpandedModels] = useState<Record<string, boolean>>({})
+  const [openProviders, setOpenProviders] = useState<Record<string, boolean>>({})
   const [refreshing, setRefreshing] = useState<string | null>(null)
   const visibility = useModelVisibility()
   const disabledProviders = visibility.disabledProviders
@@ -85,6 +86,11 @@ export function ModelsSdkProviderSection({
               key={providerId}
               className={cn('settings-provider-card settings-card group', !providerEnabled && 'opacity-70')}
               data-sdk-provider={providerId}
+              open={!!openProviders[providerId]}
+              onToggle={(e) => {
+                const isOpen = (e.currentTarget as HTMLDetailsElement).open
+                setOpenProviders((prev) => ({ ...prev, [providerId]: isOpen }))
+              }}
             >
               <summary className="settings-provider-header interactive-row flex w-full list-none items-center gap-3 px-3 py-2.5 text-left">
                 <ChevronRight className="settings-chevron h-3 w-3 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" strokeWidth={2} />
@@ -109,6 +115,7 @@ export function ModelsSdkProviderSection({
                   testId={`provider-enabled-${providerId}`}
                 />
               </summary>
+              {openProviders[providerId] ? (
               <div className="settings-expand-content space-y-3.5 border-t border-border/40 px-4 py-3.5">
                 <div className="space-y-2.5 border-b border-[var(--settings-divider)] pb-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -210,6 +217,7 @@ export function ModelsSdkProviderSection({
                   })}
                 </div>
               </div>
+              ) : null}
             </details>
           )
         })}
