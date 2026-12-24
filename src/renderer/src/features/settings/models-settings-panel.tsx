@@ -135,8 +135,10 @@ export function ModelsSettingsPanel() {
       const nextCfg = cloneConfig(cfg)
       const prevBaseline = baselineRef.current
       if (!prevBaseline || !configEqual(prevBaseline, nextCfg) || force) {
+        const nextDraft = cloneConfig(nextCfg)
+        draftRef.current = nextDraft
         setBaseline(nextCfg)
-        setDraft(cloneConfig(nextCfg))
+        setDraft(nextDraft)
       }
     }
     const keys = Object.keys(cfg.providers || {}).sort((a, b) => a.localeCompare(b))
@@ -212,6 +214,9 @@ export function ModelsSettingsPanel() {
       if (!prev) return prev
       const next = cloneConfig(prev)
       fn(next)
+      // Keep the ref synchronously in step so an in-flight background load can
+      // never mistake fresh edits for a clean draft and overwrite them.
+      draftRef.current = next
       notifySettingsDirtyChanged()
       return next
     })

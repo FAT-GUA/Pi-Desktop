@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, ChevronRight, Plus, Sparkles, Trash2 } from '@renderer/components/icons'
 import { Switch } from '@renderer/components/ui/switch'
 import { useTranslation } from 'react-i18next'
@@ -139,13 +139,21 @@ export function ModelEntryEditor({
   const { t } = useTranslation('settings')
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [idDraft, setIdDraft] = useState(model.id)
-  useEffect(() => setIdDraft(model.id), [model.id])
+  const idDraftRef = useRef(model.id)
+  useEffect(() => {
+    setIdDraft(model.id)
+    idDraftRef.current = model.id
+  }, [model.id])
+  const updateIdDraft = (value: string) => {
+    idDraftRef.current = value
+    setIdDraft(value)
+  }
   const commitId = () => {
-    const next = idDraft.trim()
-    if (!next || next === model.id) { setIdDraft(model.id); return }
-    if (/[\s\u0000-\u001f]/.test(next)) { setIdDraft(model.id); return }
+    const next = idDraftRef.current.trim()
+    if (!next || next === model.id) { updateIdDraft(model.id); return }
+    if (/[\s\u0000-\u001f]/.test(next)) { updateIdDraft(model.id); return }
     const ok = onRename?.(next)
-    if (ok === false) setIdDraft(model.id)
+    if (ok === false) updateIdDraft(model.id)
   }
   const input = Array.isArray(model.input) ? model.input : ['text']
   const hasImage = input.includes('image')
@@ -222,12 +230,12 @@ export function ModelEntryEditor({
           {onRename ? (
             <input
               value={idDraft}
-              onChange={(e) => setIdDraft(e.target.value)}
+              onChange={(e) => updateIdDraft(e.target.value)}
               onClick={(e) => e.stopPropagation()}
               onKeyDown={(e) => {
                 e.stopPropagation()
                 if (e.key === 'Enter') { e.preventDefault(); commitId(); (e.currentTarget as HTMLInputElement).blur() }
-                else if (e.key === 'Escape') { setIdDraft(model.id); (e.currentTarget as HTMLInputElement).blur() }
+                else if (e.key === 'Escape') { updateIdDraft(model.id); (e.currentTarget as HTMLInputElement).blur() }
               }}
               onBlur={commitId}
               aria-label={t('models.modelId')}
@@ -312,11 +320,11 @@ export function ModelEntryEditor({
                     <input
                       className={cn(fieldCls, 'font-mono')}
                       value={idDraft}
-                      onChange={(e) => setIdDraft(e.target.value)}
+                      onChange={(e) => updateIdDraft(e.target.value)}
                       onKeyDown={(e) => {
                         e.stopPropagation()
                         if (e.key === 'Enter') { e.preventDefault(); commitId(); (e.currentTarget as HTMLInputElement).blur() }
-                        else if (e.key === 'Escape') { setIdDraft(model.id); (e.currentTarget as HTMLInputElement).blur() }
+                        else if (e.key === 'Escape') { updateIdDraft(model.id); (e.currentTarget as HTMLInputElement).blur() }
                       }}
                       onBlur={commitId}
                       aria-label={t('models.modelId')}
