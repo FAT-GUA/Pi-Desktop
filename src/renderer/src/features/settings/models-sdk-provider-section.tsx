@@ -61,20 +61,6 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
                 label={t('models.toggleProviderLabel', { name: providerId })}
                 testId={`provider-enabled-${providerId}`}
               />
-              {auth?.supported !== false ? (
-                <button
-                  type="button"
-                  data-testid={`${isOAuth ? 'oauth' : 'api_key'}-provider-auth-btn-${providerId}`}
-                  className={cn(btnCompact, 'ml-1 shrink-0')}
-                  onClick={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    showAuth('login', providerId, isOAuth ? 'oauth' : 'api_key')
-                  }}
-                >
-                  {isOAuth ? t('models.sdkReloginOAuth') : t('models.sdkReplaceApiKey')}
-                </button>
-              ) : null}
             </summary>
             <div className="px-4 pb-3 pl-[54px]">
               <ProviderUsageSummary providerId={providerId} enabled />
@@ -98,7 +84,21 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
                   )
                 })}
               </ul>
-              <div className="mt-3 flex justify-end">
+              <div className="mt-3 flex items-center justify-between gap-2">
+                {auth?.supported !== false ? (
+                  <button
+                    type="button"
+                    data-testid={`${isOAuth ? 'oauth' : 'api_key'}-provider-auth-btn-${providerId}`}
+                    className={cn(btnCompact, 'shrink-0')}
+                    onClick={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      showAuth('login', providerId, isOAuth ? 'oauth' : 'api_key')
+                    }}
+                  >
+                    {isOAuth ? t('models.sdkReloginOAuth') : t('models.sdkReplaceApiKey')}
+                  </button>
+                ) : <span />}
                 <button
                   type="button"
                   data-testid={`provider-delete-btn-${providerId}`}
