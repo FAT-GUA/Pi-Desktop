@@ -286,15 +286,23 @@ export function ModelsSdkProviderSection({
                     const rowExpanded = expandedModels[rowKey] === true
                     const override = overrides[model.id] || {}
                     const matchedSpec = resolveUpstreamModelSpec(catalogSnapshot, model.id, { providerId, baseUrl: remoteInfo?.baseUrl })
-                    const entry = {
+                    const baseEntry = {
                       ...model,
                       ...override,
                       id: model.id,
                       name: (override.name as string | undefined) ?? model.name ?? model.id,
-                      reasoning: (override.reasoning as boolean | undefined) ?? model.reasoning ?? false,
-                      input: (override.input as LocalModelEntry['input'] | undefined) ?? (model.input as LocalModelEntry['input'] | undefined) ?? ['text'],
+                      reasoning: (override.reasoning as boolean | undefined) ?? model.reasoning,
+                      input: (override.input as LocalModelEntry['input'] | undefined) ?? (model.input as LocalModelEntry['input'] | undefined),
                       contextWindow: (override.contextWindow as number | undefined) ?? (model.contextWindow || undefined),
                       maxTokens: (override.maxTokens as number | undefined) ?? (model.maxOutput || undefined),
+                    } as LocalModelEntry
+                    const specPatch = matchedSpec ? computeSpecFillPatch(baseEntry, matchedSpec, { overwriteExisting: false }) : {}
+                    const matchedInput = (specPatch.input as LocalModelEntry['input'] | undefined) ?? baseEntry.input
+                    const entry = {
+                      ...baseEntry,
+                      ...specPatch,
+                      reasoning: baseEntry.reasoning ?? (specPatch.reasoning as boolean | undefined) ?? false,
+                      input: matchedInput ?? ['text'],
                     } as LocalModelEntry
                     const modelEnabled = !disabledModels.includes(modelKey(providerId, model.id))
                     const effective = providerEnabled && modelEnabled

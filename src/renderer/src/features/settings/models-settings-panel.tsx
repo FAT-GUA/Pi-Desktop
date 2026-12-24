@@ -48,6 +48,29 @@ const MODELS_PANEL_CACHE_TTL_MS = 30_000
 const MODELS_CACHE_ENABLED = import.meta.env?.MODE !== 'test'
 const readPanelCache = (): ModelsPanelCache | null => (MODELS_CACHE_ENABLED ? modelsPanelCache : null)
 
+/** Warm the in-memory/localStorage panel cache before the user opens Models settings. */
+export async function prewarmModelsPanelData(): Promise<void> {
+  if (readPanelCache() && Date.now() - readPanelCache()!.at < MODELS_PANEL_CACHE_TTL_MS) return
+  try {
+    const modelsPromise = Promise.resolve()
+      .then(() => ipcClient.invoke('model.list', { scope: 'settings' }))
+      .catch(() => ({ models: [] }))
+    const [res, snapshot] = await Promise.all([ipcClient.invoke('pi.models.get', {}), modelsPromise])
+    const cfg = res?.config ?? { providers: {} }
+    modelsPanelCache = {
+      at: Date.now(),
+      filePath: res?.path || '',
+      parseError: res?.parseError || null,
+      schemaError: res?.schemaError || null,
+      warnings: res?.warnings?.length ? res.warnings : [],
+      config: cloneConfig(cfg),
+      settingsModels: snapshot?.models || [],
+    }
+  } catch {
+    /* prewarm is best effort */
+  }
+}
+
 export function ModelsSettingsPanel() {
   const { t } = useTranslation('settings')
   const [filePath, setFilePath] = useState(readPanelCache()?.filePath ?? '')
@@ -103,12 +126,19 @@ export function ModelsSettingsPanel() {
     setSchemaError(res?.schemaError || null)
     setLoadWarnings(warnings)
     setSaveError(null)
-    setSettingsModels(models)
+    setSettingsModels((prev) => {
+      const sig = (list: ModelInfo[]) => list.map((m) => `${m.provider}/${m.id}/${m.name}/${m.contextWindow}/${m.maxOutput}/${m.reasoning ? 1 : 0}/${(m.input || []).join(',')}`).join('|')
+      return sig(prev) === sig(models) ? prev : models
+    })
     // Background refresh keeps edits the user already started; explicit reloads and
     // post-save reloads always replace the clean state.
     if (force || draftRef.current == null || configEqual(draftRef.current, baselineRef.current)) {
-      setBaseline(cloneConfig(cfg))
-      setDraft(cloneConfig(cfg))
+      const nextCfg = cloneConfig(cfg)
+      const prevBaseline = baselineRef.current
+      if (!prevBaseline || !configEqual(prevBaseline, nextCfg) || force) {
+        setBaseline(nextCfg)
+        setDraft(cloneConfig(nextCfg))
+      }
     }
     const keys = Object.keys(cfg.providers || {}).sort((a, b) => a.localeCompare(b))
     setExpanded((prev) => {

@@ -163,6 +163,13 @@ export default function App() {
   const [forkSource, setForkSource] = useState<ForkSource | undefined>()
 
   useEffect(() => {
+    const t = window.setTimeout(() => {
+      void import('@renderer/features/settings/models-settings-panel').then((m) => m.prewarmModelsPanelData())
+    }, 1200)
+    return () => window.clearTimeout(t)
+  }, [])
+
+  useEffect(() => {
     if (ephemeralSandboxDraft) {
       setWorkspaceTitle(t('common:home.newChat'))
       return
