@@ -75,20 +75,6 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
                   {isOAuth ? t('models.sdkReloginOAuth') : t('models.sdkReplaceApiKey')}
                 </button>
               ) : null}
-              <button
-                type="button"
-                data-testid={`provider-delete-btn-${providerId}`}
-                className={cn(btnCompact, 'ml-1 shrink-0 text-destructive hover:bg-destructive/10')}
-                title={t('models.deleteProvider')}
-                aria-label={t('models.deleteProvider')}
-                onClick={(e) => {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  setDeleteTarget(providerId)
-                }}
-              >
-                <Trash2 className="h-3 w-3" strokeWidth={2} />
-              </button>
             </summary>
             <div className="px-4 pb-3 pl-[54px]">
               <ProviderUsageSummary providerId={providerId} enabled />
@@ -112,6 +98,23 @@ export function ModelsSdkProviderSection({ providerIds, modelsByProvider }: Mode
                   )
                 })}
               </ul>
+              <div className="mt-3 flex justify-end">
+                <button
+                  type="button"
+                  data-testid={`provider-delete-btn-${providerId}`}
+                  className={cn(btnCompact, 'shrink-0 text-destructive hover:bg-destructive/10 inline-flex items-center gap-1')}
+                  title={t('models.deleteProvider')}
+                  aria-label={t('models.deleteProvider')}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setDeleteTarget(providerId)
+                  }}
+                >
+                  <Trash2 className="h-3 w-3" strokeWidth={2} />
+                  {t('models.deleteProvider')}
+                </button>
+              </div>
             </div>
           </details>
         )
