@@ -301,15 +301,28 @@ export function ModelsSettingsPanel() {
     return !p.baseUrl && !p.apiKey && !p.api && !(p.models && p.models.length > 0) && !!p.modelOverrides && Object.keys(p.modelOverrides).length > 0
   }
 
-  const sdkCatalogProviderIds = useMemo(() => sdkProviderIds, [sdkProviderIds])
+  const isCustomProviderEntry = useCallback(
+    (id: string, p: PiModelsProviderConfig | undefined): boolean => {
+      if (!p) return false
+      if (!sdkProviderIds.includes(id)) return true
+      // A models.json entry that only carries modelOverrides is an override layer
+      // for the built-in provider, not a custom provider.
+      return Boolean(p.baseUrl || p.apiKey || p.api || (p.models && p.models.length > 0))
+    },
+    [sdkProviderIds],
+  )
 
   const providerIds = useMemo(
     () => Object.keys(draft?.providers || {}).sort((a, b) => a.localeCompare(b)),
     [draft],
   )
   const customProviderIds = useMemo(
-    () => providerIds.filter((id) => !sdkProviderIds.includes(id)),
-    [providerIds, sdkProviderIds],
+    () => providerIds.filter((id) => isCustomProviderEntry(id, draft?.providers?.[id])),
+    [providerIds, draft, isCustomProviderEntry],
+  )
+  const sdkCatalogProviderIds = useMemo(
+    () => sdkProviderIds.filter((id) => !customProviderIds.includes(id)),
+    [sdkProviderIds, customProviderIds],
   )
 
   const handleConfirmAddProvider = (key: string, config: PiModelsProviderConfig) => {
