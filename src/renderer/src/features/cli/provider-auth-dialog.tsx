@@ -173,15 +173,17 @@ export function ProviderAuthDialog({ providerId, authType, onClose }: { provider
           if (step.ok) {
             toast.success(t('composer:cli.auth.loggedIn', { provider }))
             notifyProviderAuthChanged()
+            if (providerId) onClose()
           } else if (step.error !== 'cancelled') {
             toast.error(t('composer:cli.auth.loginFailed'), { description: step.error })
+            if (providerId) setError(step.error || t('composer:cli.auth.loginFailed'))
           }
           void load()
           return
         }
       }
     },
-    [load, t],
+    [load, onClose, providerId, t],
   )
 
   const start = async (row: ProviderRow, type: 'api_key' | 'oauth') => {
