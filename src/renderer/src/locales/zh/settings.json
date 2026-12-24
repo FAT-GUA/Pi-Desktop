@@ -1258,7 +1258,9 @@
     "toggleProviderLabel": "启用或关闭供应商 {{name}}",
     "toggleModelLabel": "启用或关闭模型 {{id}}",
     "addProviderTypeLabel": "添加方式",
-    "refreshModelsBtn": "刷新模型列表"
+    "refreshModelsBtn": "刷新模型列表",
+    "modelId": "模型 ID",
+    "renameModelNeedBaseUrl": "请先点击「拉取模型」获取供应商地址后再修改该模型 ID"
   },
   "prompts": {
     "title": "提示词与上下文",

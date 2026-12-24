@@ -1261,7 +1261,9 @@
     "toggleProviderLabel": "Включить или отключить провайдера {{name}}",
     "toggleModelLabel": "Включить или отключить модель {{id}}",
     "addProviderTypeLabel": "Способ добавления",
-    "refreshModelsBtn": "Обновить список моделей"
+    "refreshModelsBtn": "Обновить список моделей",
+    "modelId": "ID модели",
+    "renameModelNeedBaseUrl": "Сначала загрузите список моделей провайдера, чтобы изменить ID модели"
   },
   "prompts": {
     "title": "Промпты и контекст",

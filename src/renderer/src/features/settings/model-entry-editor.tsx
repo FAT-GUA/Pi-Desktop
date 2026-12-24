@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowRight, ChevronRight, Plus, Sparkles, Trash2 } from '@renderer/components/icons'
 import { Switch } from '@renderer/components/ui/switch'
 import { useTranslation } from 'react-i18next'
@@ -121,6 +121,7 @@ export function ModelEntryEditor({
   enabledDisabled,
   onToggleEnabled,
   showRemove = true,
+  onRename,
 }: {
   model: LocalModelEntry
   expanded: boolean
@@ -133,9 +134,19 @@ export function ModelEntryEditor({
   enabledDisabled?: boolean
   onToggleEnabled?: (next: boolean) => void
   showRemove?: boolean
+  onRename?: (nextId: string) => boolean | void
 }) {
   const { t } = useTranslation('settings')
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [idDraft, setIdDraft] = useState(model.id)
+  useEffect(() => setIdDraft(model.id), [model.id])
+  const commitId = () => {
+    const next = idDraft.trim()
+    if (!next || next === model.id) { setIdDraft(model.id); return }
+    if (/[\s\u0000-\u001f]/.test(next)) { setIdDraft(model.id); return }
+    const ok = onRename?.(next)
+    if (ok === false) setIdDraft(model.id)
+  }
   const input = Array.isArray(model.input) ? model.input : ['text']
   const hasImage = input.includes('image')
   const cost = (model.cost ?? {}) as Record<string, unknown>
@@ -208,9 +219,25 @@ export function ModelEntryEditor({
             strokeWidth={2}
             data-open={expanded}
           />
-          <span className="truncate font-mono text-[12.5px] font-medium text-foreground" title={model.id}>
-            {model.id}
-          </span>
+          {onRename ? (
+            <input
+              value={idDraft}
+              onChange={(e) => setIdDraft(e.target.value)}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                e.stopPropagation()
+                if (e.key === 'Enter') { e.preventDefault(); commitId(); (e.currentTarget as HTMLInputElement).blur() }
+                else if (e.key === 'Escape') { setIdDraft(model.id); (e.currentTarget as HTMLInputElement).blur() }
+              }}
+              onBlur={commitId}
+              aria-label={t('models.modelId')}
+              className="min-w-0 max-w-[260px] flex-1 truncate rounded border border-transparent bg-transparent px-1 py-0.5 font-mono text-[12.5px] font-medium text-foreground hover:border-border focus:border-primary/60 focus:outline-none"
+            />
+          ) : (
+            <span className="truncate font-mono text-[12.5px] font-medium text-foreground" title={model.id}>
+              {model.id}
+            </span>
+          )}
           {model.name && model.name !== model.id ? (
             <span className="hidden truncate text-[12px] text-foreground-secondary md:inline">
               {model.name}

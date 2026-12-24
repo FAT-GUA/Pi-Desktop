@@ -68,9 +68,11 @@ export function ModelsSdkProviderSection({
   useEffect(() => {
     void ensureUpstreamCatalogLoaded()
   }, [])
+
   const visibility = useModelVisibility()
   const disabledProviders = visibility.disabledProviders
   const disabledModels = visibility.disabledModels
+  const addedProviderModels = visibility.addedProviderModels
 
   const authOf = (id: string) => modelsByProvider[id]?.find((model) => model.auth)?.auth
   const configuredIds = useMemo(
@@ -82,6 +84,21 @@ export function ModelsSdkProviderSection({
       .sort((a, b) => (modelsByProvider[a]?.[0]?.name || a).localeCompare(modelsByProvider[b]?.[0]?.name || b)),
     [providerIds, modelsByProvider],
   )
+
+  // One-time migration for providers that existed before explicit model lists:
+  // seed the added whitelist from the currently visible catalog models.
+  useEffect(() => {
+    if (!visibility.loaded) return
+    for (const providerId of configuredIds) {
+      if (Object.prototype.hasOwnProperty.call(addedProviderModels, providerId)) continue
+      const models = modelsByProvider[providerId] || []
+      const visible = models
+        .map((m) => m.id)
+        .filter((id) => !disabledModels.includes(modelKey(providerId, id)))
+      visibility.setAddedModels(providerId, visible)
+    }
+  }, [visibility.loaded, configuredIds, addedProviderModels, disabledModels, modelsByProvider])
+
   if (configuredIds.length === 0) return null
 
   const refreshModels = (providerId: string) => {
@@ -117,7 +134,10 @@ export function ModelsSdkProviderSection({
                 _fromCatalog: false,
               }) as unknown as ModelInfo & { _fromCatalog?: boolean }),
           ]
-          const activeModels = combined.filter((m) => !disabledModels.includes(modelKey(providerId, m.id)))
+          const addedSet = new Set(addedProviderModels[providerId] || [])
+          const activeModels = combined.filter(
+            (m) => addedSet.has(m.id) && !disabledModels.includes(modelKey(providerId, m.id)),
+          )
           const localIds = new Set(activeModels.map((m) => m.id))
           const remoteInfo = remoteCatalog[providerId]
           const snap = useUpstreamModelCatalogStore.getState().snapshot
@@ -126,6 +146,7 @@ export function ModelsSdkProviderSection({
             const existingDef = addedDefs.some((m) => m.id === id)
             if (existingCatalog || existingDef) {
               visibility.setModelEnabled(providerId, id, true)
+              visibility.addModelToAdded(providerId, id)
               return
             }
             const built = defaultModelEntry(id, { catalog: snap, providerId, baseUrl: remoteInfo?.baseUrl })
@@ -135,6 +156,7 @@ export function ModelsSdkProviderSection({
               cfg.models = [...(cfg.models || []), built]
             })
             visibility.setModelEnabled(providerId, id, true)
+              visibility.addModelToAdded(providerId, id)
           }
           const removeModel = (id: string) => {
             if (addedDefs.some((m) => m.id === id)) {
@@ -145,6 +167,50 @@ export function ModelsSdkProviderSection({
               })
             }
             visibility.setModelEnabled(providerId, id, false)
+            visibility.removeModelFromAdded(providerId, id)
+          }
+          const renameModel = (oldId: string, nextId: string): boolean => {
+            if (!nextId || nextId === oldId || /[\s\u0000-\u001f]/.test(nextId)) return false
+            if ((modelsByProvider[providerId] || []).some((m) => m.id === nextId)) return false
+            if ((config?.models || []).some((m) => m.id === nextId)) return false
+            const prevDefs = (config?.models || []) as LocalModelEntry[]
+            const oldDef = prevDefs.find((m) => m.id === oldId)
+            if (oldDef) {
+              onUpdateProviderConfig?.(providerId, (cfg) => {
+                cfg.models = (cfg.models || []).map((m) => (m.id === oldId ? { ...m, id: nextId } : m))
+                const ov = { ...(cfg.modelOverrides || {}) } as Record<string, unknown>
+                if (ov[oldId] !== undefined) { ov[nextId] = ov[oldId]; delete ov[oldId]; cfg.modelOverrides = ov as never }
+              })
+            } else {
+              const oldCatalog = activeModels.find((m) => m.id === oldId)
+              if (!oldCatalog) return false
+              const baseUrl = remoteInfo?.baseUrl || config?.baseUrl
+              const api = remoteInfo?.api || config?.api
+              if (!baseUrl) {
+                toast.error(t('models.renameModelNeedBaseUrl'))
+                return false
+              }
+              const override = overrides[oldId] || {}
+              const newDef = {
+                ...override,
+                id: nextId,
+                name: (override.name as string | undefined) || oldCatalog.name,
+                api: api || oldCatalog.api,
+                baseUrl,
+                reasoning: (override.reasoning as boolean | undefined) ?? oldCatalog.reasoning,
+                input: (override.input as LocalModelEntry['input'] | undefined) ?? (oldCatalog.input as LocalModelEntry['input'] | undefined),
+                contextWindow: (override.contextWindow as number | undefined) ?? (oldCatalog.contextWindow || undefined),
+                maxTokens: (override.maxTokens as number | undefined) ?? (oldCatalog.maxOutput || undefined),
+              } as LocalModelEntry
+              onUpdateProviderConfig?.(providerId, (cfg) => {
+                cfg.models = [...(cfg.models || []), newDef]
+                const ov = { ...(cfg.modelOverrides || {}) } as Record<string, unknown>
+                if (ov[oldId] !== undefined) { ov[nextId] = ov[oldId]; delete ov[oldId]; cfg.modelOverrides = ov as never }
+              })
+            }
+            const cur = addedProviderModels[providerId] || []
+            visibility.setAddedModels(providerId, [...cur.filter((id) => id !== oldId), nextId])
+            return true
           }
           const fetchRemote = () => {
             setFetchingRemote(providerId)
@@ -347,6 +413,11 @@ export function ModelsSdkProviderSection({
                               : undefined
                           }
                           onRemove={() => removeModel(model.id)}
+                          onRename={
+                            !model._fromCatalog || remoteInfo?.baseUrl || config?.baseUrl
+                              ? (nextId) => renameModel(model.id, nextId)
+                              : undefined
+                          }
                           enabled={effective}
                           enabledDisabled={!providerEnabled}
                           onToggleEnabled={(next) => visibility.setModelEnabled(providerId, model.id, next)}

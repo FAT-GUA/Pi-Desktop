@@ -473,6 +473,26 @@ export function ModelsSettingsPanel() {
     toast.success(t('models.addedModels', { count: toAdd.length }))
   }
 
+  const renameModelEntry = (providerId: string, oldId: string, nextId: string): boolean => {
+    const prov = draft?.providers?.[providerId]
+    if (!prov?.models) return false
+    if (oldId === nextId) return true
+    if (prov.models.some((m) => m.id === nextId)) return false
+    patchDraft((c) => {
+      const target = c.providers[providerId]
+      target.models = (target.models || []).map((m) => (m.id === oldId ? { ...m, id: nextId } : m))
+    })
+    setExpandedLocalModel((prev) => {
+      const from = `${providerId}\u0000${oldId}`
+      const to = `${providerId}\u0000${nextId}`
+      if (!(from in prev)) return prev
+      const next = { ...prev, [to]: prev[from] }
+      delete next[from]
+      return next
+    })
+    return true
+  }
+
   const removeModel = (providerId: string, modelId: string) => {
     patchDraft((c) => {
       const prov = c.providers[providerId]
@@ -713,6 +733,7 @@ export function ModelsSettingsPanel() {
                   onAddAllNew={() => addAllNewToLocal(pid)}
                   onUpdateModel={(modelId, patch) => updateModelEntry(pid, modelId, patch)}
                   onRemoveModel={(modelId) => removeModel(pid, modelId)}
+                  onRenameModel={(oldId, nextId) => renameModelEntry(pid, oldId, nextId)}
                   sdkModels={settingsModels}
                 />
               )

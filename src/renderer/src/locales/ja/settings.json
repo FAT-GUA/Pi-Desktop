@@ -1259,7 +1259,9 @@
     "toggleProviderLabel": "プロバイダー {{name}} を有効/無効にする",
     "toggleModelLabel": "モデル {{id}} を有効/無効にする",
     "addProviderTypeLabel": "追加方法",
-    "refreshModelsBtn": "モデル一覧を更新"
+    "refreshModelsBtn": "モデル一覧を更新",
+    "modelId": "モデル ID",
+    "renameModelNeedBaseUrl": "このモデル ID を変更する前に「モデル一覧を取得」を実行してください"
   },
   "prompts": {
     "title": "プロンプトとコンテキスト",

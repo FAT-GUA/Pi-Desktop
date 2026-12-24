@@ -7,39 +7,63 @@ type VisibilityState = {
   loaded: boolean
   disabledProviders: string[]
   disabledModels: string[]
+  addedProviderModels: Record<string, string[]>
   load: () => Promise<void>
   setProviderEnabled: (provider: string, enabled: boolean) => void
   setModelEnabled: (provider: string, modelId: string, enabled: boolean) => void
+  setAddedModels: (provider: string, ids: string[]) => void
+  addModelToAdded: (provider: string, modelId: string) => void
+  removeModelFromAdded: (provider: string, modelId: string) => void
 }
 
-async function persist(disabledProviders: string[], disabledModels: string[]): Promise<void> {
-  await ipcClient.invoke('model.visibility.set', { disabledProviders, disabledModels }).catch(() => undefined)
+async function persist(disabledProviders: string[], disabledModels: string[], addedProviderModels: Record<string, string[]>): Promise<void> {
+  await ipcClient.invoke('model.visibility.set', { disabledProviders, disabledModels, addedProviderModels }).catch(() => undefined)
 }
 
 export const useModelVisibility = create<VisibilityState>((set, get) => ({
   loaded: false,
   disabledProviders: [],
   disabledModels: [],
+  addedProviderModels: {},
   load: async () => {
     const res = await ipcClient.invoke('model.visibility.get').catch(() => null)
     set({
       loaded: true,
       disabledProviders: Array.isArray(res?.disabledProviders) ? res.disabledProviders : [],
       disabledModels: Array.isArray(res?.disabledModels) ? res.disabledModels : [],
+      addedProviderModels: res?.addedProviderModels && typeof res.addedProviderModels === 'object' ? res.addedProviderModels : {},
     })
   },
   setProviderEnabled: (provider, enabled) => {
     const current = get().disabledProviders
     const next = enabled ? current.filter((id) => id !== provider) : [...new Set([...current, provider])]
     set({ disabledProviders: next })
-    void persist(next, get().disabledModels)
+    void persist(next, get().disabledModels, get().addedProviderModels)
   },
   setModelEnabled: (provider, modelId, enabled) => {
     const key = modelKey(provider, modelId)
     const current = get().disabledModels
     const next = enabled ? current.filter((k) => k !== key) : [...new Set([...current, key])]
     set({ disabledModels: next })
-    void persist(get().disabledProviders, next)
+    void persist(get().disabledProviders, next, get().addedProviderModels)
+  },
+  setAddedModels: (provider, ids) => {
+    const map = { ...get().addedProviderModels, [provider]: [...new Set(ids.filter(Boolean))] }
+    set({ addedProviderModels: map })
+    void persist(get().disabledProviders, get().disabledModels, map)
+  },
+  addModelToAdded: (provider, modelId) => {
+    const cur = get().addedProviderModels[provider] || []
+    if (cur.includes(modelId)) return
+    const map = { ...get().addedProviderModels, [provider]: [...cur, modelId] }
+    set({ addedProviderModels: map })
+    void persist(get().disabledProviders, get().disabledModels, map)
+  },
+  removeModelFromAdded: (provider, modelId) => {
+    const cur = get().addedProviderModels[provider] || []
+    const map = { ...get().addedProviderModels, [provider]: cur.filter((id) => id !== modelId) }
+    set({ addedProviderModels: map })
+    void persist(get().disabledProviders, get().disabledModels, map)
   },
 }))
 

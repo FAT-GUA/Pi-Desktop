@@ -1260,7 +1260,9 @@
     "toggleProviderLabel": "Enable or disable provider {{name}}",
     "toggleModelLabel": "Enable or disable model {{id}}",
     "addProviderTypeLabel": "Provider type",
-    "refreshModelsBtn": "Refresh model list"
+    "refreshModelsBtn": "Refresh model list",
+    "modelId": "Model ID",
+    "renameModelNeedBaseUrl": "Fetch the provider model list first before renaming this model ID"
   },
   "prompts": {
     "title": "Prompts & Context",
