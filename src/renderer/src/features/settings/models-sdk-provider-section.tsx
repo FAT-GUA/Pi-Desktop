@@ -176,8 +176,8 @@ export function ModelsSdkProviderSection({
             } else {
               const oldCatalog = activeModels.find((m) => m.id === oldId)
               if (!oldCatalog) return false
-              const baseUrl = remoteInfo?.baseUrl || config?.baseUrl
-              const api = remoteInfo?.api || config?.api
+              const baseUrl = oldCatalog.baseUrl || remoteInfo?.baseUrl || config?.baseUrl
+              const api = oldCatalog.api || remoteInfo?.api || config?.api
               if (!baseUrl) {
                 toast.error(t('models.renameModelNeedBaseUrl'))
                 return false
@@ -335,6 +335,8 @@ export function ModelsSdkProviderSection({
                       ...model,
                       ...override,
                       id: model.id,
+                      ...(override.api as string | undefined ?? model.api ? { api: (override.api as string | undefined) ?? model.api } : {}),
+                      ...(override.baseUrl as string | undefined ?? model.baseUrl ? { baseUrl: (override.baseUrl as string | undefined) ?? model.baseUrl } : {}),
                       name: (override.name as string | undefined) ?? model.name ?? model.id,
                       reasoning: (override.reasoning as boolean | undefined) ?? model.reasoning,
                       input: (override.input as LocalModelEntry['input'] | undefined) ?? (model.input as LocalModelEntry['input'] | undefined),
@@ -392,11 +394,7 @@ export function ModelsSdkProviderSection({
                               : undefined
                           }
                           onRemove={() => removeModel(model.id)}
-                          onRename={
-                            !model._fromCatalog || remoteInfo?.baseUrl || config?.baseUrl
-                              ? (nextId) => renameModel(model.id, nextId)
-                              : undefined
-                          }
+                          onRename={(nextId) => renameModel(model.id, nextId)}
                           enabled={effective}
                           enabledDisabled={!providerEnabled}
                           onToggleEnabled={(next) => visibility.setModelEnabled(providerId, model.id, next)}

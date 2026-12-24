@@ -75,6 +75,7 @@ export function registerModelRuntimeHandlers(): void {
           provider,
           ...(providerName ? { providerName } : {}),
           ...(typeof (m as { api?: unknown }).api === 'string' ? { api: String((m as { api?: unknown }).api) } : {}),
+          ...(typeof (m as { baseUrl?: unknown }).baseUrl === 'string' ? { baseUrl: String((m as { baseUrl?: unknown }).baseUrl) } : {}),
           contextWindow: m.contextWindow || 0,
           maxOutput: m.maxOutput || m.maxTokens || 0,
           ...(typeof (m as { reasoning?: unknown }).reasoning === 'boolean' ? { reasoning: Boolean((m as { reasoning?: unknown }).reasoning) } : {}),

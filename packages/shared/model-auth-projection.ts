@@ -21,6 +21,12 @@ export type AvailableModelProjectionInput = {
   id: string
   name?: string
   provider?: string
+  api?: string
+  baseUrl?: string
+  reasoning?: boolean
+  input?: string[]
+  cost?: Record<string, unknown>
+  thinkingLevelMap?: Record<string, string | null>
   contextWindow?: number
   maxOutput?: number
   maxTokens?: number
@@ -90,6 +96,12 @@ export async function projectModelCatalog(
       id: model.id,
       name: model.name,
       provider: model.provider,
+      ...(model.api ? { api: model.api } : {}),
+      ...(model.baseUrl ? { baseUrl: model.baseUrl } : {}),
+      ...(typeof model.reasoning === 'boolean' ? { reasoning: model.reasoning } : {}),
+      ...(Array.isArray(model.input) ? { input: model.input } : {}),
+      ...(model.cost ? { cost: model.cost } : {}),
+      ...(model.thinkingLevelMap ? { thinkingLevelMap: model.thinkingLevelMap } : {}),
       contextWindow: model.contextWindow,
       maxOutput: model.maxOutput,
       maxTokens: model.maxTokens,

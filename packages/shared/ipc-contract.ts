@@ -126,6 +126,7 @@ export interface ModelInfo {
   provider: string
   providerName?: string
   api?: string
+  baseUrl?: string
   contextWindow: number
   maxOutput: number
   reasoning?: boolean
