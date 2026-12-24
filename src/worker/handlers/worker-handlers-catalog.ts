@@ -36,13 +36,18 @@ export async function handleGetmodels(msg: WorkerIncomingMessage, reply: WorkerR
             : []
           reply({
             type: 'getModels-done',
-            models: models.map((m: { id: string; name?: string; provider: string; api?: string; contextWindow?: number; maxOutput?: number }) => ({
+            models: models.map((m: { id: string; name?: string; provider: string; api?: string; baseUrl?: string; contextWindow?: number; maxOutput?: number; reasoning?: boolean; input?: string[]; cost?: unknown; thinkingLevelMap?: Record<string, string | null> }) => ({
               id: m.id,
               name: m.name || m.id,
               provider: m.provider,
               ...(m.api ? { api: m.api } : {}),
+              ...(m.baseUrl ? { baseUrl: m.baseUrl } : {}),
               contextWindow: m.contextWindow || 0,
               maxOutput: m.maxOutput || 0,
+              ...(typeof m.reasoning === 'boolean' ? { reasoning: m.reasoning } : {}),
+              ...(Array.isArray(m.input) ? { input: m.input.map(String) } : {}),
+              ...(m.cost ? { cost: m.cost } : {}),
+              ...(m.thinkingLevelMap ? { thinkingLevelMap: m.thinkingLevelMap } : {}),
               available: true,
             })),
           })

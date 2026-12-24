@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { peekAvailableModels, subscribeAvailableModels } from '@renderer/lib/available-models-cache'
 import { toast } from 'sonner'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { cn } from '@renderer/lib/utils'
@@ -25,6 +26,11 @@ export function ThinkingLevelControls() {
   const { t } = useTranslation()
   const current = normalizeThinkingLevel(useUIStore((s) => s.runState.thinkingLevel)) ?? 'medium'
   const available = useUIStore((s) => s.runState.availableThinkingLevels)
+  const [catalogModels, setCatalogModels] = useState(() => peekAvailableModels())
+  useEffect(() => {
+    setCatalogModels(peekAvailableModels())
+    return subscribeAvailableModels(setCatalogModels)
+  }, [])
   const model = useUIStore((s) => s.runState.model) || ''
   const [bound, setBound] = useState(() => boundThinkingLevelFor(model))
   const [bindBusy, setBindBusy] = useState(false)
@@ -40,12 +46,32 @@ export function ThinkingLevelControls() {
     return subscribeModelThinkingBindings(() => setBound(boundThinkingLevelFor(model)))
   }, [model])
 
-  // The slider shows exactly the levels this model supports (from the model's
-  // configured thinkingLevelMap as reported by the runtime), never levels the
-  // model configuration does not have.
-  const levels = available && available.length > 0
-    ? THINKING_LEVELS.filter((level) => available.includes(level))
-    : [...THINKING_LEVELS]
+  // The slider shows exactly the levels configured for this model. The model
+  // catalog carries the model's `thinkingLevelMap`; when it is configured, only
+  // non-null mapped levels are shown. Runtime available levels are only a
+  // fallback when the model catalog has not loaded yet.
+  const activeModelInfo = model
+    ? catalogModels.find((m) => `${m.provider}/${m.id}` === model)
+    : undefined
+  const configuredMap = activeModelInfo?.thinkingLevelMap
+  const configuredLevels = configuredMap && Object.keys(configuredMap).length > 0
+    ? THINKING_LEVELS.filter((level) => {
+        const mapped = configuredMap[level]
+        return mapped !== undefined && mapped !== null
+      })
+    : null
+  let levels: string[]
+  if (configuredLevels && configuredLevels.length > 0) {
+    levels = configuredLevels
+  } else if (activeModelInfo) {
+    levels = activeModelInfo.reasoning === false
+      ? ['off']
+      : THINKING_LEVELS.filter((level) => level !== 'xhigh' && level !== 'max')
+  } else if (available && available.length > 0) {
+    levels = THINKING_LEVELS.filter((level) => available.includes(level))
+  } else {
+    levels = [...THINKING_LEVELS]
+  }
   const levelList = levels.length > 0 ? levels : [...THINKING_LEVELS]
   const currentSupported = current && levelList.includes(current as (typeof THINKING_LEVELS)[number])
     ? current

@@ -67,7 +67,7 @@ export function ModelPicker() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [pendingModel, setPendingModel] = useState<string | null>(null)
   const [recents, setRecents] = useState<string[]>(() => readRecentModels())
-  const [activeIndex, setActiveIndex] = useState(0)
+  const [activeIndex, setActiveIndex] = useState(-1)
   const listRef = useRef<HTMLDivElement>(null)
 
   const [loading, setLoading] = useState(() => isAvailableModelsPending())
@@ -93,7 +93,7 @@ export function ModelPicker() {
     setQuery('')
     setExpanded({})
     setRecents(readRecentModels())
-    setActiveIndex(0)
+    setActiveIndex(-1)
     void loadModelThinkingBindings()
     void reload()
     const unsub = onAppEvent((event) => {
@@ -197,7 +197,7 @@ export function ModelPicker() {
     [recentRows, groups, expanded, searching],
   )
 
-  useEffect(() => setActiveIndex(0), [query])
+  useEffect(() => setActiveIndex(-1), [query])
   useEffect(() => {
     if (activeIndex < 0) return
     listRef.current?.querySelector('[data-nav-active]')?.scrollIntoView({ block: 'nearest' })
