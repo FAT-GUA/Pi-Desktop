@@ -123,6 +123,8 @@ export const IPC_INVOKE_CHANNELS = [
   'ipc:mcp.status',
   'ipc:model.cycle',
   'ipc:model.list',
+  'ipc:model.visibility.get',
+  'ipc:model.visibility.set',
   'ipc:model.set',
   'ipc:pi.getInfo',
   'ipc:pi.models.catalog',

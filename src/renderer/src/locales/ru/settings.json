@@ -1257,7 +1257,9 @@
     "sdkReplaceApiKey": "Заменить ключ",
     "sdkAddProvider": "Добавить",
     "addedProvidersTitle": "Добавленные провайдеры",
-    "addedProvidersDescription": "Все добавленные пользовательские, подписочные и API-ключевые провайдеры."
+    "addedProvidersDescription": "Все добавленные пользовательские, подписочные и API-ключевые провайдеры.",
+    "toggleProviderLabel": "Включить или отключить провайдера {{name}}",
+    "toggleModelLabel": "Включить или отключить модель {{id}}"
   },
   "prompts": {
     "title": "Промпты и контекст",

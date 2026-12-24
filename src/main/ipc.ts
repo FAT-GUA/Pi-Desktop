@@ -13,6 +13,7 @@ import { registerGitHubHandlers } from './ipc/handlers/github'
 import { registerBackgroundHandlers } from './ipc/handlers/background'
 import { registerThemeLibraryHandlers } from './ipc/handlers/theme-library'
 import { registerModelRuntimeHandlers } from './ipc/handlers/model-runtime'
+import { registerModelVisibilityHandlers } from './ipc/handlers/model-visibility'
 import { registerExtensionHandlers } from './ipc/handlers/extensions'
 import { registerExtensionUiHandlers } from './ipc/handlers/extension-ui'
 import { registerAdapterPanelHandlers } from './ipc/handlers/adapter-panels'
@@ -49,6 +50,7 @@ export function registerAllHandlers(): void {
   registerThemeLibraryHandlers()
   registerExtensionUiHandlers()
   registerModelRuntimeHandlers()
+  registerModelVisibilityHandlers()
   registerExtensionHandlers()
   registerAdapterPanelHandlers()
   registerSkillsResourceHandlers()

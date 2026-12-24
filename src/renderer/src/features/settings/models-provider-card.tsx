@@ -17,6 +17,8 @@ import {
 } from '@renderer/features/settings/model-provider-presets'
 import { ModelEntryEditor, type LocalModelEntry } from '@renderer/features/settings/model-entry-editor'
 import { ModelAutocompleteBar } from '@renderer/features/settings/model-autocomplete-bar'
+import { ModelVisibilitySwitch } from './model-visibility-switch'
+import { useModelVisibility } from '@renderer/lib/model-visibility'
 import {
   ensureUpstreamCatalogLoaded,
   useUpstreamModelCatalogStore,
@@ -91,6 +93,8 @@ export function ModelsProviderCard({
   // Never force presetLabel ("自定义中转") when p.name is blank — show clean `pid` just like `cpa`!
   const displayName = p.name?.trim() || pid
   const models = p.models ?? []
+  const visibility = useModelVisibility()
+  const providerEnabled = !visibility.disabledProviders.includes(pid)
   const modelCount = models.length
   const hasOverrides = p.modelOverrides && Object.keys(p.modelOverrides).length > 0
 
@@ -169,12 +173,19 @@ export function ModelsProviderCard({
       )}
       style={cardIndex >= 5 ? { animationDelay: `${Math.min(cardIndex, 8) * 35}ms` } : undefined}
     >
-      <button
-        type="button"
+      <div
+        role="button"
+        tabIndex={0}
         className="settings-provider-header interactive-row flex w-full items-center gap-3 px-3 py-2.5 text-left"
         aria-expanded={open}
         data-testid={`provider-header-${pid}`}
         onClick={onToggleOpen}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            onToggleOpen()
+          }
+        }}
       >
         <ChevronRight className="settings-chevron h-3 w-3 shrink-0 text-muted-foreground" strokeWidth={2} data-open={open} />
         <ProviderAvatar preset={preset} label={displayName} />
@@ -191,10 +202,16 @@ export function ModelsProviderCard({
             {maskApiKey(p.apiKey)}
           </div>
         </div>
+        <ModelVisibilitySwitch
+          checked={providerEnabled}
+          onChange={(next) => visibility.setProviderEnabled(pid, next)}
+          label={t('models.toggleProviderLabel', { name: displayName })}
+          testId={`provider-enabled-${pid}`}
+        />
         <span className="shrink-0 rounded-full bg-muted/70 px-2 py-0.5 text-[11px] tabular-nums text-foreground-secondary">
           {t('models.modelCount', { count: modelCount })}
         </span>
-      </button>
+      </div>
 
       {/* settings-flush: the content below pads itself; card padding here left a blank band when collapsed. */}
       {open ? (
@@ -394,6 +411,9 @@ export function ModelsProviderCard({
                               : undefined
                           }
                           onRemove={() => onRemoveModel(m.id)}
+                          enabled={providerEnabled && !visibility.disabledModels.includes(`${pid}\u0000${m.id}`)}
+                          enabledDisabled={!providerEnabled}
+                          onToggleEnabled={(next) => visibility.setModelEnabled(pid, m.id, next)}
                         />
                       </div>
                     )

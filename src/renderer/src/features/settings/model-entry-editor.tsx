@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ArrowRight, ChevronRight, Plus, Sparkles, Trash2 } from '@renderer/components/icons'
 import { Switch } from '@renderer/components/ui/switch'
 import { useTranslation } from 'react-i18next'
+import { ModelVisibilitySwitch } from './model-visibility-switch'
 import { inputCls as settingsInputCls, selectCls } from '@renderer/features/settings/settings-controls'
 import { cn } from '@renderer/lib/utils'
 import type { PiModelsProviderConfig } from '@shared/ipc-contract'
@@ -116,6 +117,9 @@ export function ModelEntryEditor({
   onChange,
   onApplySpec,
   onRemove,
+  enabled,
+  enabledDisabled,
+  onToggleEnabled,
 }: {
   model: LocalModelEntry
   expanded: boolean
@@ -124,6 +128,9 @@ export function ModelEntryEditor({
   onChange: (patch: Partial<LocalModelEntry>) => void
   onApplySpec?: () => void
   onRemove: () => void
+  enabled?: boolean
+  enabledDisabled?: boolean
+  onToggleEnabled?: (next: boolean) => void
 }) {
   const { t } = useTranslation('settings')
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -228,6 +235,15 @@ export function ModelEntryEditor({
           >
             <Sparkles className="h-3 w-3" strokeWidth={2} />
           </button>
+        ) : null}
+
+        {onToggleEnabled ? (
+          <ModelVisibilitySwitch
+            checked={enabled !== false}
+            disabled={enabledDisabled}
+            onChange={onToggleEnabled}
+            label={t('models.toggleModelLabel', { id: model.id })}
+          />
         ) : null}
 
         <button

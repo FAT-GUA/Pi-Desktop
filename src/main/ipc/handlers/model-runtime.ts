@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { registerHandler, registerHandlerWithSchema } from '../registry'
 import { workerManager } from '../../worker-manager'
 import { configStore } from '../../config-store'
+import { filterVisibleModels } from '../../model-visibility'
 import { isSandboxWorkspacePath } from '../../sandbox-workspaces'
 import { readModelsConfigRaw, modelsCatalogFromConfig } from '../../pi-models-json'
 import { getActiveSdkModule } from '../sdk-session'
@@ -94,7 +95,7 @@ export function registerModelRuntimeHandlers(): void {
           (model): model is typeof model & { id: string } => typeof model.id === 'string',
         )
         return {
-          models: mapRegistry(augmentModelsWithGoogleAiPlan(workerSnapshot, 'settings')),
+          models: mapRegistry(filterVisibleModels(augmentModelsWithGoogleAiPlan(workerSnapshot, 'settings'))),
         }
       } catch (error) {
         console.error('[IPC] model.list settings worker failed:', error)
@@ -119,7 +120,7 @@ export function registerModelRuntimeHandlers(): void {
         catalog: () => mapRegistry(augmentModelsWithGoogleAiPlan(catalogFromDisk().models, scope)),
         onSdkError: (error) => console.error('[IPC] model.list catalog failed:', error),
       })
-      return { models }
+      return { models: filterVisibleModels(models) }
     }
 
     const models = await resolveAvailableModels({
@@ -138,7 +139,7 @@ export function registerModelRuntimeHandlers(): void {
       onWorkerError: (error) => console.error('[IPC] model.list worker failed:', error),
       onSdkError: (error) => console.error('[IPC] model.list failed:', error),
     })
-    return { models }
+    return { models: filterVisibleModels(models) }
   })
 
   registerHandler('ipc:model.set', async (req) => {

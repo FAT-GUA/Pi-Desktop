@@ -1256,7 +1256,9 @@
     "sdkReplaceApiKey": "Replace key",
     "sdkAddProvider": "Add",
     "addedProvidersTitle": "Added providers",
-    "addedProvidersDescription": "All added custom providers, subscriptions and API key providers."
+    "addedProvidersDescription": "All added custom providers, subscriptions and API key providers.",
+    "toggleProviderLabel": "Enable or disable provider {{name}}",
+    "toggleModelLabel": "Enable or disable model {{id}}"
   },
   "prompts": {
     "title": "Prompts & Context",
