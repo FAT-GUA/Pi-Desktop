@@ -357,6 +357,7 @@ const settingsValueSchemas: Record<string, z.ZodTypeAny> = {
     }),
   ),
   sessionArchiveRestoredAt: z.record(z.number()).default({}),
+  oauthDeviceId: z.string().max(64),
   sessionAutoArchiveDays: z.union([
     z.literal(0),
     z.literal(7),

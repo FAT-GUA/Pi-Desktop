@@ -4,6 +4,7 @@
  * so no new push channel is needed. URLs are only opened when the user clicks them.
  */
 import { randomUUID } from 'node:crypto'
+import { configStore } from './config-store'
 import { join } from 'node:path'
 
 export type LoginPrompt = {
@@ -32,7 +33,7 @@ type Runtime = {
     auth?: { apiKey?: { name?: string; login?: unknown; check?: unknown }; oauth?: { name?: string; loginLabel?: string } }
   }>
   getProviderAuthStatus(id: string): { configured: boolean; source?: string; label?: string }
-  login(providerId: string, type: 'api_key' | 'oauth', interaction: unknown): Promise<unknown>
+  login(providerId: string, type: 'api_key' | 'oauth', interaction: unknown, options?: { getDeviceId?: () => string; agentName?: string }): Promise<unknown>
   logout(providerId: string): Promise<void>
 }
 
@@ -155,6 +156,17 @@ class LoginFlow {
   }
 }
 
+const DEVICE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Stable per-installation UUID required by some OAuth logins (e.g. Sign in with ChatGPT). */
+function getOrCreateDeviceId(): string {
+  const existing = configStore.get('oauthDeviceId')
+  if (typeof existing === 'string' && DEVICE_ID_RE.test(existing)) return existing
+  const created = randomUUID()
+  configStore.set('oauthDeviceId', created)
+  return created
+}
+
 const flows = new Map<string, LoginFlow>()
 
 export function startLogin(
@@ -166,7 +178,7 @@ export function startLogin(
   const flow = new LoginFlow()
   flows.set(flow.id, flow)
   void runtime
-    .login(providerId, type, flow.interaction())
+    .login(providerId, type, flow.interaction(), { getDeviceId: getOrCreateDeviceId, agentName: 'Pi' })
     .then(() => {
       onSuccess()
       flow.push({ kind: 'done', ok: true })

@@ -109,6 +109,7 @@ export interface StoreSchema {
   sessionArchiveRestoredAt: Record<string, number>
   /** 自动归档阈值（天）；0 = 关闭 */
   sessionAutoArchiveDays: SessionAutoArchiveDays
+  oauthDeviceId: string
   /** 从侧栏列表中移除/隐藏的 Git worktree 路径 */
   hiddenWorktrees: string[]
   /** Agent 运行时：host = Windows 宿主，wsl = 在 WSL 发行版内运行 */
@@ -179,6 +180,7 @@ const store = new Store<StoreSchema>({
     archivedSessionMeta: {},
     sessionArchiveRestoredAt: {},
     sessionAutoArchiveDays: 0,
+    oauthDeviceId: '',
     hiddenWorktrees: [],
     agentRuntime: { mode: 'host', distro: null },
   },
