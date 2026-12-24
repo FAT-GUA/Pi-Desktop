@@ -128,8 +128,8 @@ describe('ModelsSettingsPanel save', () => {
     const userSection = await screen.findByTestId('user-provider-section')
     const sdkSection = screen.getByTestId('sdk-provider-section')
     expect(userSection).toHaveTextContent('Original provider')
-    expect(sdkSection).toHaveTextContent('custom')
     expect(userSection).toHaveTextContent('model-a')
+    expect(sdkSection).not.toHaveTextContent('model-a')
     expect(sdkSection).toHaveTextContent('store-only')
   })
 

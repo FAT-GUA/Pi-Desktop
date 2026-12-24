@@ -247,6 +247,15 @@ export function ModelsSettingsPanel() {
     return [...set]
   }, [baseline, sdkModelsByProvider])
 
+  // Custom providers from models.json are managed in the custom section above;
+  // the SDK sections (subscriptions / API key) only list built-in vendors, plus
+  // any provider that genuinely carries SDK-only catalog models.
+  const sdkCatalogProviderIds = useMemo(() => {
+    const customIds = new Set(Object.keys(draft?.providers || {}))
+    const managed = new Set(sdkManagedProviderIds)
+    return sdkProviderIds.filter((id) => !customIds.has(id) || managed.has(id))
+  }, [sdkProviderIds, sdkManagedProviderIds, draft])
+
   const providerIds = useMemo(
     () => Object.keys(draft?.providers || {}).sort((a, b) => a.localeCompare(b)),
     [draft],
@@ -667,7 +676,7 @@ export function ModelsSettingsPanel() {
         )}
       </section>
 
-      <ModelsSdkProviderSection providerIds={sdkProviderIds} modelsByProvider={sdkModelsByProvider} />
+      <ModelsSdkProviderSection providerIds={sdkCatalogProviderIds} modelsByProvider={sdkModelsByProvider} />
 
       <ProviderAddDialog
         open={addDialogOpen}
