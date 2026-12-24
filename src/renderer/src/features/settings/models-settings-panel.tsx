@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { KeyRound, Plus, RefreshCw, Sparkles } from '@renderer/components/icons'
 import { PROVIDER_AUTH_CHANGED_EVENT, showAuth } from '@renderer/features/cli/cli-actions'
 import { useModelVisibility } from '@renderer/lib/model-visibility'
+import { ensureUpstreamCatalogLoaded } from '@renderer/features/settings/upstream-model-catalog'
 import { ConfirmDialog } from '@renderer/features/settings/confirm-dialog'
 import { ipcClient, onAppEvent } from '@renderer/lib/ipc-client'
 import { SettingsPageHeader } from '@renderer/features/settings/settings-shell'
@@ -149,6 +150,7 @@ export function ModelsSettingsPanel() {
   reloadFromDiskRef.current = reloadFromDisk
 
   useEffect(() => {
+    void ensureUpstreamCatalogLoaded()
     void useModelVisibility.getState().load()
     // Stale-while-revalidate: when a recent cache exists the panel already painted
     // from it, so refresh silently without flipping back to the loading state.

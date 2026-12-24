@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, RefreshCw, Trash2 } from '@renderer/components/icons'
 import { notifyProviderAuthChanged, showAuth } from '@renderer/features/cli/cli-actions'
@@ -64,6 +64,10 @@ export function ModelsSdkProviderSection({
   const [manualAddProviderId, setManualAddProviderId] = useState<string | null>(null)
   const catalogSnapshot = useUpstreamModelCatalogStore((st) => st.snapshot)
   const catalogLoading = useUpstreamModelCatalogStore((st) => st.loading)
+
+  useEffect(() => {
+    void ensureUpstreamCatalogLoaded()
+  }, [])
   const visibility = useModelVisibility()
   const disabledProviders = visibility.disabledProviders
   const disabledModels = visibility.disabledModels
