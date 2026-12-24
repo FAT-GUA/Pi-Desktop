@@ -2,16 +2,6 @@
   "empty": {
     "noWorkspace": "Open a project to browse files"
   },
-  "chrome": {
-    "noFile": "No file selected",
-    "collapseExplorer": "Collapse file tree",
-    "expandExplorer": "Expand file tree",
-    "expandPreview": "Expand preview into chat column",
-    "collapsePreview": "Collapse preview"
-  },
-  "tabs": {
-    "close": "Close tab"
-  },
   "search": {
     "placeholder": "Filter in tree…"
   },
@@ -22,27 +12,14 @@
     "dirTruncated": "Large folder — showing {{shown}} of {{total}}",
     "searchCapped": "Too many matches — showing {{shown}} of {{total}}",
     "dotfiles": "Show hidden files",
-    "git": { "modified": "Modified", "added": "Added", "deleted": "Deleted" },
+    "git": {
+      "modified": "Modified",
+      "added": "Added",
+      "deleted": "Deleted"
+    },
     "collapseAll": "Collapse all"
   },
-  "preview": {
-    "pickFile": "Select a file in the tree to preview",
-    "loading": "Loading preview…",
-    "tooLarge": "File is too large to preview here",
-    "binary": "Open this file type in the system app",
-    "pdf": "Open PDF in your system viewer",
-    "openInSystem": "Open in system",
-    "error": "Could not read file",
-    "truncated": "Showing an excerpt only",
-    "previewLimit": "Showing the first 8MB. Open in the system app to view the remainder.",
-    "truncatedNoHighlight": "Large file — plain text, no highlighting",
-    "expandAll": "Show all ({{count}} lines)",
-    "collapse": "Collapse",
-    "tryExpandRead": "Load more (up to 8MB)",
-    "deleted": "File was deleted or moved"
-  },
   "menu": {
-    "preview": "Preview",
     "attach": "Add to chat",
     "copyPath": "Copy path",
     "copyRel": "Copy relative path",
@@ -50,8 +27,8 @@
     "newFolder": "New folder",
     "reveal": "Reveal in folder",
     "rename": "Rename",
-    "openInNewTab": "Open in new tab",
-    "searchInFolder": "Search in this folder"
+    "searchInFolder": "Search in this folder",
+    "open": "Open"
   },
   "rename": {
     "title": "Rename",

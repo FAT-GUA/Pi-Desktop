@@ -168,7 +168,6 @@ export interface AppEventStoreSlice {
 
 export interface UIState {
   currentWorkspace: string | null
-  workspaceFileToOpen: { workspaceRoot: string; rel: string; line?: number; external?: boolean } | null
   recentProjects: string[]
   projectDisplayNames: Record<string, string>
   setWorkspace: (path: string | null) => void

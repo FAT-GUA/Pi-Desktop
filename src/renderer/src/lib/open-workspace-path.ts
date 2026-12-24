@@ -1,7 +1,7 @@
 import { useUIStore } from '@renderer/stores/ui-store'
-import { showRightPanelTab } from '@renderer/stores/right-dock-store'
 import { normalizeWslWindowsPath, windowsPathToWsl, wslWindowsPathDistro } from '@shared/wsl-path'
-import { isAbsoluteFsPath } from '@renderer/features/workspace-files/path-utils'
+import { isAbsoluteFsPath, normalizeFsPath } from '@renderer/features/workspace-files/path-utils'
+import { openLocalFileInSystem } from '@renderer/lib/open-in-system'
 
 const SOURCE_LOCATION_SUFFIX = /(\.[^/\\:?#]+):(\d+)(?::\d+)?(?=[?#]|$)/
 
@@ -58,74 +58,50 @@ export function localFilePathFromHref(href: string, baseDirectory?: string | nul
   }
 }
 
-function normalizeRelPath(input: string, workspaceRoot?: string | null): string | null {
+/** Resolve a workspace-relative path (or workspace-absolute path) to absolute. */
+export function resolveWorkspaceFilePath(input: string, workspaceRoot?: string | null): string | null {
   let raw = input.replace(/\\/g, '/').replace(/^\.\//, '').trim()
   if (!raw || raw.split('/').includes('..')) return null
-
-  if (workspaceRoot) {
-    let root = workspaceRoot.replace(/\\/g, '/')
-    const rootDistro = wslWindowsPathDistro(root)
-    const pathDistro = wslWindowsPathDistro(raw)
-    if (pathDistro && pathDistro.toLowerCase() !== rootDistro?.toLowerCase()) return null
-    if (rootDistro || /^[a-zA-Z]:\//.test(root)) {
-      raw = windowsPathToWsl(null, normalizeWslWindowsPath(raw))
-      root = windowsPathToWsl(null, normalizeWslWindowsPath(root))
-    }
-    root = root.replace(/\/$/, '')
-    const caseInsensitive = /^[a-zA-Z]:[/\\]/.test(workspaceRoot) || (root.startsWith('//') && !rootDistro)
-    const comparedPath = caseInsensitive ? raw.toLowerCase() : raw
-    const comparedRoot = caseInsensitive ? root.toLowerCase() : root
-    if (comparedPath.startsWith(comparedRoot + '/')) {
-      raw = raw.slice(root.length + 1)
-    } else if (comparedPath === comparedRoot) {
-      return null
-    }
+  if (!workspaceRoot) return isAbsoluteFsPath(raw) ? normalizeFsPath(raw) : null
+  let root = workspaceRoot.replace(/\\/g, '/')
+  const rootDistro = wslWindowsPathDistro(root)
+  const pathDistro = wslWindowsPathDistro(raw)
+  if (pathDistro && pathDistro.toLowerCase() !== rootDistro?.toLowerCase()) return null
+  if (rootDistro || /^[a-zA-Z]:\//.test(root)) {
+    raw = windowsPathToWsl(null, normalizeWslWindowsPath(raw))
+    root = windowsPathToWsl(null, normalizeWslWindowsPath(root))
   }
-
-  // Absolute path outside workspace cannot be opened in Files panel
-  if (/^[a-zA-Z]:\//.test(raw) || raw.startsWith('/')) return null
-  return raw
+  root = root.replace(/\/$/, '')
+  const caseInsensitive = /^[a-zA-Z]:[/\\]/.test(workspaceRoot) || (root.startsWith('//') && !rootDistro)
+  const comparedPath = caseInsensitive ? raw.toLowerCase() : raw
+  const comparedRoot = caseInsensitive ? root.toLowerCase() : root
+  if (comparedPath.startsWith(comparedRoot + '/')) {
+    return normalizeFsPath(`${root}/${input.replace(/\\/g, '/').slice(root.length + 1)}`)
+  }
+  if (comparedPath === comparedRoot) return null
+  if (isAbsoluteFsPath(raw)) return normalizeFsPath(raw)
+  return normalizeFsPath(`${root}/${raw}`)
 }
 
-/** Open a repo-relative (or workspace-absolute) path in Files panel. */
-export function openWorkspaceRelativePath(relPath: string, line?: number): boolean {
+/** Open a workspace file with the system default application. */
+export function openWorkspaceRelativePath(relPath: string, _line?: number): boolean {
   const store = useUIStore.getState()
-  const raw = normalizeRelPath(relPath, store.currentWorkspace)
-  if (!raw || !store.currentWorkspace) return false
-  // Keep the request until the lazily loaded Files panel mounts.
-  useUIStore.setState({ workspaceFileToOpen: { workspaceRoot: store.currentWorkspace, rel: raw, ...(line ? { line } : {}) } })
-  showRightPanelTab('files')
+  const abs = resolveWorkspaceFilePath(relPath, store.currentWorkspace)
+  if (!abs) return false
+  void openLocalFileInSystem(abs)
   return true
 }
 
-
-/** Open an absolute file outside the workspace in the Files panel preview. */
-export function openExternalFilePath(absPath: string, line?: number): boolean {
-  const store = useUIStore.getState()
-  if (!absPath || !isAbsoluteFsPath(absPath) || !store.currentWorkspace) return false
-  if (absPath.replace(/\\/g, '/').startsWith('//') && (outsideWorkspaceShare(absPath, store.currentWorkspace) || !wslWindowsPathDistro(absPath))) return false
-  useUIStore.setState({
-    workspaceFileToOpen: {
-      workspaceRoot: store.currentWorkspace,
-      rel: absPath,
-      ...(line ? { line } : {}),
-      external: true,
-    },
-  })
-  showRightPanelTab('files')
-  return true
-}
-
-/** Open a workspace file in the right-side Files panel preview. */
+/** Open a workspace file in the system default application. */
 export function openReviewGitForPath(relPath: string): void {
   const store = useUIStore.getState()
-  const absPath = normalizeRelPath(relPath, store.currentWorkspace) || relPath.replace(/\\/g, '/').trim()
-  if (!absPath) return
-  if (openWorkspaceRelativePath(absPath)) return
-  showRightPanelTab('files')
+  const raw = relPath.replace(/\\/g, '/').trim()
+  if (!raw) return
+  const abs = resolveWorkspaceFilePath(raw, store.currentWorkspace) ?? (isAbsoluteFsPath(raw) ? normalizeFsPath(raw) : null)
+  if (abs) void openLocalFileInSystem(abs)
 }
 
-/** Open a session file (from the turn activity list) in the Files panel preview. */
+/** Open a session file (from the turn activity list) in the system default application. */
 export function openReviewSessionForPath(relPath: string): void {
   openReviewGitForPath(relPath)
 }

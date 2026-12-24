@@ -12,7 +12,12 @@ import {
   Video,
   type AppIconComponent,
 } from '@renderer/components/icons'
-import { extOfPath } from './file-preview-mode'
+function extOfPath(path: string): string {
+  const base = path.split(/[\\/]/).pop() || path
+  const i = base.lastIndexOf('.')
+  if (i <= 0) return ''
+  return base.slice(i + 1).toLowerCase()
+}
 
 const CODE_EXT = new Set([
   'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'py', 'rs', 'go', 'java', 'c', 'cpp', 'cc', 'h', 'hpp', 'cs', 'rb',

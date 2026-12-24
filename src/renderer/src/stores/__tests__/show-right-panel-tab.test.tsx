@@ -36,7 +36,6 @@ describe('showRightPanelTab', () => {
       rightPanelCatalog: CORE_RIGHT_PANEL_CATALOG,
       rightPanelOrder: ['canvas', 'files'],
       currentWorkspace: '/w',
-      workspaceFileToOpen: null,
     })
   })
 
@@ -46,7 +45,7 @@ describe('showRightPanelTab', () => {
     useUIStore.setState({ activePanel: 'files', rightPanelCollapsed: true })
   })
 
-  it('opens the Files tab when a file link is followed while the right pane is collapsed', async () => {
+  it('opens workspace files with the system app instead of the Files panel', async () => {
     useUIStore.setState({ rightPanelCollapsed: true, activePanel: 'canvas' })
     useRightDockStore.setState({ openTabIds: ['canvas'], topActive: 'canvas' })
     render(<DockWhenShown />)
@@ -55,26 +54,8 @@ describe('showRightPanelTab', () => {
       openWorkspaceRelativePath('src/a.ts')
     })
 
-    expect(useUIStore.getState().rightPanelCollapsed).toBe(false)
-    expect(dockState()).toEqual({ openTabIds: ['canvas', 'files'], launchpadOpen: false, activePanel: 'files' })
-    expect(useRightDockStore.getState().topActive).toBe('files')
-  })
-
-  it('reopens the panel after its tab was closed even though activePanel still names it', async () => {
-    useUIStore.setState({ rightPanelCollapsed: false, activePanel: 'files' })
-    useRightDockStore.setState({ openTabIds: ['files'], topActive: 'files' })
-    render(<DockWhenShown />)
-
-    await act(async () => {
-      useRightDockStore.getState().closeTab('files')
-    })
-    expect(dockState()).toMatchObject({ openTabIds: [], launchpadOpen: true })
-
-    await act(async () => {
-      openWorkspaceRelativePath('src/a.ts')
-    })
-
-    expect(dockState()).toEqual({ openTabIds: ['files'], launchpadOpen: false, activePanel: 'files' })
+    expect(useUIStore.getState().rightPanelCollapsed).toBe(true)
+    expect(dockState()).toEqual({ openTabIds: ['canvas'], launchpadOpen: false, activePanel: 'canvas' })
   })
 
   it('leaves unknown panel ids to setActivePanel instead of adding a dead tab', () => {

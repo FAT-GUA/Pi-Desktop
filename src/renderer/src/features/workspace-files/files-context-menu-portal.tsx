@@ -20,7 +20,7 @@ export type FilesCtxTarget = {
 type Props = {
   menu: FilesCtxTarget | null
   onClose: () => void
-  onPreview: () => void
+  onOpen: () => void
   onAttach: () => void
   onQuote?: () => void
   onCopyPath: () => void
@@ -30,13 +30,12 @@ type Props = {
   onSearchInFolder?: () => void
   onRename: () => void
   onReveal: () => void
-  onOpenInNewTab?: () => void
 }
 
 export function FilesContextMenuPortal({
   menu,
   onClose,
-  onPreview,
+  onOpen,
   onAttach,
   onQuote,
   onCopyPath,
@@ -46,7 +45,6 @@ export function FilesContextMenuPortal({
   onSearchInFolder,
   onRename,
   onReveal,
-  onOpenInNewTab,
 }: Props) {
   const { t } = useTranslation('files')
   const ref = useRef<HTMLDivElement>(null)
@@ -73,24 +71,11 @@ export function FilesContextMenuPortal({
           className={item}
           onPointerDown={stop}
           onClick={() => {
-            onPreview()
+            onOpen()
             onClose()
           }}
         >
-          {t('menu.preview')}
-        </button>
-      ) : null}
-      {!menu.isDirectory && onOpenInNewTab ? (
-        <button
-          type="button"
-          className={item}
-          onPointerDown={stop}
-          onClick={() => {
-            onOpenInNewTab()
-            onClose()
-          }}
-        >
-          {t('menu.openInNewTab')}
+          {t('menu.open')}
         </button>
       ) : null}
       {!menu.isDirectory && onQuote && (

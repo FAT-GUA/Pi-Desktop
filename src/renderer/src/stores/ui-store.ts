@@ -39,7 +39,6 @@ export const useUIStore = create<UIState>()(
     sessionMirror((set, get) => ({
   ...createSessionSlice(set),
   currentWorkspace: null,
-  workspaceFileToOpen: null,
   recentProjects: [],
   projectDisplayNames: {},
   ephemeralSandboxDraft: false,
@@ -64,8 +63,7 @@ export const useUIStore = create<UIState>()(
         // 此处 unshift 会让固定顺序模式下列表先跳顶再弹回（闪烁），MRU 模式也由磁盘路径列表当前置顶兜底。
         ...(changed
           ? {
-            workspaceFileToOpen: null,
-            sessions: [],
+                      sessions: [],
             sessionsWorkspace: null,
             currentSessionId: null,
             subagentSessionGroup: null,

@@ -249,7 +249,6 @@ export const IPC_INVOKE_CHANNELS = [
   'ipc:workspace.ensureWorker',
   'ipc:workspace.fs.listDir',
   'ipc:workspace.fs.readText',
-  'ipc:workspace.fs.readExternalText',
   'ipc:workspace.fs.rename',
   'ipc:workspace.fs.search',
   'ipc:workspace.isSandbox',
