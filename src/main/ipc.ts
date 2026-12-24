@@ -26,7 +26,6 @@ import { registerDesktopChromeHandlers } from './ipc/handlers/desktop-chrome'
 import { registerMcpHandlers } from './ipc/handlers/mcp'
 import { registerRemoteHandlers } from './ipc/handlers/remote'
 import { registerLinkHandlers } from './ipc/handlers/links'
-import { registerGoogleAiPlanHandlers } from './ipc/handlers/google-ai-plan'
 import { registerSessionCliHandlers } from './ipc/handlers/session-cli'
 import { registerProviderAuthHandlers } from './ipc/handlers/provider-auth'
 import { registerPackageHandlers } from './ipc/handlers/packages'
@@ -62,7 +61,6 @@ export function registerAllHandlers(): void {
   registerDesktopChromeHandlers()
   registerRemoteHandlers()
   registerLinkHandlers()
-  registerGoogleAiPlanHandlers()
   registerSessionCliHandlers()
   registerProviderAuthHandlers()
   registerPackageHandlers()
