@@ -11,6 +11,7 @@ describe('Windows tray icon packaging contract', () => {
     const builder = readFileSync(join(root, 'electron-builder.yml'), 'utf8')
     const exporterPath = join(root, 'scripts', 'export-app-icon.mjs')
 
+    assert.ok(existsSync(join(root, 'resources', 'icon.png')), 'icon source PNG must be committed')
     assert.ok(existsSync(join(root, 'resources', 'icon.svg')), 'icon source SVG must be committed')
     assert.ok(existsSync(exporterPath), 'icon exporter script must be committed')
 
@@ -22,8 +23,13 @@ describe('Windows tray icon packaging contract', () => {
     )
     assert.match(
       exporter,
-      /writeFile\(outIco,\s*pngToIco\(png256\)\)/,
+      /writeFile\(outIco,\s*pngToIco\(entries\)\)/,
       'exporter must write the generated ICO bytes',
+    )
+    assert.match(
+      exporter,
+      /ICO_SIZES\s*=\s*\[[^\]]*\b256\b[^\]]*\b128\b[^\]]*\b64\b[^\]]*\b48\b[^\]]*\b32\b[^\]]*\b16\b/,
+      'exporter must embed the 256/128/64/48/32/16 ICO sizes',
     )
     assert.match(
       pkg.scripts['icon:export'],
