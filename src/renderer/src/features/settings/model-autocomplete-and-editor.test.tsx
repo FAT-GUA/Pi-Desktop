@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
+import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { compactModelsDevResponse } from '@shared/models-dev-catalog'
 import { useUpstreamModelCatalogStore } from './upstream-model-catalog'
 import { ModelsProviderCard } from './models-provider-card'
-import { ModelEntryEditor } from './model-entry-editor'
+import { ModelEntryEditor, ModelNumberBaselineContext, type LocalModelEntry } from './model-entry-editor'
 import type { PiModelsConfigPayload } from '@shared/ipc-contract'
 
 vi.mock('react-i18next', async (importOriginal) => {
@@ -116,6 +118,149 @@ describe('Model autocomplete & two-tier entry editor', () => {
         cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
       }),
     )
+  })
+
+  function renderNumberEditor() {
+    let draft: LocalModelEntry = { id: 'test', contextWindow: 128000, maxTokens: 42 }
+    function Editor() {
+      const [model, setModel] = useState(draft)
+      return (
+        <ModelEntryEditor
+          model={model}
+          expanded
+          onToggleExpand={vi.fn()}
+          onRemove={vi.fn()}
+          onChange={(patch) => {
+            draft = { ...draft, ...patch }
+            setModel(draft)
+          }}
+        />
+      )
+    }
+    render(<Editor />)
+    return () => draft
+  }
+
+  it.each([
+    ['{Home}-', '-64'],
+    ['{ArrowLeft}-', '6-4'],
+  ])('retracts the live token limit before save when inserting %s', async (keys, invalid) => {
+    const user = userEvent.setup()
+    const draft = renderNumberEditor()
+    const input = screen.getByLabelText<HTMLInputElement>('maxTokens')
+    await user.click(input)
+    input.select()
+    await user.keyboard('64')
+    expect(draft().maxTokens).toBe(64)
+    await user.keyboard(keys)
+    expect(input).toHaveValue(invalid)
+    expect(draft().maxTokens).toBe(42)
+    await user.tab()
+    expect(input).toHaveValue('42')
+    expect(draft().maxTokens).toBe(42)
+  })
+
+  it('uses the first change as the edit start without a focus event', () => {
+    const draft = renderNumberEditor()
+    const input = screen.getByLabelText('maxTokens')
+    fireEvent.change(input, { target: { value: '64' } })
+    fireEvent.change(input, { target: { value: '-64' } })
+    expect(draft().maxTokens).toBe(42)
+  })
+
+  it('rebases a focused field on save readback and external value changes', () => {
+    let baseline = {}
+    let model: LocalModelEntry = { id: 'test', maxTokens: 42 }
+    const editor = () => (
+      <ModelNumberBaselineContext.Provider value={baseline}>
+        <ModelEntryEditor
+          model={model}
+          expanded
+          onToggleExpand={vi.fn()}
+          onRemove={vi.fn()}
+          onChange={(patch) => {
+            model = { ...model, ...patch }
+            view.rerender(editor())
+          }}
+        />
+      </ModelNumberBaselineContext.Provider>
+    )
+    const view = render(editor())
+    const input = screen.getByLabelText('maxTokens')
+    input.focus()
+    const change = (value: string) => fireEvent.change(input, { target: { value } })
+    change('64')
+    expect(model.maxTokens).toBe(64)
+    baseline = {}
+    view.rerender(editor())
+    change('65')
+    change('65e')
+    expect(model.maxTokens).toBe(64)
+    model = { ...model, maxTokens: 80 }
+    view.rerender(editor())
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue('80')
+    change('90')
+    change('-90')
+    expect(model.maxTokens).toBe(80)
+  })
+
+  it('rolls back an invalid suffix before save or blur, without undoing other fields', () => {
+    const draft = renderNumberEditor()
+    const input = screen.getByLabelText('contextWindow')
+    input.focus()
+    fireEvent.change(input, { target: { value: '1' } })
+    expect(draft().contextWindow).toBe(1)
+    fireEvent.change(screen.getByLabelText('maxTokens'), { target: { value: '' } })
+    fireEvent.change(input, { target: { value: '1e' } })
+    expect(input).toHaveValue('1e')
+    expect(draft().contextWindow).toBe(128000)
+    expect(draft().maxTokens).toBeUndefined()
+    fireEvent.blur(input)
+    expect(input).toHaveValue('128000')
+    expect(draft().contextWindow).toBe(128000)
+  })
+
+  it('continues partial prices and drops auto-filled zero prices on invalid first entry', () => {
+    const draft = renderNumberEditor()
+    fireEvent.click(screen.getByTestId('model-advanced-toggle-test'))
+    const input = screen.getByLabelText('cost.input')
+    for (const value of ['0', '0.', '0.25', '0.25e']) {
+      fireEvent.change(input, { target: { value } })
+      expect(input).toHaveValue(value)
+      if (value === '0.') expect(draft().cost).toBeUndefined()
+      if (value === '0.25') expect(draft().cost?.input).toBe(0.25)
+    }
+    expect(draft().cost).toBeUndefined()
+    fireEvent.change(input, { target: { value: '0.25e2' } })
+    expect(draft().cost?.input).toBe(25)
+    fireEvent.change(input, { target: { value: '0.25e' } })
+    expect(draft().cost).toBeUndefined()
+    fireEvent.change(input, { target: { value: '0.25e2' } })
+    fireEvent.blur(input)
+    expect(input).toHaveValue('25')
+  })
+
+  it('starts a new edit after blur and retracts a fractional token limit', () => {
+    const draft = renderNumberEditor()
+    const input = screen.getByLabelText('maxTokens')
+    fireEvent.change(input, { target: { value: '64' } })
+    fireEvent.blur(input)
+    fireEvent.change(input, { target: { value: '6' } })
+    fireEvent.change(input, { target: { value: '6.5' } })
+    fireEvent.blur(input)
+    expect(input).toHaveValue('64')
+    expect(draft().maxTokens).toBe(64)
+  })
+
+  it('drops partial input when switching to a different model with the same limits', () => {
+    const editor = (id: string) => <ModelEntryEditor model={{ id, maxTokens: 42 }} expanded
+      onToggleExpand={vi.fn()} onChange={vi.fn()} onRemove={vi.fn()} />
+    const view = render(editor('one'))
+    fireEvent.change(screen.getByLabelText('maxTokens'), { target: { value: '-' } })
+    expect(screen.getByLabelText('maxTokens')).toHaveValue('-')
+    view.rerender(editor('two'))
+    expect(screen.getByLabelText('maxTokens')).toHaveValue('42')
   })
 
   it('keeps core fields concise while preserving all advanced settings inside collapsible drawer', () => {

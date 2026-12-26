@@ -1,4 +1,4 @@
-import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import type { ElectronApplication, Page } from '@playwright/test'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import fs from 'node:fs'
@@ -6,9 +6,177 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { randomUUID } from 'node:crypto'
 
 const require = createRequire(import.meta.url)
-const electronExecutable = require('electron') as string
+const sdkPackageName = '@earendil-works/pi-coding-agent'
+const homeMarkerName = '.pi-e2e-home-owner'
+
+function isWithin(parent: string, child: string): boolean {
+  const relative = path.relative(parent, child)
+  return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
+}
+
+function assertNoSymlinkPath(candidate: string): void {
+  const absolute = path.resolve(candidate)
+  let current = path.parse(absolute).root
+  for (const part of absolute.slice(current.length).split(path.sep).filter(Boolean)) {
+    current = path.join(current, part)
+    let stat: fs.Stats
+    try { stat = fs.lstatSync(current) } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+      throw error
+    }
+    if (stat.isSymbolicLink()) throw new Error(`Scripted-agent path contains a symlink: ${current}`)
+  }
+}
+
+function checkedTempRoot(): string {
+  const tempRoot = path.resolve(os.tmpdir())
+  assertNoSymlinkPath(tempRoot)
+  const stat = fs.lstatSync(tempRoot)
+  const uid = process.getuid?.()
+  const privateRoot = stat.uid === uid && (stat.mode & 0o077) === 0
+  const stickyRoot = (stat.uid === 0 || stat.uid === uid) && (stat.mode & 0o1000) !== 0
+  if (!stat.isDirectory() || fs.realpathSync(tempRoot) !== tempRoot || (uid !== undefined && !privateRoot && !stickyRoot)) {
+    throw new Error(`Unsafe scripted-agent temporary parent: ${tempRoot}`)
+  }
+  return tempRoot
+}
+
+function validateHome(home: string, claim: boolean) {
+  const tempRoot = checkedTempRoot()
+  const profile = os.homedir()
+  // path.relative respects Windows case folding. Fail closed if the profile cannot be resolved.
+  if (home !== path.resolve(home) || path.dirname(home) !== tempRoot || !path.basename(home).startsWith('pi-e2e-') ||
+    !profile || path.relative(home, profile) === '' || path.relative(fs.realpathSync.native(home), fs.realpathSync.native(profile)) === '') {
+    throw new Error(`Expected a dedicated scripted-agent home directly inside os.tmpdir(): ${home}`)
+  }
+  const stat = fs.lstatSync(home)
+  const uid = process.getuid?.()
+  if (!stat.isDirectory() || stat.isSymbolicLink() || fs.realpathSync(home) !== home ||
+    (uid !== undefined && (stat.uid !== uid || (stat.mode & 0o777) !== 0o700))) {
+    throw new Error(`Scripted-agent home must be a private, owned directory: ${home}`)
+  }
+  const configDir = path.join(home, '.config', 'pi-desktop-humanities')
+  const agentDir = path.join(home, '.pi', 'agent')
+  const project = path.join(home, 'code', 'demo')
+  const marker = path.join(home, homeMarkerName)
+  // Check every write path, including dangling links, before even claiming the home.
+  for (const file of [marker, path.join(configDir, 'runtime'), path.join(configDir, 'sdk', 'current.json'),
+    path.join(configDir, 'pi-desktop.json'), path.join(agentDir, 'models.json'), path.join(agentDir, 'settings.json'),
+    path.join(project, 'README.md'), path.join(home, 'Downloads')]) {
+    assertNoSymlinkPath(file)
+    const existing = fs.lstatSync(file, { throwIfNoEntry: false })
+    if (existing?.isFile() && existing.nlink !== 1) throw new Error(`Unexpected scripted-agent hardlink: ${file}`)
+  }
+  const expected = `${uid ?? 'unknown'}:${home}`
+  if (claim && !fs.existsSync(marker) && !fs.existsSync(configDir)) {
+    fs.writeFileSync(marker, expected, { flag: 'wx', mode: 0o600 })
+  }
+  const owner = fs.lstatSync(marker, { throwIfNoEntry: false })
+  if (!owner?.isFile() || owner.nlink !== 1 || (uid !== undefined && (owner.uid !== uid || (owner.mode & 0o777) !== 0o600)) ||
+    fs.readFileSync(marker, 'utf8') !== expected) {
+    throw new Error(`Invalid scripted-agent home ownership marker: ${marker}`)
+  }
+  return { home, configDir, agentDir, project }
+}
+
+function checkedSource(sourceModules: string, source: string): string {
+  const real = fs.realpathSync(source)
+  if (!isWithin(sourceModules, real)) throw new Error(`SDK source escaped locked test node_modules: ${source}`)
+  return real
+}
+
+// Inspect manifests, not package entry points: the SDK uses import-only exports.
+function findDependency(sourceModules: string, from: string, name: string): string | undefined {
+  if (!/^(?:@[\w.-]+\/)?[\w-][\w.-]*$/.test(name)) throw new Error(`Invalid SDK dependency name: ${name}`)
+  for (let dir = from; ; dir = path.dirname(dir)) {
+    const top = dir === sourceModules
+    if (top || path.basename(dir) !== 'node_modules') {
+      const candidate = path.join(top ? dir : path.join(dir, 'node_modules'), name)
+      if (fs.lstatSync(candidate, { throwIfNoEntry: false })) {
+        checkedSource(sourceModules, candidate)
+        if (fs.existsSync(path.join(candidate, 'package.json'))) return candidate
+      }
+    }
+    if (top) return undefined
+  }
+}
+
+/** Preserve the lookup location, even when two package paths point to the same source. */
+export function resolveSdkPackages(sourceModules: string): Map<string, string> {
+  assertNoSymlinkPath(sourceModules)
+  if (fs.realpathSync(sourceModules) !== sourceModules) throw new Error(`Expected canonical node_modules: ${sourceModules}`)
+  const packages = new Map<string, string>()
+  const pending = [path.join(sourceModules, sdkPackageName)]
+  while (pending.length) {
+    const location = pending.pop()!
+    const relative = path.relative(sourceModules, location)
+    if (packages.has(relative)) continue
+    const source = checkedSource(sourceModules, location)
+    const manifestPath = checkedSource(sourceModules, path.join(source, 'package.json'))
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+      dependencies?: Record<string, string>
+      optionalDependencies?: Record<string, string>
+      peerDependencies?: Record<string, string>
+    }
+    packages.set(relative, source)
+    const dependencies = { ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies }
+    for (const [name, version] of Object.entries(dependencies)) {
+      const dependency = findDependency(sourceModules, location, name)
+      if (dependency) pending.push(dependency)
+      else if (manifest.dependencies?.[name] && !manifest.optionalDependencies?.[name]) {
+        throw new Error(`Required SDK dependency ${name}@${version} is unavailable from ${source}`)
+      }
+    }
+  }
+  return packages
+}
+
+/** Copy the locked SDK dependency closure into the test-owned runtime without links to the checkout. */
+function installTestSdk(configDir: string) {
+  const sourceModules = path.join(root, 'node_modules')
+  const packages = resolveSdkPackages(sourceModules)
+  const runtimeId = `runtime-${randomUUID()}`
+  const runtimeRoot = path.join(configDir, 'runtime', runtimeId)
+  const destinationModules = path.join(runtimeRoot, 'lib', 'node_modules')
+  assertNoSymlinkPath(runtimeRoot)
+  fs.mkdirSync(path.dirname(runtimeRoot), { recursive: true, mode: 0o700 })
+  fs.mkdirSync(runtimeRoot, { mode: 0o700 })
+  for (const [relative, source] of packages) {
+    const destination = path.join(destinationModules, relative)
+    if (!isWithin(destinationModules, destination)) throw new Error(`Invalid SDK staging destination: ${destination}`)
+    assertNoSymlinkPath(destination)
+    fs.mkdirSync(destination, { recursive: true, mode: 0o700 })
+    if (!isWithin(configDir, fs.realpathSync(destination))) throw new Error(`SDK staging destination escaped test userData: ${destination}`)
+    fs.cpSync(source, destination, {
+      recursive: true, dereference: true,
+      filter(child) {
+        // Nested packages are copied at their own lookup locations by the closure walk.
+        if (child === path.join(source, 'node_modules')) return false
+        if (fs.lstatSync(child).isSymbolicLink()) checkedSource(sourceModules, child)
+        return true
+      },
+    })
+  }
+  const pointer = path.join(configDir, 'sdk', 'current.json')
+  assertNoSymlinkPath(pointer)
+  fs.mkdirSync(path.dirname(pointer), { recursive: true, mode: 0o700 })
+  if (!isWithin(configDir, fs.realpathSync(path.dirname(pointer)))) throw new Error(`SDK pointer escaped test userData: ${pointer}`)
+  fs.writeFileSync(pointer, JSON.stringify({ active: 'user', userDir: runtimeId }), { mode: 0o600 })
+  return { destinationModules, packages }
+}
+
+export function prepareScriptedHome(requestedHome?: string) {
+  const paths = validateHome(requestedHome ?? fs.mkdtempSync(path.join(checkedTempRoot(), 'pi-e2e-agent-')), true)
+  const { home, configDir } = paths
+  assertNoSymlinkPath(configDir)
+  fs.mkdirSync(configDir, { recursive: true, mode: 0o700 })
+  if (!isWithin(home, fs.realpathSync(configDir))) throw new Error(`Scripted-agent config path escaped test home: ${configDir}`)
+  return { ...paths, ...installTestSdk(configDir) }
+}
+
 export const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const mainEntry = path.join(root, 'out/main/index.js')
 
@@ -94,24 +262,19 @@ export interface AgentApp {
   app: ElectronApplication
   win: Page
   home: string
+  configDir: string
   project: string
   newSession(): Promise<void>
-  enableBrowserControl(): Promise<void>
-  disableBrowserControl(): Promise<void>
+  openSettings(): Promise<void>
   send(message: string): Promise<void>
   close(): Promise<void>
 }
 
-/** Launch pi Desktop against the scripted model with the Browser panel enabled. */
+/** Launch pi Desktop against the scripted model. */
 export async function launchAgentApp(modelPort: number, opts: { language?: 'en' | 'zh' | 'ru'; home?: string; keepHome?: boolean; config?: Record<string, unknown>; comparisonBuild?: string } = {}): Promise<AgentApp> {
-  const home = opts.home ?? fs.mkdtempSync(path.join(os.tmpdir(), 'pi-e2e-agent-'))
-  const agentDir = path.join(home, '.pi', 'agent')
-  const project = path.join(home, 'code', 'demo')
-  // Launched by main entry (not the app dir), Electron names userData after itself.
-  const configDir = path.join(home, '.config', 'Electron')
+  const { home, configDir, agentDir, project } = prepareScriptedHome(opts.home)
   fs.mkdirSync(agentDir, { recursive: true })
   fs.mkdirSync(project, { recursive: true })
-  fs.mkdirSync(configDir, { recursive: true })
   // A test may have prepared the project (e.g. a git repo); never clobber its files.
   if (!fs.existsSync(path.join(project, 'README.md'))) fs.writeFileSync(path.join(project, 'README.md'), '# demo\n')
   fs.writeFileSync(path.join(agentDir, 'models.json'), JSON.stringify({
@@ -123,7 +286,6 @@ export async function launchAgentApp(modelPort: number, opts: { language?: 'en' 
         compat: { supportsDeveloperRole: false, supportsReasoningEffort: false },
         models: [
           { id: 'scripted', name: 'Scripted' },
-          { id: 'fast-polish', name: 'Fast Polish' },
         ].map((model) => ({ ...model, reasoning: false, input: ['text', 'image'], contextWindow: 200000, maxTokens: 8000 })),
       },
     },
@@ -134,7 +296,7 @@ export async function launchAgentApp(modelPort: number, opts: { language?: 'en' 
     currentProject: project,
     recentProjects: [project],
     windowBounds: { width: 1400, height: 900 },
-    rightPanelPrefs: { files: true, run: true, browser: true },
+    rightPanelPrefs: { files: true, run: true },
     ...opts.config,
   }))
 
@@ -150,8 +312,11 @@ export async function launchAgentApp(modelPort: number, opts: { language?: 'en' 
     ELECTRON_DISABLE_SECURITY_WARNINGS: '1',
   }
   delete env.ELECTRON_RUN_AS_NODE
+  const { _electron: electron } = await import('@playwright/test')
   const app = await electron.launch({
-    executablePath: electronExecutable,
+    executablePath: require('electron') as string,
+    // Keep Electron's app path anchored to the built app so preload, renderer and utility paths resolve.
+    cwd: root,
     // --user-data-dir: Windows ignores XDG_CONFIG_HOME; this pins userData to the test config on every OS.
     args: [opts.comparisonBuild ? path.resolve(opts.comparisonBuild, 'out/main/index.js') : mainEntry, '--ozone-platform=x11', `--lang=${chromiumLang}`, `--user-data-dir=${configDir}`, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])],
     env,
@@ -161,34 +326,30 @@ export async function launchAgentApp(modelPort: number, opts: { language?: 'en' 
   const downloads = path.join(home, 'Downloads')
   fs.mkdirSync(downloads, { recursive: true })
   await app.evaluate(({ app }, dir) => app.setPath('downloads', dir), downloads)
+  const actualUserData = await app.evaluate(({ app }) => app.getPath('userData'))
+  if (fs.realpathSync(actualUserData) !== fs.realpathSync(configDir)) {
+    await app.close()
+    throw new Error(`Electron userData escaped the scripted test config: ${actualUserData}`)
+  }
   const win = await app.firstWindow({ timeout: 45_000 })
   await win.waitForFunction(() => !!(window as unknown as { __piE2E?: unknown }).__piE2E, null, { timeout: 45_000 })
   await win.waitForTimeout(2500)
 
-  const pickBrowserMode = async (name: RegExp) => {
-    await win.locator('[data-composer-tools]').click()
-    const radio = win.getByRole('radiogroup', { name: /^(Browser|浏览器|Браузер)$/ }).getByRole('radio', { name })
-    await radio.waitFor({ state: 'visible' })
-    await radio.click()
-    await win.keyboard.press('Escape')
-  }
   return {
     app,
     win,
     home,
+    configDir,
     project,
     async newSession() {
       await win
-        .locator('button[aria-label="New session"], button[aria-label="新建会话"], button[aria-label="新会话"], button[aria-label="Новая сессия"]')
+        .locator('button[aria-label="New session"], button[aria-label="新建会话"], button[aria-label="新会话"], button[aria-label="新对话"], button[aria-label="Новая сессия"]')
         .first()
         .click()
       await win.waitForTimeout(1200)
     },
-    async enableBrowserControl() {
-      await pickBrowserMode(/^(Built-in|内置|Встроенный)$/)
-    },
-    async disableBrowserControl() {
-      await pickBrowserMode(/^(Off|关|Выкл)$/)
+    async openSettings() {
+      await win.getByRole('button', { name: /^(Settings|设置|Настройки|設定)$/ }).first().click()
     },
     async send(message: string) {
       const editor = win.locator('[contenteditable="true"]').last()
@@ -198,16 +359,8 @@ export async function launchAgentApp(modelPort: number, opts: { language?: 'en' 
     },
     async close() {
       await app.close()
+      validateHome(home, false)
       if (!opts.keepHome) fs.rmSync(home, { recursive: true, force: true })
     },
   }
-}
-
-/** First `[ref=eN]` on a snapshot line matching `line`, searching the newest results first. */
-export function refIn(texts: string[], line: RegExp): string {
-  for (const t of [...texts].reverse()) {
-    const hit = t.split('\n').find((l) => line.test(l))?.match(/\[ref=(e\d+)\]/)
-    if (hit) return hit[1]
-  }
-  return 'e0'
 }

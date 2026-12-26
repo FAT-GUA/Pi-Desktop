@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { registerHandler, registerHandlerWithSchema } from '../registry'
 import { workerManager } from '../../worker-manager'
+import { normalizeSessionKey } from '../../worker-session-key'
 import { configStore } from '../../config-store'
 import { filterVisibleModels } from '../../model-visibility'
 import { isSandboxWorkspacePath } from '../../sandbox-workspaces'
@@ -96,12 +97,22 @@ export function registerModelRuntimeHandlers(): void {
 
     if (scope === 'settings' && workerManager.isRunning) {
       try {
-        const workerSnapshot = (await workerManager.getModelSettingsSnapshot()).filter(
-          (model): model is typeof model & { id: string } => typeof model.id === 'string',
-        )
-        return {
-          // Settings must show disabled providers/models too, so their switches can be re-enabled.
-          models: mapRegistry(augmentModelsWithGoogleAiPlan(workerSnapshot, 'settings')),
+        const cwd = workerManager.cwd
+        const project = configStore.get('currentProject')
+        const sameWorkspace = () => workerManager.isRunning && workerManager.cwd === cwd &&
+          configStore.get('currentProject') === project
+        // Running includes a foreground slot whose model runtime is still initializing.
+        const matchesProject = !project || normalizeSessionKey(project) === normalizeSessionKey(cwd || '')
+        if (matchesProject) await workerManager.awaitReady()
+        const snapshot = matchesProject && sameWorkspace() ? await workerManager.getModelSettingsSnapshot() : undefined
+        if (snapshot && sameWorkspace()) {
+          const workerSnapshot = snapshot.filter(
+            (model): model is typeof model & { id: string } => typeof model.id === 'string',
+          )
+          return {
+            // Settings must show disabled providers/models too, so their switches can be re-enabled.
+            models: mapRegistry(augmentModelsWithGoogleAiPlan(workerSnapshot, 'settings')),
+          }
         }
       } catch (error) {
         console.error('[IPC] model.list settings worker failed:', error)

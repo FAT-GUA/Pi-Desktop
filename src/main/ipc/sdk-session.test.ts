@@ -7,9 +7,11 @@ import {
   validateSelectedSdkModule,
 } from './sdk-session'
 
+vi.mock('../session-list-incremental', () => ({ listSessionsIncremental: vi.fn(async () => null) }))
+
 vi.mock('../sdk-loader', () => ({
   resolveActiveSdk: vi.fn(() => ({
-    kind: 'builtin',
+    kind: 'user',
     entryPath: '/tmp/pi-desktop-test/sdk.mjs',
     version: '0.0.0',
   })),
@@ -26,6 +28,11 @@ function deferred<T>() {
 const sdkList = vi.fn(async () => [
   { id: 'h1', path: '/root/workspace/pi-app/.pi/s1.json' },
 ])
+
+vi.mock('node:url', () => {
+  const pathToFileURL = (path: string) => ({ href: path })
+  return { default: { pathToFileURL }, pathToFileURL }
+})
 
 vi.mock('/tmp/pi-desktop-test/sdk.mjs', () => ({
   SessionManager: { list: sdkList },
@@ -47,6 +54,7 @@ describe('selected SDK module probe', () => {
       validateSelectedSdkModule({
         getAgentDir: () => '/agent',
         SessionManager: { create: () => ({}) },
+        createEventBus: () => ({ on() {}, emit() {} }),
         ModelRuntime: class {},
         createAgentSessionRuntime: () => ({}),
         createAgentSessionServices: () => ({}),

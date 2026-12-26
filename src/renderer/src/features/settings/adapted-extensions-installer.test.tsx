@@ -88,6 +88,27 @@ describe('AdaptedExtensionsInstaller UI', () => {
 
   afterEach(cleanup)
 
+  it('keeps filter and install scope independent and disables project scope without a workspace', () => {
+    const { rerender } = render(<AdaptedExtensionsInstaller workspaceId={null} extensions={[]} onInstalled={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('adapted-extensions-toggle'))
+
+    const installed = screen.getByRole('button', { name: 'settings:extensions.filterInstalled (0)' })
+    const project = screen.getByRole('button', { name: 'settings:extensions.sourceProject' })
+    expect(installed.parentElement).toHaveClass('settings-seg')
+    expect(project.parentElement).toHaveClass('settings-seg')
+    expect(project.closest('[title]')).toHaveAttribute('title', 'settings:extensions.installScopeHint')
+    expect(project).toBeDisabled()
+    fireEvent.click(installed)
+    expect(installed).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('settings:extensions.curatedNoMatch')).toBeInTheDocument()
+
+    rerender(<AdaptedExtensionsInstaller workspaceId="/proj" extensions={[]} onInstalled={vi.fn()} />)
+    fireEvent.click(project)
+    expect(project).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'settings:extensions.sourceGlobal' })).toHaveAttribute('aria-pressed', 'false')
+    expect(installed).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('renders collapsed by default, filters out adapters without install.source, marks installed ones, and runs one-click install', async () => {
     const onInstalled = vi.fn()
     invokeMock.mockResolvedValue({ ok: true, source: 'npm:@bytetrue/pi-background-terminal' })

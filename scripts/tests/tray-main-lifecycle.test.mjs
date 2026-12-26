@@ -30,24 +30,25 @@ describe('Main tray lifecycle contract', () => {
     )
   })
 
-  it('waits for one worker and board flush when quit arrives after the last window closes', async () => {
+  it('waits for a single gateway shutdown and worker flush when quit arrives after the last window closes', async () => {
     const handlers = new Map()
     const exits = []
     let stopCalls = 0
     let referenceCloseCalls = 0
     let finishStop
     const stopping = new Promise((resolve) => { finishStop = resolve })
-    let flushCalls = 0
-    let finishFlush
-    const flushing = new Promise((resolve) => { finishFlush = resolve })
+    let gatewayStopCalls = 0
+    let finishGatewayStop
+    const stoppingGateway = new Promise((resolve) => { finishGatewayStop = resolve })
     const app = {
       on: (event, handler) => handlers.set(event, handler),
       quit: () => handlers.get('before-quit')({ preventDefault() {} }),
       exit: (code) => exits.push(code),
     }
     const lifecycle = source.slice(source.indexOf('let isQuittingGracefully'))
+    // Compile dynamic imports to require() so the VM only loads the stub gateway.
     const compiled = ts.transpileModule(lifecycle, {
-      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
     }).outputText
     runInNewContext(compiled, {
       app,
@@ -56,7 +57,10 @@ describe('Main tray lifecycle contract', () => {
       guardAppQuit: () => true,
       destroyAppTray() {},
       workerManager: { stop: () => { stopCalls += 1; return stopping } },
-      canvasHub: { flushAll: () => { flushCalls += 1; return flushing } },
+      require(id) {
+        assert.equal(id, './remote-gateway-service')
+        return { stopRemoteGateway: () => { gatewayStopCalls += 1; return stoppingGateway } }
+      },
       sessionPreviewProcess: { stop() {} },
       workbenchReferences: { close() { referenceCloseCalls += 1 } },
       disposeCompletionNotifications() {},
@@ -70,19 +74,20 @@ describe('Main tray lifecycle contract', () => {
     handlers.get('before-quit')({ preventDefault() { prevented = true } })
     await new Promise((resolve) => setImmediate(resolve))
     assert.equal(prevented, true, 'repeated quit must not bypass an unfinished flush')
-    assert.equal(stopCalls, 1)
-    assert.equal(referenceCloseCalls, 0, 'the reference index stays writable until worker flush')
+    assert.equal(gatewayStopCalls, 1)
+    assert.equal(stopCalls, 0, 'gateway must stop accepting work before worker shutdown')
+    assert.equal(referenceCloseCalls, 0)
     assert.deepEqual(exits, [])
 
-    assert.equal(flushCalls, 0, 'worker edits must settle before the last board write')
+    finishGatewayStop()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(stopCalls, 1)
+    assert.equal(referenceCloseCalls, 0, 'the reference index stays writable until worker flush')
+    assert.deepEqual(exits, [], 'quit must not interrupt an in-flight worker flush')
     finishStop()
     await new Promise((resolve) => setImmediate(resolve))
-    assert.equal(flushCalls, 1)
-    assert.equal(referenceCloseCalls, 0)
-    assert.deepEqual(exits, [], 'quit must not interrupt an in-flight board write')
-    finishFlush()
-    await new Promise((resolve) => setImmediate(resolve))
-    assert.equal(flushCalls, 1)
+    assert.equal(gatewayStopCalls, 1)
+    assert.equal(stopCalls, 1)
     assert.equal(referenceCloseCalls, 1)
     assert.ok(exits.length > 0, 'app exits after the shared shutdown completes')
     assert.ok(exits.every((code) => code === 0))

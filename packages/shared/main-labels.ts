@@ -30,7 +30,7 @@ const LABELS: Record<MainUiLanguage, Record<string, string>> = {
     'dialog.openFiles': '添加附件',
     'dialog.exportSession': '导出会话',
     'dialog.importSession': '导入会话（JSONL）',
-    'sandbox.tempChatTitle': '临时对话 {id}',
+    'sandbox.tempChatTitle': '对话 {id}',
     'revision.beforeSave': '保存前',
     'revision.beforeRestore': '回退前',
     'revision.notFound': '版本不存在',

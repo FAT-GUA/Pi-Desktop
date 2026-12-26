@@ -1,7 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Send, Square, Upload, Plus } from '@renderer/components/icons'
-import { formatShortcut, readShortcutBindings } from '@renderer/lib/shortcut-bindings'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { cn } from '@renderer/lib/utils'
 import {
@@ -36,7 +35,6 @@ import {
   applyLiveSnapshotToView,
   fetchWorkerLiveSnapshot,
   isSessionPreviewComposeLocked,
-  isViewingWorkerBoundSession,
   composerTurnActive,
 } from '@renderer/lib/session-worker-sync'
 import { useSessionChrome } from '@renderer/lib/session-chrome'
@@ -70,6 +68,11 @@ function prewarmWorkspaceWorker(workspace: string): void {
   void ipcClient.invoke('workspace.ensureWorker', { path: workspace }).catch(() => {
     prewarmedWorkspaces.delete(workspace)
   })
+}
+
+function ComposerMetrics({ isRunning }: { isRunning: boolean }) {
+  const metrics = useComposerMetrics()
+  return <ComposerMetricsInline metrics={metrics} isRunning={isRunning} />
 }
 
 export function Composer() {
@@ -140,7 +143,6 @@ export function Composer() {
   const composerPrefill = useUIStore((s) => s.composerPrefill)
   const composerPrefillMode = useUIStore((s) => s.composerPrefillMode)
   const setComposerPrefill = useUIStore((s) => s.setComposerPrefill)
-  const metrics = useComposerMetrics()
 
   useEffect(() => {
     if (!sessionPreview) return
@@ -240,11 +242,6 @@ export function Composer() {
     [],
   )
 
-  const focusEditor = useCallback(() => {
-    editorRef.current?.focus()
-  }, [])
-
-
   const slash = useComposerSlash(
     text,
     canSendMessages,
@@ -265,7 +262,6 @@ export function Composer() {
   const { sendCurrent, handleSend, runComposerAbort, handleAbort } = useComposerSend({
     editorRef,
     text,
-    attachments,
     stagedImages,
     setStagedImages,
     updateFromEditor,
@@ -632,7 +628,7 @@ export function Composer() {
               />
             ) : null}
             {canCompose ? (
-              <ComposerMetricsInline metrics={metrics} isRunning={showComposerStop || isRunning} />
+              <ComposerMetrics isRunning={isRunning} />
             ) : null}
           </>
         }

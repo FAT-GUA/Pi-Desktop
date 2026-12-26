@@ -3,6 +3,16 @@ import type { AppIconComponent } from '@renderer/components/icons'
 import { cn } from '@renderer/lib/utils'
 import { OverlayScrollHost } from '@renderer/components/ui/overlay-scrollbar'
 
+/** Async continuations should not start another refresh once their page has left the screen. */
+export function useSettingsPageActiveRef(active: boolean) {
+  const ref = useRef(active)
+  useLayoutEffect(() => {
+    ref.current = active
+    return () => { ref.current = false }
+  }, [active])
+  return ref
+}
+
 /** Content column widths: every page is centered; list-heavy pages get a wider column. */
 export const SETTINGS_COLUMN = 'mx-auto w-full max-w-[820px]'
 export const SETTINGS_COLUMN_WIDE = 'mx-auto w-full max-w-[1100px]'
@@ -16,12 +26,14 @@ export function SettingsMain({
   pageKey,
   className,
   children,
+  retainedContent,
   footer,
 }: {
   wide?: boolean
   pageKey?: string
   className?: string
   children: ReactNode
+  retainedContent?: ReactNode
   footer?: ReactNode
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -31,8 +43,10 @@ export function SettingsMain({
   return (
     <main className={cn('settings-main flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-base)]', className)}>
       <OverlayScrollHost className="min-h-0 flex-1" scrollClassName="w-full px-6 pb-12 pt-7 sm:px-9 lg:px-12" scrollRef={scrollRef}>
-        <div key={pageKey} className={cn('settings-page-enter', wide ? SETTINGS_COLUMN_WIDE : SETTINGS_COLUMN)}>
-          {children}
+        <div className={wide ? SETTINGS_COLUMN_WIDE : SETTINGS_COLUMN}>
+          {/* Keep draft controllers outside the keyed page transition. */}
+          {retainedContent}
+          <div key={pageKey} className="settings-page-enter">{children}</div>
         </div>
       </OverlayScrollHost>
       {footer}

@@ -9,7 +9,6 @@ import {
   Copy, Pencil, Undo2, GitFork,
 } from '@renderer/components/icons'
 import { lazy, Suspense, useState, memo, useRef, useEffect, useLayoutEffect, useCallback, useMemo, Fragment, type MouseEvent as ReactMouseEvent } from 'react'
-import { ipcClient } from '@renderer/lib/ipc-client'
 import { SessionOpenLoadingView } from './session-open-loading'
 import { ThinkingChainBlock } from './thinking-chain-block'
 import { ReplyPlaceholder } from './reply-placeholder'
@@ -30,7 +29,6 @@ import {
   shouldBypassTimelineContextMenu,
   type TimelineContextMenuItem,
 } from './timeline-context-menu'
-import { rafThrottle } from '@renderer/lib/raf-throttle'
 import { prependOlderTimelinePage } from '@renderer/lib/timeline-history-prepend'
 import { sessionFilesEqual } from '@renderer/lib/session-file-key'
 import { getSessionNavigationToken, isSessionNavigationCurrent } from '@renderer/lib/session-navigation'
@@ -125,9 +123,7 @@ const VIEW_JUMP_SCROLL = { block: 'center', container: 'nearest' } as const
 
 const TimelineItemBase = memo(function TimelineItem({
   item,
-  prevType,
   streaming,
-  agentRunning,
   agentBoot,
   rewindEntryId,
   /** Show hover action chrome (copy/edit/rewind). */
@@ -141,9 +137,7 @@ const TimelineItemBase = memo(function TimelineItem({
   onCancelEdit,
 }: {
   item: TimelineRawItem
-  prevType?: string
   streaming: boolean
-  agentRunning: boolean
   agentBoot: boolean
   /** Pre-resolved incomplete-assistant / user rewind target for this row */
   rewindEntryId?: string
@@ -577,13 +571,6 @@ function rowStructureKey(row: TimelineItem): string {
 export function Timeline() {
   const items = useUIStore((s) => s.timelineItems)
   const streamingAssistantId = useUIStore((s) => s.streamingAssistantId)
-  // Bucket stream length so jump-to-bottom button / follow deps don't thrash every token.
-  const streamingTailBucket = useUIStore((s) => {
-    if (!s.streamingAssistantId) return 0
-    const item = s.timelineItems.find((i) => i.id === s.streamingAssistantId)
-    const len = (item?.text?.length ?? 0) + (item?.thinkingText?.length ?? 0)
-    return Math.floor(len / 64)
-  })
   const extensionDialogOpen = useExtensionUIStore((s) => s.activePending != null)
   const sessionChrome = useSessionChrome({ extensionDialogOpen })
   const agentRunning = sessionChrome.canStop || sessionChrome.showSpinner
@@ -692,7 +679,7 @@ export function Timeline() {
     {
       lastTailId,
       streamingAssistantId,
-      streamingTailLen: streamingTailBucket,
+      streamingTailLen: 0, // Compatibility only; ResizeObserver tracks actual growth.
       contentEpoch,
       agentRunning,
     },
@@ -874,10 +861,15 @@ export function Timeline() {
     const el = scrollNode
     registerTimelineScrollEl(el)
     if (!el) return () => registerTimelineScrollEl(null)
-    const notify = rafThrottle(() => {
-      closeTimelineContextMenu()
-      window.dispatchEvent(new Event('timeline-scroll'))
-    })
+    let frame: number | null = null
+    const notify = () => {
+      if (frame != null) return
+      frame = requestAnimationFrame(() => {
+        frame = null
+        closeTimelineContextMenu()
+        window.dispatchEvent(new Event('timeline-scroll'))
+      })
+    }
     el.addEventListener('scroll', notify, { passive: true })
     const detachHoverGuard = attachTimelineScrollHoverGuard(el)
     // Upward wheel detaches live-follow immediately so stream growth never fights the user.
@@ -900,6 +892,7 @@ export function Timeline() {
     ro.observe(el)
     notify()
     return () => {
+      if (frame != null) cancelAnimationFrame(frame)
       detachHoverGuard()
       registerTimelineScrollEl(null)
       el.removeEventListener('scroll', notify)
@@ -1331,7 +1324,7 @@ export function Timeline() {
         </Fragment>
       )
     }
-    const { item, prevType } = block
+    const { item } = block
     if (item.type === 'tool-call') {
       return (
         <Fragment key={item.id || blockKey}>
@@ -1348,9 +1341,7 @@ export function Timeline() {
     const row = (
       <TimelineItemBase
         item={item}
-        prevType={prevType}
         streaming={streamingAssistantId === item.id}
-        agentRunning={agentRunning}
         agentBoot={rowAgentBoot}
         rewindEntryId={rewindEntryByItemId.get(item.id)}
         showMessageActions={showMessageActions}
@@ -1496,7 +1487,6 @@ export function Timeline() {
                 <TimelineItemBase
                   item={turn.userItem as unknown as TimelineRawItem}
                   streaming={false}
-                  agentRunning={agentRunning}
                   agentBoot={false}
                   rewindEntryId={rewindEntryByItemId.get(String(turn.userItem.id))}
                   showMessageActions
@@ -1600,9 +1590,10 @@ export function Timeline() {
       canQuote={canQuote}
     />
     <TimelineBottomAnchorButton
+      key={historySessionFile}
       scrollRef={scrollRef}
+      contentRef={contentRef}
       followLiveRef={followLiveRef}
-      deps={[lastTailId, streamingTailBucket, renderCount, items.length]}
     />
     <TimelineContextMenuHost />
     </div>

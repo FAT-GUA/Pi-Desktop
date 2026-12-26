@@ -35,7 +35,7 @@ test.describe('usage settings', () => {
     const { win } = agent
     try {
       seedSessions(agent.home)
-      await win.getByTestId('rail-settings').click()
+      await agent.openSettings()
       await win.getByText('Usage', { exact: true }).first().click()
       await expect(win.getByRole('radio', { name: '7 days' })).toHaveAttribute('aria-checked', 'true')
       await expect(win.getByText('$1.78').first()).toBeVisible({ timeout: 20_000 })

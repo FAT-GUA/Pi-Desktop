@@ -4,14 +4,16 @@ import { toast } from 'sonner'
 import { Archive, ChevronRight, Folder, RotateCcw, Search, Trash2 } from '@renderer/components/icons'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { SettingsPageHeader } from '@renderer/features/settings/settings-shell'
-import { SettingsSection } from '@renderer/features/settings/settings-page-shared'
+import { SettingRow, SettingsEmpty, SettingsSection } from '@renderer/features/settings/settings-page-shared'
+import { btnCompact, btnDanger, btnOutline, selectCls } from '@renderer/features/settings/settings-controls'
 import { ConfirmDialog } from '@renderer/features/settings/confirm-dialog'
+import { Switch } from '@renderer/components/ui/switch'
+import { useSettingsDraft } from '@renderer/features/settings/settings-draft-context'
 import { loadArchivedState, scanAutoArchive } from '@renderer/lib/session-archive'
 import {
   SESSION_AUTO_ARCHIVE_DAYS,
   normalizeSessionAutoArchiveDays,
   type ArchivedSessionEntry,
-  type SessionAutoArchiveDays,
 } from '@shared/session-archive'
 
 function formatDate(ms: number | undefined, locale: string): string {
@@ -29,7 +31,7 @@ function basename(path: string): string {
 
 export function ArchiveSettingsPanel() {
   const { t, i18n } = useTranslation()
-  const [days, setDays] = useState<SessionAutoArchiveDays>(0)
+  const { draft, setSessionAutoArchiveDays, setSessionAutoArchivePinned } = useSettingsDraft()
   const [entries, setEntries] = useState<ArchivedSessionEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
@@ -38,10 +40,10 @@ export function ArchiveSettingsPanel() {
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(() => new Set())
   const [deleteTargets, setDeleteTargets] = useState<string[] | null>(null)
 
-  const loadEntries = useCallback(async () => {
+  const loadEntries = useCallback(async (refresh = false) => {
     setLoading(true)
     try {
-      const res = await ipcClient.invoke('session.archived.list', {}) as { entries?: ArchivedSessionEntry[] }
+      const res = await ipcClient.invoke('session.archived.list', refresh ? { refresh: true } : {}) as { entries?: ArchivedSessionEntry[] }
       setEntries(Array.isArray(res?.entries) ? res.entries : [])
     } catch {
       setEntries([])
@@ -51,10 +53,12 @@ export function ArchiveSettingsPanel() {
   }, [])
 
   useEffect(() => {
-    void ipcClient.invoke('settings.get', { key: 'sessionAutoArchiveDays' }).then((res) => {
-      setDays(normalizeSessionAutoArchiveDays(res?.settings?.sessionAutoArchiveDays))
-    }).catch(() => {})
     void loadEntries()
+    const onReload = (event: Event) => {
+      if ((event as CustomEvent).detail?.archivePolicySaved) void loadEntries()
+    }
+    window.addEventListener('pi-desktop:sidebar-reload', onReload)
+    return () => window.removeEventListener('pi-desktop:sidebar-reload', onReload)
   }, [loadEntries])
 
   const visible = useMemo(() => {
@@ -113,30 +117,12 @@ export function ArchiveSettingsPanel() {
   }
 
   const runScanNow = useCallback(async () => {
-    if (days > 0) await scanAutoArchive().catch(() => 0)
-    await loadArchivedState()
-    await loadEntries()
+    // Only main knows the saved policy; the draft may not have been applied yet.
+    const count = await scanAutoArchive(true).catch(() => 0)
+    if (!count) await loadArchivedState()
+    await loadEntries(true)
     window.dispatchEvent(new CustomEvent('pi-desktop:sidebar-reload'))
-  }, [days, loadEntries])
-
-  const changeDays = async (value: SessionAutoArchiveDays) => {
-    setDays(value)
-    try {
-      const res = await ipcClient.invoke('settings.set', { key: 'sessionAutoArchiveDays', value })
-      if (!res?.key) {
-        toast.error(t('settings:archive.saveFailed'))
-        return
-      }
-      toast.success(t('settings:archive.saved'))
-      // Apply the new threshold right away: scan, then refresh the archived list + sidebar.
-      if (value > 0) await scanAutoArchive().catch(() => 0)
-      await loadArchivedState()
-      await loadEntries()
-      window.dispatchEvent(new CustomEvent('pi-desktop:sidebar-reload'))
-    } catch {
-      toast.error(t('settings:archive.saveFailed'))
-    }
-  }
+  }, [loadEntries])
 
   const restore = async (files: string[]) => {
     if (files.length === 0) return
@@ -164,6 +150,7 @@ export function ArchiveSettingsPanel() {
       setSelected(new Set())
       await loadArchivedState()
       await loadEntries()
+      window.dispatchEvent(new CustomEvent('pi-desktop:sidebar-reload'))
       if (res?.failed?.length) toast.error(t('settings:archive.deleteFailed'))
       else toast.success(t('settings:archive.deleted', { count: res?.deleted?.length ?? files.length }))
     } catch {
@@ -184,33 +171,38 @@ export function ArchiveSettingsPanel() {
         title={t('settings:archive.autoTitle')}
         description={t('settings:archive.autoDescription')}
       >
-        <div className="settings-row flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[13px] font-medium text-foreground">{t('settings:archive.autoLabel')}</div>
-            <div className="mt-0.5 text-[12px] text-muted-foreground">{t('settings:archive.autoHint')}</div>
-          </div>
+        <SettingRow label={t('settings:archive.autoLabel')} description={t('settings:archive.autoHint')}>
           <select
             aria-label={t('settings:archive.autoLabel')}
-            value={days}
-            onChange={(e) => void changeDays(normalizeSessionAutoArchiveDays(Number(e.target.value)))}
-            className="rounded-md border border-border bg-background px-2 py-1.5 text-[12px] text-foreground"
+            value={draft.sessionAutoArchiveDays}
+            onChange={(e) => setSessionAutoArchiveDays(normalizeSessionAutoArchiveDays(Number(e.target.value)))}
+            className={selectCls}
           >
             <option value={0}>{t('settings:archive.autoOff')}</option>
             {SESSION_AUTO_ARCHIVE_DAYS.map((d) => (
               <option key={d} value={d}>{t('settings:archive.autoDays', { days: d })}</option>
             ))}
           </select>
-        </div>
+        </SettingRow>
+        {draft.sessionAutoArchiveDays > 0 ? (
+          <SettingRow label={t('settings:archive.pinnedLabel')} description={t('settings:archive.pinnedHint')}>
+            <Switch
+              aria-label={t('settings:archive.pinnedLabel')}
+              checked={draft.sessionAutoArchivePinned}
+              onCheckedChange={setSessionAutoArchivePinned}
+            />
+          </SettingRow>
+        ) : null}
       </SettingsSection>
 
       <SettingsSection
         title={t('settings:archive.listTitle', { count: entries.length })}
         description={t('settings:archive.listDescription')}
         action={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <button
               type="button"
-              className="workbench-button inline-flex items-center gap-1.5"
+              className={btnOutline}
               disabled={selectedFiles.length === 0}
               onClick={() => void restore(selectedFiles)}
             >
@@ -219,7 +211,7 @@ export function ArchiveSettingsPanel() {
             </button>
             <button
               type="button"
-              className="workbench-button inline-flex items-center gap-1.5 text-destructive"
+              className={btnDanger}
               disabled={selectedFiles.length === 0}
               onClick={() => setDeleteTargets(selectedFiles)}
             >
@@ -229,19 +221,19 @@ export function ArchiveSettingsPanel() {
           </div>
         }
       >
-        <div className="flex flex-wrap items-center gap-2 border-b border-border/50 px-3 py-2">
-          <div className="relative min-w-[200px] flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+          <div className="app-search-box min-w-0 flex-[1_1_200px]">
+            <Search className="app-search-icon" aria-hidden />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('settings:archive.searchPlaceholder')}
               aria-label={t('settings:archive.searchPlaceholder')}
-              className="w-full rounded-md border border-border bg-background py-1.5 pl-8 pr-2 text-[12px] text-foreground outline-none focus:border-primary/60"
+              className="app-search-field"
             />
           </div>
-          <button type="button" className="workbench-button" onClick={() => void runScanNow()}>
+          <button type="button" className={btnOutline} onClick={() => void runScanNow()}>
             {t('settings:archive.refresh')}
           </button>
         </div>
@@ -249,9 +241,11 @@ export function ArchiveSettingsPanel() {
         {loading ? (
           <div className="px-3 py-6 text-center text-[12px] text-muted-foreground">{t('settings:archive.loading')}</div>
         ) : visible.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-3 py-8 text-center text-[12px] text-muted-foreground">
-            <Archive className="h-6 w-6 opacity-50" />
-            <span>{query.trim() ? t('settings:archive.noSearchResults') : t('settings:archive.empty')}</span>
+          <div>
+            <SettingsEmpty
+              icon={Archive}
+              title={searchActive ? t('settings:archive.noSearchResults') : t('settings:archive.empty')}
+            />
           </div>
         ) : (
           <>
@@ -309,7 +303,7 @@ export function ArchiveSettingsPanel() {
                     {open ? (
                       <ul className="divide-y divide-border/30 border-t border-border/30 bg-[var(--bg-1)]/25">
                         {group.entries.map((entry) => (
-                          <li key={entry.sessionFile} className="flex items-start gap-3 py-2 pl-10 pr-3">
+                          <li key={entry.sessionFile} className="flex flex-wrap items-start gap-3 py-2 pl-10 pr-3">
                             <input
                               type="checkbox"
                               className="mt-1"
@@ -317,7 +311,7 @@ export function ArchiveSettingsPanel() {
                               onChange={() => toggle(entry.sessionFile)}
                               aria-label={t('settings:archive.selectSession', { title: entry.title })}
                             />
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0 flex-[1_1_10rem]">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="truncate text-[12.5px] font-medium text-foreground">{entry.title || basename(entry.sessionFile)}</span>
                                 {entry.autoArchived ? (
@@ -335,10 +329,10 @@ export function ArchiveSettingsPanel() {
                                 {entry.messageCount ? ` · ${t('settings:archive.messages', { count: entry.messageCount })}` : ''}
                               </div>
                             </div>
-                            <div className="flex shrink-0 items-center gap-1">
+                            <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
                               <button
                                 type="button"
-                                className="workbench-button inline-flex items-center gap-1"
+                                className={btnOutline}
                                 onClick={() => void restore([entry.sessionFile])}
                               >
                                 <RotateCcw className="h-3.5 w-3.5" />
@@ -346,7 +340,7 @@ export function ArchiveSettingsPanel() {
                               </button>
                               <button
                                 type="button"
-                                className="workbench-button inline-flex items-center gap-1 text-destructive"
+                                className={btnDanger}
                                 onClick={() => setDeleteTargets([entry.sessionFile])}
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
@@ -363,7 +357,7 @@ export function ArchiveSettingsPanel() {
             </ul>
             {groups.length > visibleLimit ? (
               <div className="flex justify-center border-t border-border/40 px-3 py-2">
-                <button type="button" className="workbench-button" onClick={() => setVisibleLimit((n) => n + 120)}>
+                <button type="button" className={btnCompact} onClick={() => setVisibleLimit((n) => n + 120)}>
                   {t('settings:archive.showMore', { count: groups.length - visibleLimit })}
                 </button>
               </div>

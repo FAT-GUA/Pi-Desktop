@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   getContextPrompts: vi.fn(),
   getPromptTemplatesList: vi.fn(),
   reloadResources: vi.fn(),
+  awaitReady: vi.fn(),
   getSkillsList: vi.fn(),
   applySkillOverrides: vi.fn(),
   writeSkillDescription: vi.fn(),
@@ -52,7 +53,7 @@ vi.mock('../../worker-manager', () => ({
     transferSkill: mocks.transferSkill,
     skillDeleteTarget: mocks.skillDeleteTarget,
     start: mocks.start,
-    awaitReady: async () => {},
+    awaitReady: mocks.awaitReady,
   }),
 }))
 vi.mock('electron', () => ({ shell: { trashItem: mocks.trashItem } }))
@@ -111,6 +112,7 @@ describe('system prompt resource preview', () => {
     mocks.getContextPrompts.mockReset()
     mocks.getPromptTemplatesList.mockReset().mockResolvedValue([])
     mocks.reloadResources.mockReset().mockResolvedValue(undefined)
+    mocks.awaitReady.mockReset()
     mocks.getSkillsList.mockReset()
     mocks.applySkillOverrides.mockReset()
     mocks.writeSkillDescription.mockReset()
@@ -127,6 +129,39 @@ describe('system prompt resource preview', () => {
     mocks.currentProject = 'C:/repo'
     mocks.agentDirExists = true
     registerSkillsResourceHandlers()
+  })
+
+  it.each(['same', 'worker', 'project'])('guards the delayed skills retry when workspace changes: %s', async (change) => {
+    vi.useFakeTimers()
+    try {
+      mocks.workerManager.isRunning = true
+      mocks.workerManager.cwd = 'C:/repo'
+      mocks.getSkillsList.mockResolvedValueOnce({ complete: false, candidates: [] })
+        .mockResolvedValue({ complete: true, candidates: [{ key: 'k', name: 'ready' }] })
+      const result = mocks.handlers.get('ipc:skills.list')!({})
+      await vi.advanceTimersByTimeAsync(399)
+      expect(mocks.getSkillsList).toHaveBeenCalledOnce()
+      if (change === 'worker') mocks.workerManager.cwd = 'C:/other'
+      if (change === 'project') mocks.currentProject = 'C:/other'
+      await vi.advanceTimersByTimeAsync(1)
+      await expect(result).resolves.toMatchObject(change === 'same'
+        ? { complete: true, skills: [{ name: 'ready' }] }
+        : { complete: false, skills: [] })
+      expect(mocks.getSkillsList).toHaveBeenCalledTimes(change === 'same' ? 2 : 1)
+      expect(mocks.start).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('drops a complete skills snapshot if its project changed during the RPC', async () => {
+    mocks.workerManager.isRunning = true
+    mocks.workerManager.cwd = 'C:/repo'
+    mocks.getSkillsList.mockImplementation(async () => {
+      mocks.currentProject = 'C:/other'
+      return { complete: true, candidates: [{ key: 'old' }] }
+    })
+    await expect(mocks.handlers.get('ipc:skills.list')!({})).resolves.toMatchObject({ complete: false, skills: [] })
   })
 
   // #96: 0.5.8 returned an empty, incomplete catalog whenever no project was open (home draft),

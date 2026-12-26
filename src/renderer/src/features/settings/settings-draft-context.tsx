@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -25,6 +26,7 @@ import {
 } from '@renderer/features/settings/settings-draft'
 import type { CompletionDeliveryMode, CompletionPreviewMode } from '@shared/completion-preview'
 import type { IconTheme } from '@shared/icon-theme'
+import { normalizeSessionAutoArchiveDays, type SessionAutoArchiveDays } from '@shared/session-archive'
 import type { CustomCssOverride, CustomTheme } from '@shared/custom-theme'
 import {
   normalizeTimelineMaxAutoExpandedTools,
@@ -65,6 +67,13 @@ type SettingsDraftContextValue = {
   setBackground: (background: BackgroundSettings) => void
   setLanguage: (l: LanguageChoice) => void
   setAutoOpenLastProject: (v: boolean) => void
+  setCloseToTray: (v: boolean) => void
+  setSidebarActiveSessionsDrawer: (v: boolean) => void
+  setRecentProjectsFixedOrder: (v: boolean) => void
+  setCacheWarming: (mode: SettingsDraft['cacheWarming']) => void
+  setShortcutBindings: (bindings: SettingsDraft['shortcutBindings']) => void
+  setSessionAutoArchiveDays: (days: SessionAutoArchiveDays) => void
+  setSessionAutoArchivePinned: (v: boolean) => void
   setAutoCheckRegistryUpdates: (v: boolean) => void
   setIncludePrereleaseUpdates: (v: boolean) => void
   setAlertSoundEnabled: (v: boolean) => void
@@ -116,35 +125,55 @@ export function SettingsDraftProvider({ children }: { children: ReactNode }) {
   const [draft, setDraft] = useState<SettingsDraft | null>(null)
   const [baselineSig, setBaselineSig] = useState('')
   const [loading, setLoading] = useState(true)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   const [sliceDirtyTick, setSliceDirtyTick] = useState(0)
-  const draftDirtyRef = useRef(false)
   const draftRef = useRef<SettingsDraft | null>(null)
-  const baselineSigRef = useRef('')
-  const discardDraftRef = useRef<() => Promise<void>>(async () => {})
+  const baselineRef = useRef<{ draft: SettingsDraft; signature: string } | null>(null)
+  const submittedDraftRef = useRef<SettingsDraft | null>(null)
+  const saveInFlightRef = useRef<Promise<boolean> | null>(null)
+  const discardingRef = useRef(false)
+  const mountedRef = useRef(false)
 
-  const reload = useCallback(async () => {
-    setLoading(true)
-    try {
-      const d = await loadSettingsDraftFromDisk(i18n.language)
-      setDraft(d)
-      setBaselineSig(draftSignature(d))
-      // Re-apply disk theme so the selected option matches the document (preview only on patch/discard/save otherwise).
-      previewDraftUi(d, i18n)
-      useUIStore.getState().setTheme(d.theme)
-    } finally {
-      setLoading(false)
-    }
+  useLayoutEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+
+  const setBaseline = useCallback((d: SettingsDraft) => {
+    baselineRef.current = { draft: d, signature: draftSignature(d) }
+    setBaselineSig(baselineRef.current.signature)
+  }, [])
+
+  const applyLoadedDraft = useCallback((d: SettingsDraft) => {
+    draftRef.current = d
+    setDraft(d)
+    previewDraftUi(d, i18n)
   }, [i18n])
 
   useEffect(() => {
-    void reload()
-  }, []) // 仅 mount 时加载一次
+    let active = true
+    setLoading(true)
+    void loadSettingsDraftFromDisk(i18n.language).catch(() => null).then((d) => {
+      if (!active) return
+      setLoading(false)
+      if (!d) return // Offer a retry rather than previewing/saving defaults.
+      setBaseline(d)
+      applyLoadedDraft(d)
+      useUIStore.getState().setTheme(d.theme)
+    })
+    return () => { active = false }
+  }, [loadAttempt]) // Don't reload on a language preview.
 
   const draftDirty = draft ? draftSignature(draft) !== baselineSig : false
-  draftDirtyRef.current = draftDirty
-  draftRef.current = draft
-  baselineSigRef.current = baselineSig
+
+  const discard = useCallback(() => {
+    const d = baselineRef.current?.draft
+    if (!d || discardingRef.current) return
+    applyLoadedDraft(d)
+    useUIStore.getState().applyRightPanelRuntime(d.rightPanelCatalog, d.rightPanelPrefs, d.rightPanelOrder)
+    notifySettingsDirtyChanged()
+  }, [applyLoadedDraft])
 
   useEffect(() => {
     return subscribeSettingsDirty(() => setSliceDirtyTick((n) => n + 1))
@@ -154,18 +183,28 @@ export function SettingsDraftProvider({ children }: { children: ReactNode }) {
     return registerSettingsDirtySlice({
       id: 'app',
       label: t('settings:general.appAndRightPanels'),
-      isDirty: () => draftDirtyRef.current,
+      isDirty: () => !!draftRef.current && draftSignature(draftRef.current) !== baselineRef.current?.signature,
       commit: async () => {
-        const d = draftRef.current
+        const d = submittedDraftRef.current ?? draftRef.current
         if (!d) return
-        if (draftSignature(d) === baselineSigRef.current) return
-        await commitSettingsDraft(d, i18n)
-        baselineSigRef.current = draftSignature(d)
-        setBaselineSig(baselineSigRef.current)
+        const baseline = baselineRef.current
+        if (!baseline || draftSignature(d) === baseline.signature) return
+        // Only acknowledged writes advance the baseline, even if a later write fails.
+        const saved = { ...baseline.draft }
+        try {
+          await commitSettingsDraft(d, i18n, baseline.draft, (patch) => Object.assign(saved, patch))
+        } finally {
+          if (mountedRef.current) {
+            setBaseline(saved)
+            const latest = draftRef.current
+            if (latest && latest !== d) previewDraftUi(latest, i18n)
+            notifySettingsDirtyChanged()
+          }
+        }
       },
-      discard: () => discardDraftRef.current(),
+      discard,
     })
-  }, [i18n, t])
+  }, [discard, i18n, setBaseline, t])
 
   const sliceDirty = anySettingsSliceDirty()
   const dirty = draftDirty || sliceDirty
@@ -175,79 +214,63 @@ export function SettingsDraftProvider({ children }: { children: ReactNode }) {
   }, [sliceDirtyTick, draftDirty])
 
   const patch = useCallback((fn: (d: SettingsDraft) => SettingsDraft) => {
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next = fn(prev)
-      previewDraftUi(next, i18n)
-      return next
-    })
+    // Keep the registry current even when React batches an edit and a save.
+    const prev = draftRef.current
+    if (!prev) return
+    const next = fn(prev)
+    draftRef.current = next
+    setDraft(next)
+    previewDraftUi(next, i18n, prev)
     notifySettingsDirtyChanged()
   }, [i18n])
 
-  const discard = useCallback(async () => {
-    const d = await loadSettingsDraftFromDisk(i18n.language)
-    setDraft(d)
-    const sig = draftSignature(d)
-    setBaselineSig(sig)
-    baselineSigRef.current = sig
-    draftDirtyRef.current = false
-    previewDraftUi(d, i18n)
-    useUIStore.getState().applyRightPanelRuntime(d.rightPanelCatalog, d.rightPanelPrefs, d.rightPanelOrder)
-    notifySettingsDirtyChanged()
-  }, [])
-
-  discardDraftRef.current = discard
-
-  const save = useCallback(async (): Promise<boolean> => {
-    // Recompute from refs so we never skip commit after a stale dirty closure.
-    const appDirtyNow =
-      !!draftRef.current && draftSignature(draftRef.current) !== baselineSigRef.current
-    const dirtyNow = appDirtyNow || anySettingsSliceDirty()
-    if (!dirtyNow) return true
+  const save = useCallback((): Promise<boolean> => {
+    if (saveInFlightRef.current) return saveInFlightRef.current
+    if (!anySettingsSliceDirty()) return Promise.resolve(true)
+    // Other slices may await IPC before the app slice gets its turn.
+    submittedDraftRef.current = draftRef.current
     setSaving(true)
-    try {
-      await commitAllSettingsSlices()
-      const d = draftRef.current
-      if (d) {
-        const sig = draftSignature(d)
-        baselineSigRef.current = sig
-        draftDirtyRef.current = false
-        setBaselineSig(sig)
-        setDraft({ ...d })
-      }
+    const saving = commitAllSettingsSlices().then(() => {
       setSliceDirtyTick((n) => n + 1)
       notifySettingsDirtyChanged()
       return true
-    } catch (e) {
+    }).catch((e: unknown) => {
       console.error('[settings] save failed', e)
       lastSaveError = e
       return false
-    } finally {
+    }).finally(() => {
+      submittedDraftRef.current = null
+      saveInFlightRef.current = null
       setSaving(false)
-    }
+    })
+    saveInFlightRef.current = saving
+    return saving
   }, [])
 
   const discardAll = useCallback(async () => {
-    await discardAllSettingsSlices()
-    setSliceDirtyTick((n) => n + 1)
-  }, [])
+    if (discardingRef.current) return
+    // Restore now, not after an earlier slice has awaited IPC and the user has edited again.
+    discard()
+    discardingRef.current = true
+    try {
+      await discardAllSettingsSlices()
+      setSliceDirtyTick((n) => n + 1)
+    } finally {
+      discardingRef.current = false
+    }
+  }, [discard])
 
   const refreshRightPanelCatalog = useCallback(async () => {
     invalidateRightPanelCatalog()
     const res = await ipcClient.invoke('rightPanels.catalog')
     const cat = (res?.catalog as SettingsDraft['rightPanelCatalog']) || []
-    setDraft((prev) => {
-      if (!prev) return prev
-      const next: SettingsDraft = {
-        ...prev,
-        rightPanelCatalog: cat,
-        rightPanelPrefs: normalizeRightPanelPrefs(prev.rightPanelPrefs, cat),
-        rightPanelOrder: normalizeRightPanelOrder(prev.rightPanelOrder, cat),
-      }
-      previewDraftUi(next, i18n)
-      return next
-    })
-  }, [i18n])
+    patch((prev) => ({
+      ...prev,
+      rightPanelCatalog: cat,
+      rightPanelPrefs: normalizeRightPanelPrefs(prev.rightPanelPrefs, cat),
+      rightPanelOrder: normalizeRightPanelOrder(prev.rightPanelOrder, cat),
+    }))
+  }, [patch])
 
   const value = useMemo((): SettingsDraftContextValue | null => {
     if (!draft) return null
@@ -264,6 +287,13 @@ export function SettingsDraftProvider({ children }: { children: ReactNode }) {
       setBackground: (background) => patch((d) => ({ ...d, background })),
       setLanguage: (l) => patch((d) => ({ ...d, language: l })),
       setAutoOpenLastProject: (v) => patch((d) => ({ ...d, autoOpenLastProject: v })),
+      setCloseToTray: (v) => patch((d) => ({ ...d, closeToTray: v })),
+      setSidebarActiveSessionsDrawer: (v) => patch((d) => ({ ...d, sidebarActiveSessionsDrawer: v })),
+      setRecentProjectsFixedOrder: (v) => patch((d) => ({ ...d, recentProjectsFixedOrder: v })),
+      setCacheWarming: (cacheWarming) => patch((d) => ({ ...d, cacheWarming })),
+      setShortcutBindings: (shortcutBindings) => patch((d) => ({ ...d, shortcutBindings })),
+      setSessionAutoArchiveDays: (days) => patch((d) => ({ ...d, sessionAutoArchiveDays: normalizeSessionAutoArchiveDays(days) })),
+      setSessionAutoArchivePinned: (v) => patch((d) => ({ ...d, sessionAutoArchivePinned: v })),
       setAutoCheckRegistryUpdates: (v) => patch((d) => ({ ...d, autoCheckRegistryUpdates: v })),
       setIncludePrereleaseUpdates: (v) => patch((d) => ({ ...d, includePrereleaseUpdates: v })),
       setAlertSoundEnabled: (v) => patch((d) => ({ ...d, alertSoundEnabled: v })),
@@ -339,7 +369,18 @@ export function SettingsDraftProvider({ children }: { children: ReactNode }) {
   }, [draft, dirty, dirtySliceLabels, loading, saving, patch, discardAll, save, refreshRightPanelCatalog])
 
   if (!value) {
-    return <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">{t('common:loadingSettings')}</div>
+    return (
+      <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
+        {loading ? t('common:loadingSettings') : (
+          <>
+            {t('settings:pi.loadError')}
+            <button type="button" className="underline" onClick={() => setLoadAttempt((n) => n + 1)}>
+              {t('common:retry')}
+            </button>
+          </>
+        )}
+      </div>
+    )
   }
 
   return <SettingsDraftContext.Provider value={value}>{children}</SettingsDraftContext.Provider>

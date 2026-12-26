@@ -257,20 +257,20 @@ export function UsageLogsTable({
     <div className="flex flex-col gap-3">
       {/* Filter bar */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <div className="app-search-box min-w-[220px] flex-1">
+          <Search className="app-search-icon" aria-hidden />
           <input
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder={t('settings:usage.filterSearchPlaceholder')}
-            className="h-8 w-full rounded-md border border-border bg-[var(--bg-elevated)]/40 pl-8 pr-7 text-[12px] text-foreground placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none"
+            className={`app-search-field${searchInput ? ' app-search-field--clear' : ''}`}
           />
           {searchInput ? (
             <button
               type="button"
               onClick={() => setSearchInput('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="app-search-clear"
             >
               <X className="h-3.5 w-3.5" />
             </button>

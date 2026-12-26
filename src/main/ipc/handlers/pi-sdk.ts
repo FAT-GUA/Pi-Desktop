@@ -1,4 +1,7 @@
 import { BrowserWindow, app } from 'electron'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { registerHandler, registerHandlerWithSchema, sendEvent } from '../registry'
 import { awaitWslVm } from '../../wsl/wsl-env'
 import { piSettingsSetSchema, sdkInstallSchema } from '../schemas'
@@ -15,10 +18,11 @@ import {
   listRegistryVersionsCached,
   listRegistryVersions,
   installVersion,
+  commitVersionInstall,
   finalizeVersionInstall,
   switchTo,
   isAllowedSdkVersion,
-  invalidateSdkManagerCaches,
+  rollbackVersionInstall,
 } from '../../sdk-manager'
 import { errorMessage } from '@shared/error-message'
 import { confirmSdkSelection } from '../../sdk-selection-transaction'
@@ -38,11 +42,48 @@ function sendSdkRuntimeChanged(): void {
   }
 }
 
-async function restartWorkers(): Promise<void> {
-  const cwd = workerManager.cwd || configStore.get('currentProject')
-  if (!cwd) return
-  await workerManager.stop()
-  await workerManager.start(cwd)
+function workerRestarter(): {
+  restart: (target: 'builtin' | 'global' | 'user') => Promise<void>
+  cleanup: () => Promise<void>
+} {
+  // Never substitute the saved project when there is no active worker: candidate
+  // validation must not start a real user project. Use an isolated cwd instead.
+  const cwd = workerManager.cwd
+  const runtime = getAgentRuntimeConfig()
+  const tempCwd = !cwd && runtime.mode === 'host' ? mkdtempSync(join(tmpdir(), 'pi-sdk-verify-')) : null
+  const restartCwd = cwd || tempCwd
+  return {
+    restart: async (target: 'builtin' | 'global' | 'user'): Promise<void> => {
+      await workerManager.stop()
+      if (restartCwd && target !== 'builtin') await workerManager.start(restartCwd)
+    },
+    cleanup: async (): Promise<void> => {
+      if (cwd) return
+      // Only teardown is best-effort: restart errors above must still trigger rollback.
+      try {
+        await workerManager.stop()
+      } catch {
+        console.warn('[SDK] verification cleanup: failed to stop worker')
+      }
+      if (!tempCwd) return
+      try {
+        rmSync(tempCwd, { recursive: true, force: true })
+      } catch {
+        console.warn('[SDK] verification cleanup: failed to remove temporary directory')
+      }
+    },
+  }
+}
+
+async function cleanupAfterSdkChange(): Promise<void> {
+  try {
+    if (cleanupObsoleteGoogleAiPlanExtension().removed && workerManager.isRunning) {
+      await workerManager.reloadResources().catch((error) => console.warn('[SDK] resource reload failed:', error))
+      await workerManager.reloadModels().catch((error) => console.warn('[SDK] model reload failed:', error))
+    }
+  } catch (error) {
+    console.warn('[SDK] post-confirmation cleanup failed:', errorMessage(error))
+  }
 }
 
 function rejectActiveTurns(): string | null {
@@ -65,6 +106,7 @@ async function verifySelectedSdk(target: 'builtin' | 'global' | 'user') {
 }
 
 export function registerPiSdkHandlers(): void {
+  let changingRuntime = false
   registerHandler('ipc:pi.getInfo', async () => readPiInfo())
 
   registerHandler('ipc:pi.models.get', async () => {
@@ -148,16 +190,23 @@ export function registerPiSdkHandlers(): void {
 
   registerHandler('ipc:sdk.status', async (req) => {
     const refresh = req?.refresh === true
+    const runtime = getAgentRuntimeConfig()
+    if (runtime.mode === 'wsl' && runtime.distro) {
+      const wsl = await readWslSdkStatusCached(runtime.distro, { refresh })
+      return {
+        ...wsl,
+        runtimeVersion: wsl.globalVersion,
+        userVersion: null,
+        builtinVersion: '',
+        latest: null,
+        npmAvailable: false,
+        workerFallback: workerManager.lastSdkFallback,
+      }
+    }
     if (refresh) clearGlobalSdkPathCache()
     const cachedStatus = readSdkStatusCached(app.getPath('userData'), { refresh })
     const status = { ...cachedStatus, active: { ...cachedStatus.active } }
     status.workerFallback = workerManager.lastSdkFallback
-    const runtime = getAgentRuntimeConfig()
-    if (runtime.mode === 'wsl' && runtime.distro) {
-      const wsl = await readWslSdkStatusCached(runtime.distro, { refresh })
-      status.globalVersion = wsl.globalVersion
-      status.active = wsl.active
-    }
     return status
   })
 
@@ -174,31 +223,43 @@ export function registerPiSdkHandlers(): void {
     if (runtime.mode === 'wsl' && runtime.distro) {
       return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.wslNoStandaloneInstall') }
     }
-    const registry = await listRegistryVersions()
-    if (!isAllowedSdkVersion(version, registry)) {
-      return { ok: false, error: 'version not in registry list' }
-    }
+    if (changingRuntime) return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.installBusy') }
     const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
-    const userDataDir = app.getPath('userData')
-    const previousSelection = readSdkSelection(userDataDir)
+    changingRuntime = true
     try {
+      const registry = await listRegistryVersions()
+      if (!isAllowedSdkVersion(version, registry)) {
+        return { ok: false, error: 'version not in registry list' }
+      }
+      const previousSelection = readSdkSelection(app.getPath('userData'))
       sessionPreviewProcess.stop()
-      await installVersion(version, (line) => {
+      const installed = await installVersion(version, (line) => {
         if (win) sendEvent(win, { type: 'sdk-install-progress', version, line })
       })
-      invalidateSdkManagerCaches()
-      clearGlobalSdkPathCache()
-      const active = await confirmSdkSelection({
-        target: 'user',
-        rollbackTarget: previousSelection,
-        restartWorker: restartWorkers,
-        verifySelection: verifySelectedSdk,
-        rollbackSelection: switchTo,
-      })
-      if (cleanupObsoleteGoogleAiPlanExtension().removed && workerManager.isRunning) {
-        await workerManager.reloadResources().catch(() => {})
-        await workerManager.reloadModels().catch(() => {})
+      let restarter: ReturnType<typeof workerRestarter> | undefined
+      let active
+      try {
+        restarter = workerRestarter()
+        active = await confirmSdkSelection({
+          target: 'user',
+          targetVersion: version,
+          rollbackTarget: previousSelection,
+          restartWorker: restarter.restart,
+          verifySelection: verifySelectedSdk,
+          commitSelection: () => commitVersionInstall(installed.userDir),
+          rollbackSelection: rollbackVersionInstall,
+        })
+      } finally {
+        try {
+          finalizeVersionInstall(installed.userDir)
+        } catch {
+          // The transaction has already committed or failed; preserve its result.
+          console.warn('[SDK] install cleanup: failed to finalize installation')
+        } finally {
+          await restarter?.cleanup()
+        }
       }
+      await cleanupAfterSdkChange()
       if (win) sendEvent(win, { type: 'sdk-install-progress', version, done: true })
       sendSdkRuntimeChanged()
       return { ok: true, active }
@@ -206,6 +267,8 @@ export function registerPiSdkHandlers(): void {
       const error = errorMessage(e)
       if (win) sendEvent(win, { type: 'sdk-install-progress', version, done: true, error })
       return { ok: false, error }
+    } finally {
+      changingRuntime = false
     }
   })
 
@@ -214,26 +277,35 @@ export function registerPiSdkHandlers(): void {
       req?.target === 'global' ? 'global' : req?.target === 'user' ? 'user' : 'builtin'
     const activeTurnError = rejectActiveTurns()
     if (activeTurnError) return { ok: false, error: activeTurnError }
-    const userDataDir = app.getPath('userData')
-    const previousSelection = readSdkSelection(userDataDir)
+    if (changingRuntime) return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.installBusy') }
+    const runtime = getAgentRuntimeConfig()
+    const previousSelection = runtime.mode === 'wsl' && runtime.distro
+      ? { kind: 'global' as const }
+      : readSdkSelection(app.getPath('userData'))
+    changingRuntime = true
     try {
-      sessionPreviewProcess.stop()
-      await switchTo({ kind: target })
-      const active = await confirmSdkSelection({
-        target,
-        rollbackTarget: previousSelection,
-        restartWorker: restartWorkers,
-        verifySelection: verifySelectedSdk,
-        rollbackSelection: switchTo,
-      })
-      if (cleanupObsoleteGoogleAiPlanExtension().removed && workerManager.isRunning) {
-        await workerManager.reloadResources().catch(() => {})
-        await workerManager.reloadModels().catch(() => {})
+      const restarter = workerRestarter()
+      let active
+      try {
+        sessionPreviewProcess.stop()
+        await switchTo({ kind: target })
+        active = await confirmSdkSelection({
+          target,
+          rollbackTarget: previousSelection,
+          restartWorker: restarter.restart,
+          verifySelection: verifySelectedSdk,
+          rollbackSelection: switchTo,
+        })
+      } finally {
+        await restarter.cleanup()
       }
+      await cleanupAfterSdkChange()
       sendSdkRuntimeChanged()
       return { ok: true, active }
     } catch (e: unknown) {
       return { ok: false, error: errorMessage(e) }
+    } finally {
+      changingRuntime = false
     }
   })
 

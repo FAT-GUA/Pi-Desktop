@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, AlertCircle, Copy, FolderOpen } from '@renderer/components/icons'
 import { showAuth } from '@renderer/features/cli/cli-actions'

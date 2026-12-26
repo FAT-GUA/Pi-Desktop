@@ -773,7 +773,7 @@ export function LiveThemeStudio({
               value={workingCss.css}
               placeholder={t('settings:appearance.customCssPlaceholder')}
               onChange={(e) => updateCustomCss({ ...workingCss, enabled: true, css: e.target.value })}
-              className="w-full rounded-lg border border-border bg-background p-2.5 font-mono text-[11.5px] leading-relaxed text-foreground outline-none focus:border-[var(--brand)]"
+              className="settings-input w-full p-2.5 font-mono text-[11.5px] leading-relaxed"
             />
           </>
         )}

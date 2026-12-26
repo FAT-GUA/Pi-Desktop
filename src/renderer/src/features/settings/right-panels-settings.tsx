@@ -6,7 +6,7 @@ import { cn } from '@renderer/lib/utils'
 import { useSettingsDraft } from '@renderer/features/settings/settings-draft-context'
 import type { RightPanelCatalogItem } from '@shared/right-panels'
 import { SettingsPageHeader } from '@renderer/features/settings/settings-shell'
-import { SettingRow, SettingsSection, Toggle } from '@renderer/features/settings/settings-page-shared'
+import { SettingsSection, Toggle } from '@renderer/features/settings/settings-page-shared'
 import { btnOutline } from '@renderer/features/settings/settings-controls'
 
 export function RightPanelsSettings() {

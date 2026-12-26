@@ -26,7 +26,7 @@ test.describe('pi packages', () => {
     }
     try {
       await agent.newSession()
-      await win.getByTestId('rail-settings').click()
+      await agent.openSettings()
       await win.getByText('Extensions', { exact: true }).first().click()
 
       const section = win.locator('[data-pi-slot="pi-packages"]')
@@ -76,7 +76,7 @@ test.describe('pi packages', () => {
     fs.writeFileSync(settingsFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(settingsFile, 'utf8')), packages: ['npm:pi-already-here'] }))
     try {
       await agent.newSession()
-      await win.getByTestId('rail-settings').click()
+      await agent.openSettings()
       await win.getByText('Extensions', { exact: true }).first().click()
 
       const section = win.locator('[data-pi-slot="pi-packages"]')

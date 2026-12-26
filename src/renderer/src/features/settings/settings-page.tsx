@@ -1,11 +1,13 @@
-import { useState, useEffect, useMemo, useTransition } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { ExtensionConfigSubpage } from '@renderer/features/extension-ui/extension-config-subpage'
 import { ModelsSettingsPanel } from '@renderer/features/settings/models-settings-panel'
 import { SlidersHorizontal, Palette, Cpu, Puzzle, Zap, MessageSquareText,
-  Bot, ChevronLeft, LayoutPanelLeft, Boxes, Search, X, Plug, Network, Smartphone, Terminal, type AppIconComponent, Activity, Archive } from '@renderer/components/icons'
+  ChevronLeft, LayoutPanelLeft, Boxes, Search, X, Plug, Smartphone, Terminal, type AppIconComponent, Activity, Archive } from '@renderer/components/icons'
+import { PiSettingsPanel } from './pi-settings-panel'
+import { useRetainSettingsSlice } from './use-settings-dirty-slice'
 import { SkillsSettingsPanel } from '@renderer/features/settings/skills-settings-panel'
 import { McpSettingsPanel } from '@renderer/features/settings/mcp-settings-panel'
 import { PromptsSettingsPanel } from '@renderer/features/settings/prompts-settings-panel'
@@ -22,7 +24,7 @@ import { SshSettingsPage } from '@renderer/features/settings/ssh-settings-page'
 import { SettingsDraftProvider } from '@renderer/features/settings/settings-draft-context'
 import { SettingsSaveBar } from '@renderer/features/settings/settings-save-bar'
 import { invalidateRightPanelCatalog } from '@renderer/lib/right-panel-runtime'
-import { GeneralSettings, AppearanceSettings, PiSettings } from '@renderer/features/settings/settings-general-appearance'
+import { GeneralSettings, AppearanceSettings } from '@renderer/features/settings/settings-general-appearance'
 import { ExtensionsSettings } from '@renderer/features/settings/settings-extensions-panel'
 import { consumePendingSettingsPage } from '@renderer/lib/settings-navigation'
 import { SettingsSearchContext } from './settings-page-shared'
@@ -132,6 +134,16 @@ export function SettingsPage() {
   }, [settingsQuery, t])
   const pages = filteredGroups.flatMap((group) => group.pages)
   const selectedVisible = pages.some((item) => item.key === page)
+  const activePage = !configExt && selectedVisible ? page : null
+  const modelsActive = activePage === 'models'
+  const retainPi = useRetainSettingsSlice('pi')
+  const retainSkills = useRetainSettingsSlice('skills')
+  const retainPrompts = useRetainSettingsSlice('prompts-editor')
+  const showSaveBar = (!configExt && page !== 'usage') || retainPi || retainSkills || retainPrompts
+  const [modelsVisited, setModelsVisited] = useState(false)
+  useEffect(() => {
+    if (modelsActive) setModelsVisited(true)
+  }, [modelsActive])
   const firstMatch = pages[0]?.key
   useEffect(() => {
     if (!selectedVisible && firstMatch) setPage(firstMatch)
@@ -142,10 +154,10 @@ export function SettingsPage() {
       <SettingsSearchContext.Provider value={settingsQuery}>
       <div className="settings-layout flex h-full min-h-0 w-full overflow-hidden">
         <SettingsNav title={t('settings:title')}>
-          <div className="workbench-search mx-1">
-            <Search className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            <input type="search" value={settingsQuery} aria-label={t('settings:search')} placeholder={t('settings:search')} onChange={(event) => { setSettingsQuery(event.target.value); setConfigExt(null) }} />
-            {settingsQuery && <button type="button" className="workbench-icon" aria-label={t('common:sidebar.clearSearch')} onClick={() => setSettingsQuery('')}><X className="h-3.5 w-3.5" /></button>}
+          <div className="app-search-box mx-1">
+            <Search className="app-search-icon" aria-hidden />
+            <input type="search" className={`app-search-field${settingsQuery ? ' app-search-field--clear' : ''}`} value={settingsQuery} aria-label={t('settings:search')} placeholder={t('settings:search')} onChange={(event) => { setSettingsQuery(event.target.value); setConfigExt(null) }} />
+            {settingsQuery && <button type="button" className="app-search-clear" aria-label={t('common:sidebar.clearSearch')} onClick={() => setSettingsQuery('')}><X className="h-3.5 w-3.5" /></button>}
           </div>
           {filteredGroups.map((group) => (
             <SettingsNavGroup key={group.key} label={t(group.labelKey)}>
@@ -165,9 +177,8 @@ export function SettingsPage() {
           ))}
         </SettingsNav>
 
-        {configExt ? (
-          // 适配器配置子页：仍不进草稿、不挂保存栏，仅在主区替换内容
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {configExt ? (
             <div className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-[var(--bg-base)] px-4 py-2.5">
               <button
                 type="button"
@@ -179,23 +190,25 @@ export function SettingsPage() {
               </button>
               <span className="text-base font-medium">{t('settings:adapters.configTitle', { id: configExt })}</span>
             </div>
-            <SettingsMain wide pageKey={`ext:${configExt}`}>
-              <ExtensionConfigSubpage extensionId={configExt} />
-            </SettingsMain>
-          </div>
-        ) : (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {settingsQuery.trim() && <div className="settings-search-summary flex shrink-0 items-center justify-between gap-3 border-b border-border/40 px-5 py-2 text-xs text-foreground-secondary"><span role="status">{t('settings:searchResults', { count: pages.length })}</span><button type="button" className="workbench-button" onClick={() => setSettingsQuery('')}>{t('common:sidebar.clearSearch')}</button></div>}
-          <SettingsMain wide={wide} pageKey={page} footer={page === 'usage' ? undefined : <SettingsSaveBar wide={wide} />}>
-            {pages.length === 0 ? <div className="workbench-empty"><Search className="h-6 w-6 opacity-50" /><p>{t('settings:noSearchResults')}</p><span>{t('settings:searchHint')}</span></div> : <>
+          ) : (
+            settingsQuery.trim() && <div className="settings-search-summary flex shrink-0 items-center justify-between gap-3 border-b border-border/40 px-5 py-2 text-xs text-foreground-secondary"><span role="status">{t('settings:searchResults', { count: pages.length })}</span><button type="button" className="workbench-button" onClick={() => setSettingsQuery('')}>{t('common:sidebar.clearSearch')}</button></div>
+          )}
+          <SettingsMain
+            wide={wide || !!configExt}
+            pageKey={configExt ? `ext:${configExt}` : pages.length ? page : 'empty'}
+            retainedContent={<>
+              {(modelsActive || modelsVisited) && <ModelsSettingsPanel active={modelsActive} />}
+              {(activePage === 'pi' || retainPi) && <PiSettingsPanel active={activePage === 'pi'} />}
+              {(activePage === 'skills' || retainSkills) && <SkillsSettingsPanel active={activePage === 'skills'} />}
+              {(activePage === 'prompts' || retainPrompts) && <PromptsSettingsPanel active={activePage === 'prompts'} />}
+            </>}
+            footer={showSaveBar ? <SettingsSaveBar wide={wide} /> : undefined}
+          >
+            {configExt ? <ExtensionConfigSubpage extensionId={configExt} /> : pages.length === 0 ? <div className="workbench-empty"><Search className="h-6 w-6 opacity-50" /><p>{t('settings:noSearchResults')}</p><span>{t('settings:searchHint')}</span></div> : <>
             {page === 'general' && <GeneralSettings />}
             {page === 'appearance' && <AppearanceSettings />}
             {page === 'rightPanels' && <RightPanelsSettings />}
             {page === 'archive' && <ArchiveSettingsPanel />}
-            {page === 'pi' && <PiSettings />}
-            {page === 'models' && <ModelsSettingsPanel />}
-            {page === 'skills' && <SkillsSettingsPanel />}
-            {page === 'prompts' && <PromptsSettingsPanel />}
             {page === 'extensions' && <>
               <ExtensionsSettings />
               <AdapterDiagnostics />
@@ -207,8 +220,7 @@ export function SettingsPage() {
             {page === 'usage' && <UsageSettingsPanel />}
             </>}
           </SettingsMain>
-          </div>
-        )}
+        </div>
       </div>
       </SettingsSearchContext.Provider>
     </SettingsDraftProvider>

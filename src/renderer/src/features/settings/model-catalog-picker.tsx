@@ -65,10 +65,10 @@ export function ModelCatalogPicker({
   return (
     <div className="settings-catalog-shell ui-enter overflow-hidden rounded-lg border border-border/55 bg-gradient-to-b from-muted/20 via-transparent to-transparent">
       <div className="flex flex-wrap items-center gap-2 border-b border-border/40 px-3 py-2.5">
-        <div className="relative min-w-[10rem] flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground/50 transition-opacity duration-motion-fast" strokeWidth={2} />
+        <div className="app-search-box min-w-[10rem] flex-1">
+          <Search className="app-search-icon" strokeWidth={2} aria-hidden />
           <input
-            className="settings-field-focus w-full rounded-lg border border-border/60 bg-background/80 py-1.5 pl-8 pr-2 text-sm transition-shadow duration-motion-fast"
+            className="app-search-field"
             placeholder={t('models.searchPlaceholder')}
             value={q}
             onChange={(e) => setQ(e.target.value)}

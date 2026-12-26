@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Plus, Trash2 } from '@renderer/components/icons'
 import { cn } from '@renderer/lib/utils'
@@ -27,13 +27,13 @@ type ModelDefaults = {
 
 const FIELDS = ['defaultProvider', 'defaultModel', 'defaultThinkingLevel', 'enabledModels', 'modelThinkingLevels'] as const
 
-function fromSettings(raw: Record<string, unknown> | null | undefined): ModelDefaults {
-  const bindings = raw?.modelThinkingLevels
+function fromSettings(raw: Record<string, unknown>): ModelDefaults {
+  const bindings = raw.modelThinkingLevels
   return {
-    defaultProvider: typeof raw?.defaultProvider === 'string' ? raw.defaultProvider : undefined,
-    defaultModel: typeof raw?.defaultModel === 'string' ? raw.defaultModel : undefined,
-    defaultThinkingLevel: typeof raw?.defaultThinkingLevel === 'string' ? raw.defaultThinkingLevel : undefined,
-    enabledModels: Array.isArray(raw?.enabledModels) ? (raw.enabledModels as unknown[]).map(String) : undefined,
+    defaultProvider: typeof raw.defaultProvider === 'string' ? raw.defaultProvider : undefined,
+    defaultModel: typeof raw.defaultModel === 'string' ? raw.defaultModel : undefined,
+    defaultThinkingLevel: typeof raw.defaultThinkingLevel === 'string' ? raw.defaultThinkingLevel : undefined,
+    enabledModels: Array.isArray(raw.enabledModels) && raw.enabledModels.length ? raw.enabledModels.map(String) : undefined,
     modelThinkingLevels:
       bindings && typeof bindings === 'object' && !Array.isArray(bindings)
         ? Object.fromEntries(
@@ -67,7 +67,8 @@ export function changedModelDefaults(draft: ModelDefaults, baseline: ModelDefaul
  */
 export function ModelDefaultsSection() {
   const { t } = useTranslation()
-  const [baseline, setBaseline] = useState<ModelDefaults | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [draft, setDraft] = useState<ModelDefaults | null>(null)
   const [models, setModels] = useState(() => peekAvailableModels())
   const [newModel, setNewModel] = useState('')
@@ -75,27 +76,40 @@ export function ModelDefaultsSection() {
   const [scopeText, setScopeText] = useState('')
   // Closed by default: the block is a one-line summary until opened from its header.
   const [bindingsOpen, setBindingsOpen] = useState(false)
-  const draftRef = useRef(draft)
-  const baselineRef = useRef(baseline)
-  draftRef.current = draft
-  baselineRef.current = baseline
+  const draftRef = useRef<ModelDefaults | null>(null)
+  const baselineRef = useRef<ModelDefaults | null>(null)
 
-  const load = useCallback(async () => {
-    const res = await ipcClient.invoke('pi.settings.get').catch(() => null)
-    const snapshot = fromSettings((res?.settings as Record<string, unknown> | null) ?? null)
-    setBaseline(snapshot)
-    setDraft(snapshot)
-    setScopeText((snapshot.enabledModels ?? []).join(', '))
-  }, [])
+  const replaceDraft = (next: ModelDefaults) => {
+    draftRef.current = next
+    setDraft(next)
+    setScopeText((next.enabledModels ?? []).join(', '))
+  }
 
   useEffect(() => {
-    void load()
+    let active = true
+    void ipcClient.invoke('pi.settings.get').catch(() => null).then((res) => {
+      if (!active) return
+      const raw = res?.settings
+      if (res?.ok === false || res?.error || !raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        setLoadFailed(true)
+        return
+      }
+      const snapshot = fromSettings(raw)
+      baselineRef.current = snapshot
+      replaceDraft(snapshot)
+    })
+    return () => { active = false }
+  }, [loadAttempt])
+
+  useEffect(() => {
     void ensureAvailableModels().catch(() => {})
     return subscribeAvailableModels(setModels)
-  }, [load])
+  }, [])
 
   const patch = (next: Partial<ModelDefaults>) => {
-    setDraft((previous) => (previous ? { ...previous, ...next } : previous))
+    if (!draftRef.current) return
+    draftRef.current = { ...draftRef.current, ...next }
+    setDraft(draftRef.current)
     notifySettingsDirtyChanged()
   }
 
@@ -107,17 +121,22 @@ export function ModelDefaultsSection() {
       !!baselineRef.current &&
       Object.keys(changedModelDefaults(draftRef.current, baselineRef.current)).length > 0,
     commit: async () => {
-      if (!draftRef.current || !baselineRef.current) return
-      const changes = changedModelDefaults(draftRef.current, baselineRef.current)
+      const submitted = draftRef.current
+      if (!submitted || !baselineRef.current) return
+      const changes = changedModelDefaults(submitted, baselineRef.current)
       if (Object.keys(changes).length === 0) return
       const res = await ipcClient.invoke('pi.settings.set', { patch: changes })
-      if (res?.ok === false) throw new Error(String(res.error || t('common:saveFailed')))
-      await load()
+      if (res?.ok !== true) throw new Error(String(res?.error || t('common:saveFailed')))
+      // Only the submitted snapshot was confirmed. Cache refreshes must not
+      // replace a newer draft (or turn an unavailable read into defaults).
+      baselineRef.current = submitted
+      notifySettingsDirtyChanged()
       await loadModelThinkingBindings(true)
       await refreshComposerRunDisplay()
     },
     discard: () => {
-      void load()
+      if (baselineRef.current) replaceDraft(baselineRef.current)
+      notifySettingsDirtyChanged()
     },
   })
 
@@ -142,7 +161,14 @@ export function ModelDefaultsSection() {
   if (!draft) {
     return (
       <SettingsSection title={t('settings:modelDefaults.title')} description={t('settings:modelDefaults.description')}>
-        <div className="h-24 animate-pulse" />
+        {loadFailed ? (
+          <button type="button" className={btnOutline} onClick={() => {
+            setLoadFailed(false)
+            setLoadAttempt((attempt) => attempt + 1)
+          }}>
+            {t('common:retry')}
+          </button>
+        ) : <div className="h-24 animate-pulse" />}
       </SettingsSection>
     )
   }
@@ -221,9 +247,10 @@ export function ModelDefaultsSection() {
           aria-label={t('settings:modelDefaults.cycleScope')}
           value={scopeText}
           placeholder={t('settings:modelDefaults.cycleScopePlaceholder')}
-          onChange={(event) => setScopeText(event.target.value)}
-          onBlur={() => {
-            const patterns = scopeText.split(/[,\n]\s*/).map((part) => part.trim()).filter(Boolean)
+          onChange={(event) => {
+            const text = event.target.value
+            setScopeText(text)
+            const patterns = text.split(/[,\n]\s*/).map((part) => part.trim()).filter(Boolean)
             patch({ enabledModels: patterns.length ? patterns : undefined })
           }}
         />

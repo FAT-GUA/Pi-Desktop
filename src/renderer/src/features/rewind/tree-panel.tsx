@@ -294,8 +294,8 @@ export function TreePanel() {
       {/* Tier 2: Compact search + branch/turn summary bar */}
       {sessionFile && rawTree.length > 0 && (
         <div className="flex items-center gap-1.5 border-b border-border/50 px-2.5 pb-1.5 pt-0.5">
-          <div className="relative flex min-w-0 flex-1 items-center">
-            <Search className="pointer-events-none absolute left-2 h-3 w-3 text-foreground-tertiary/80" />
+          <div className="app-search-box min-w-0 flex-1">
+            <Search className="app-search-icon" aria-hidden />
             <input
               type="text"
               value={searchQuery}
@@ -308,7 +308,7 @@ export function TreePanel() {
               }}
               placeholder={t('timeline:treeSearchPlaceholder')}
               aria-label={t('timeline:treeSearchPlaceholder')}
-              className="h-[26px] w-full min-w-0 rounded-md border border-border/55 bg-background/80 pl-6 pr-6 text-[11px] text-foreground placeholder:text-foreground-tertiary/75 transition-colors focus:border-border focus:outline-none"
+              className={`app-search-field${hasQuery ? ' app-search-field--clear' : ''}`}
             />
             {hasQuery && (
               <button
@@ -316,7 +316,7 @@ export function TreePanel() {
                 onClick={() => setSearchQuery('')}
                 aria-label={t('timeline:treeSearchClear')}
                 title={t('timeline:treeSearchClear')}
-                className="absolute right-1 rounded p-0.5 text-foreground-tertiary hover:bg-muted hover:text-foreground"
+                className="app-search-clear"
               >
                 <X className="h-3 w-3" />
               </button>

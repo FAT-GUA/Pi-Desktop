@@ -12,9 +12,10 @@ import { getMainWindow } from './window'
  * - now: close immediately, aborting the running turn (status quo behaviour).
  * - cancel: keep the window open and clear the pending decision.
  *
- * A usable Windows tray keeps the window and running turns alive on close.
- * Destructive closes and app quit (tray Quit / Cmd+Q) are guarded. Close
- * bypasses are scoped to the window or quit attempt that the user approved.
+ * On Linux and Windows, closing an idle window can hide it to the tray.
+ * Running turns or terminals require a close decision first. Explicit quits
+ * (tray Quit / Cmd+Q) bypass hide-to-tray, not the close decision.
+ * Bypasses are scoped to the window or quit attempt that the user approved.
  */
 let forceQuit = false
 let forceCloseWindows = new WeakSet<BrowserWindow>()
@@ -122,11 +123,19 @@ function startWaitAndClose(): void {
   }, WAIT_POLL_MS)
 }
 
-export function installWindowCloseGuard(win: BrowserWindow, closeToTray = false): void {
+export type CloseToTraySetting = boolean | (() => boolean)
+
+function readCloseToTray(setting: CloseToTraySetting): boolean {
+  return typeof setting === 'function' ? setting() : setting
+}
+
+export function installWindowCloseGuard(win: BrowserWindow, closeToTray: CloseToTraySetting = false): void {
   win.on('close', (event) => {
     if (forceQuit || forceCloseWindows.has(win)) return
     event.preventDefault()
-    if (closeToTray) {
+    // An active turn or terminal always takes the existing destructive-close
+    // decision path, even when the normal idle close action is hide-to-tray.
+    if (readCloseToTray(closeToTray) && !needsDecision()) {
       win.hide()
       return
     }

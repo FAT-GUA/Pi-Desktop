@@ -1,3 +1,5 @@
+import { stat } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
 import { shell, BrowserWindow } from 'electron'
 import type { AppUpdateAvailableInfo } from '@shared/app-update'
 import { configStore, type StoreSchema } from '../../config-store'
@@ -8,12 +10,37 @@ import { invalidateSdkManagerCaches } from '../../sdk-manager'
 import { sessionPreviewProcess } from '../../session-preview-process'
 import { registerHandler, registerHandlerWithSchema, sendEvent } from '../registry'
 import { settingsSetSchema } from '../schemas'
-import { remoteTap } from '../../remote/tap'
 import { isSandboxWorkspacePath } from '../../sandbox-workspaces'
 import { resolveUiLanguage } from '../../ui-language'
+import { refreshAppTrayMenu } from '../../tray'
 import { discoverSessionProjects } from '../../session-project-discovery'
-import { filterProjectsWithVisibleSessions } from '../../session-project-visibility'
-import { workspacePathsEqual } from '@shared/workspace-path'
+import { sessionProjectVisibility } from '../../session-project-visibility'
+import { workspacePathKey, workspacePathsEqual } from '@shared/workspace-path'
+import { isWslWindowsPath, windowsPathToWsl } from '@shared/wsl-path'
+import { getAgentRuntimeConfig } from '../../wsl/runtime-config'
+import { awaitWslVm } from '../../wsl/wsl-env'
+import { normalizeWorkspaceCwd } from '../../wsl/workspace-path'
+import { normalizeSessionAutoArchiveDays } from '@shared/session-archive'
+import { scanAutoArchive } from '../../session-archive'
+
+let autoArchiveScanTimer: ReturnType<typeof setTimeout> | null = null
+
+async function scanSavedArchivePolicy(): Promise<void> {
+  try {
+    if (!normalizeSessionAutoArchiveDays(configStore.get('sessionAutoArchiveDays'))) return
+    await scanAutoArchive({ refresh: true })
+  } catch (error) {
+    console.error('[settings] automatic session archive scan failed', error)
+  }
+}
+
+function scheduleAutoArchiveScan(): void {
+  if (autoArchiveScanTimer !== null) return
+  autoArchiveScanTimer = setTimeout(() => {
+    autoArchiveScanTimer = null
+    void scanSavedArchivePolicy()
+  }, 0)
+}
 
 function isSandboxPathSafe(path: string): boolean {
   try {
@@ -23,7 +50,7 @@ function isSandboxPathSafe(path: string): boolean {
   }
 }
 
-async function readCleanRecentProjects(): Promise<string[]> {
+async function readCleanRecentProjects(refresh = false) {
   const raw = configStore.get('recentProjects') || []
   const cleaned = raw.filter((p) => typeof p === 'string' && !!p.trim() && !isSandboxPathSafe(p))
   if (cleaned.length !== raw.length) {
@@ -31,10 +58,10 @@ async function readCleanRecentProjects(): Promise<string[]> {
   }
   // Auto-include project folders that already have sessions in ~/.pi/agent/sessions,
   // so users do not have to add each folder manually before its sessions appear.
-  const discovered = (await discoverSessionProjects()).filter(
+  const discovered = (await discoverSessionProjects(refresh)).filter(
     (p) => !cleaned.some((existing) => workspacePathsEqual(existing, p)),
   )
-  const merged = filterProjectsWithVisibleSessions(discovered.length > 0 ? [...cleaned, ...discovered] : cleaned)
+  const { visible: merged, allArchivedWorkspaceKeys } = sessionProjectVisibility(discovered.length > 0 ? [...cleaned, ...discovered] : cleaned)
   // Drop projects whose sessions are all archived (restoring a session brings it back
   // through discovery/filtering automatically).
   if (merged.length !== cleaned.length) {
@@ -45,24 +72,61 @@ async function readCleanRecentProjects(): Promise<string[]> {
       configStore.set('recentProjects', saved)
     }
   }
-  return merged
+  return { recentProjects: merged, allArchivedWorkspaceKeys: [...allArchivedWorkspaceKeys] }
+}
+
+/** Only a refreshed currentProject read (cold boot) needs disk and archive validation. */
+async function readStartupProject(): Promise<string | null> {
+  if (configStore.get('autoOpenLastProject') !== true) return null
+  const saved = configStore.get('currentProject')
+  if (typeof saved !== 'string' || !saved.trim() || saved.includes('\0')) return null
+  const path = normalizeWorkspaceCwd(saved)
+  if (!isAbsolute(path) && !isWslWindowsPath(path)) return null
+  const runtime = getAgentRuntimeConfig()
+  if (runtime.mode === 'wsl') await awaitWslVm()
+  if (isSandboxPathSafe(path) || !(await stat(path).catch(() => null))?.isDirectory()) return null
+  if (configStore.get('currentProject') !== saved || configStore.get('autoOpenLastProject') !== true) return null
+
+  // The async stat above checked the host path. WSL session headers can instead use a native cwd.
+  const { allArchivedWorkspaceKeys } = sessionProjectVisibility([])
+  if (allArchivedWorkspaceKeys.has(workspacePathKey(path))) return null
+  if (runtime.mode === 'wsl' && runtime.distro &&
+      allArchivedWorkspaceKeys.has(workspacePathKey(windowsPathToWsl(runtime.distro, path)))) return null
+  return path
 }
 
 export function registerSettingsHandlers(): void {
   registerHandler('ipc:settings.get', async (req) => {
     if (req.key) {
       const key = req.key as keyof StoreSchema
+      if (key === 'currentProject' && req.refresh === true) {
+        return { settings: { currentProject: await readStartupProject() } }
+      }
       if (key === 'recentProjects') {
-        return { settings: { recentProjects: await readCleanRecentProjects() } }
+        const { recentProjects, allArchivedWorkspaceKeys } = await readCleanRecentProjects(req.refresh === true)
+        return { settings: { recentProjects }, allArchivedWorkspaceKeys }
       }
       return { settings: { [req.key]: configStore.get(key) } }
     }
     const all = { ...configStore.getAll() }
-    all.recentProjects = await readCleanRecentProjects()
+    all.recentProjects = (await readCleanRecentProjects()).recentProjects
     return { settings: all }
   })
 
   registerHandlerWithSchema('ipc:settings.set', settingsSetSchema, async (req) => {
+    if (req.key === 'sessionAutoArchivePolicy') {
+      const { days, includePinned } = req.value as { days: StoreSchema['sessionAutoArchiveDays']; includePinned: boolean }
+      const changed = normalizeSessionAutoArchiveDays(configStore.get('sessionAutoArchiveDays')) !== days ||
+        (configStore.get('sessionAutoArchivePinned') === true) !== includePinned
+      if (changed) configStore.setSessionAutoArchivePolicy(days, includePinned)
+      // Fold any queued single-key refresh into this save. The reply is the renderer's refresh barrier.
+      if (changed || autoArchiveScanTimer !== null) {
+        if (autoArchiveScanTimer !== null) clearTimeout(autoArchiveScanTimer)
+        autoArchiveScanTimer = null
+        await scanSavedArchivePolicy()
+      }
+      return { key: req.key, value: req.value }
+    }
     const key = req.key as keyof StoreSchema
     if (key === 'agentRuntime') {
       const current = configStore.get('agentRuntime')
@@ -97,8 +161,22 @@ export function registerSettingsHandlers(): void {
       }
       return { key: req.key, value: next }
     }
+    const previous = key === 'sessionAutoArchiveDays'
+      ? normalizeSessionAutoArchiveDays(configStore.get(key))
+      : key === 'sessionAutoArchivePinned'
+        ? configStore.get(key) === true
+        : configStore.get(key)
     configStore.set(key, req.value as StoreSchema[typeof key])
-    if (key === 'language') resolveUiLanguage()
+    if (key === 'language') {
+      const language = resolveUiLanguage()
+      if (!Object.is(previous, req.value)) refreshAppTrayMenu(language)
+    }
+    if (
+      (key === 'sessionAutoArchiveDays' || key === 'sessionAutoArchivePinned') &&
+      !Object.is(previous, req.value)
+    ) {
+      scheduleAutoArchiveScan()
+    }
     return { key: req.key, value: req.value }
   })
 

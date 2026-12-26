@@ -2,9 +2,13 @@ import { act, fireEvent, render } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { SidebarAnimatedCollapse } from './sidebar-animated-collapse'
 
-function finish(element: Element, propertyName = 'grid-template-rows') {
-  const event = new Event('transitionend', { bubbles: true })
+function transition(element: Element, type: 'transitionrun' | 'transitionend' | 'transitioncancel', propertyName = 'grid-template-rows') {
+  const event = new Event(type, { bubbles: true })
   fireEvent(element, Object.assign(event, { propertyName }))
+}
+
+function finish(element: Element, propertyName = 'grid-template-rows') {
+  transition(element, 'transitionend', propertyName)
 }
 
 function tree(open: boolean) {
@@ -33,6 +37,28 @@ describe('SidebarAnimatedCollapse', () => {
     expect(queryByText('Session')).toBeInTheDocument()
     finish(outer)
     expect(queryByText('Session')).toBeNull()
+  })
+
+  it('marks only its own active grid resize and clears it on cancellation or completion', () => {
+    const { container, rerender } = render(tree(true))
+    const grid = container.firstElementChild!
+    const nested = grid.querySelector('.sidebar-collapse')!
+    transition(nested, 'transitionrun')
+    transition(grid, 'transitionrun', 'opacity')
+    expect(grid).not.toHaveAttribute('data-resizing')
+
+    rerender(tree(false))
+    transition(grid, 'transitionrun')
+    finish(nested)
+    finish(grid, 'opacity')
+    expect(grid).toHaveAttribute('data-resizing')
+    rerender(tree(true))
+    transition(grid, 'transitioncancel')
+    expect(grid).not.toHaveAttribute('data-resizing')
+    transition(grid, 'transitionrun')
+    expect(grid).toHaveAttribute('data-resizing')
+    finish(grid)
+    expect(grid).not.toHaveAttribute('data-resizing')
   })
 
   it('preserves row identity through reversals and still unloads without transition events', () => {

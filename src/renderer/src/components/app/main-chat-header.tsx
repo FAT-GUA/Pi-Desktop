@@ -5,7 +5,6 @@ import { toast } from 'sonner'
 import { SessionCliMenuItems } from '@renderer/features/cli/session-cli-menu-items'
 import {
   Copy,
-  FileDiff,
   GitBranch,
   GitFork,
   MoreHorizontal,
@@ -16,9 +15,7 @@ import {
 import { SessionPinGlyph, isSessionPinned, toggleSessionPinned } from '@renderer/lib/pinned-sessions'
 import { cn } from '@renderer/lib/utils'
 import { useUIStore } from '@renderer/stores/ui-store'
-import { usePanelIntentStore } from '@renderer/stores/panel-intent-store'
 import { useRightPanelHidden } from '@renderer/lib/use-right-panel-hidden'
-import type { TopbarGitDiffStat } from '@renderer/components/app/immersive-chrome'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { SIDEBAR_RELOAD_EVENT } from '@renderer/lib/reload-current-session-data'
 import { enterBlankSession } from '@renderer/lib/blank-session-transition'
@@ -27,7 +24,6 @@ interface MainChatHeaderProps {
   projectName?: string
   sessionTitle?: string
   gitBranch?: string
-  gitDiffStat?: TopbarGitDiffStat | null
   isHome?: boolean
   onForkCurrent?: () => void
 }
@@ -37,7 +33,6 @@ export function MainChatHeader({
   projectName,
   sessionTitle,
   gitBranch,
-  gitDiffStat,
   isHome = false,
   onForkCurrent,
 }: MainChatHeaderProps) {
@@ -59,15 +54,10 @@ export function MainChatHeader({
 
   const showTitle = ui.shellChatHeaderShowTitle
   const showBranch = ui.shellChatHeaderShowBranch
-  const showDiff = ui.shellChatHeaderShowDiff
 
   const hasActiveSession = Boolean(currentSessionId && historySessionFile)
   const isPinned = hasActiveSession && isSessionPinned(pinnedSessions, historySessionFile)
   const displayTitle = sessionTitle || projectName || t('common:home.newChat')
-
-  const hasDiffChanges = Boolean(
-    showDiff && gitDiffStat && (gitDiffStat.files > 0 || gitDiffStat.additions > 0 || gitDiffStat.deletions > 0),
-  )
 
   const submitRename = async () => {
     const next = renameDraft.trim()
@@ -156,7 +146,7 @@ export function MainChatHeader({
         ) : null}
       </div>
 
-      {/* Right: Codex-style quiet action icons (... menu, diff stat, right panel toggle) */}
+      {/* Right: Codex-style quiet action icons (... menu, right panel toggle) */}
       <div className="flex shrink-0 items-center gap-1">
         {hasActiveSession ? (
           <div className="relative">

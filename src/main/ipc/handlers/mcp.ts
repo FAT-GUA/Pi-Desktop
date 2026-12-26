@@ -36,7 +36,8 @@ async function projectTrusted(agentDir: string, project: string | null): Promise
   if (!project) return false
   try {
     const active = resolveActiveSdk(app.getPath('userData'))
-    const sdk = (await (active.kind === 'builtin' ? import(active.entryPath) : import(pathToFileURL(active.entryPath).href))) as {
+    if (active.kind === 'builtin' || !active.entryPath) return false
+    const sdk = (await import(pathToFileURL(active.entryPath).href)) as {
       ProjectTrustStore?: new (dir: string) => { get(cwd: string): boolean | null | undefined }
     }
     return sdk.ProjectTrustStore ? new sdk.ProjectTrustStore(agentDir).get(project) === true : false

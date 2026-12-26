@@ -33,7 +33,6 @@ import {
 export function useComposerSend(opts: {
   editorRef: React.RefObject<HTMLDivElement | null>
   text: string
-  attachments: { path: string }[]
   /** 已暂存、未发送的图片（不在编辑器里）。 */
   stagedImages: StagedImage[]
   setStagedImages: React.Dispatch<React.SetStateAction<StagedImage[]>>
@@ -180,7 +179,6 @@ export function useComposerSend(opts: {
         editorRef.current?.focus()
         const pendingNew = store.pendingNewSessionPlaceholder
         const homeMode = !store.currentSessionId && store.timelineItems.length === 0
-        const isFirstTurnOfNewChat = !running && (draft || pendingNew || homeMode) && !store.historySessionFile
         const { appendOptimisticOutgoingMessage, bindOptimisticOutgoingToSession, clearOptimisticOutgoing } =
           await import('@renderer/lib/optimistic-send')
         let optimisticToken: ReturnType<typeof appendOptimisticOutgoingMessage> = null

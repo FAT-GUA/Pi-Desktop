@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { listProviderAuth, nextLoginStep, respondLogin, startLogin } from './provider-auth-flow'
 
+const config = vi.hoisted(() => new Map<string, string>())
+vi.mock('./config-store', () => ({ configStore: config }))
+vi.mock('./pi-network-proxy', () => ({ applyPiNetworkProxy: vi.fn() }))
+
 describe('provider login flow', () => {
   it('lists only providers that can sign in, configured ones first', () => {
     const rows = listProviderAuth({
@@ -15,6 +19,27 @@ describe('provider login flow', () => {
     })
     expect(rows.map((r) => r.id)).toEqual(['b', 'a'])
     expect(rows[1]).toMatchObject({ oauth: 'Sign in with A', apiKey: null, configured: false })
+  })
+
+  it('persists one device UUID across OAuth logins', async () => {
+    config.clear()
+    const deviceIds: string[] = []
+    const runtime: Parameters<typeof startLogin>[0] = {
+      getProviders: () => [],
+      getProviderAuthStatus: () => ({ configured: false }),
+      logout: vi.fn(),
+      login: async (_id, _type, _interaction, options) => {
+        if (!options?.getDeviceId) throw new Error('missing getDeviceId')
+        deviceIds.push(options.getDeviceId())
+      },
+    }
+    for (const provider of ['a', 'b']) {
+      const id = startLogin(runtime, provider, 'oauth', vi.fn())
+      expect(await nextLoginStep(id, 1000)).toEqual({ kind: 'done', ok: true })
+    }
+    expect(deviceIds[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
+    expect(config.get('oauthDeviceId')).toBe(deviceIds[0])
+    expect(deviceIds[1]).toBe(deviceIds[0])
   })
 
   it('relays events and prompts, then reports success', async () => {

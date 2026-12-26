@@ -252,7 +252,7 @@
     "changelogFailed": "Could not read the changelog",
     "nameHint": "Usage: /name new name",
     "resumeHint": "Click a session in the sidebar to switch to it",
-    "quitHint": "Close the window to quit",
+    "quitHint": "If Pi keeps running after you close the window, choose “Quit Pi” from the system tray.",
     "copy": "Copy",
     "open": "Open",
     "changelogTitle": "Pi {{version}} changelog",

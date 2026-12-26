@@ -10,7 +10,6 @@ import {
 } from '@renderer/lib/extension-notify-policy'
 import { signalDesktopAlert } from '@renderer/lib/desktop-alerts'
 import type { AskQuestionPayload } from '@renderer/features/extension-ui/questionnaire-dialog'
-import type { ImageReviewPayload } from '@renderer/features/extension-ui/image-review-dialog'
 import { traceAudioRenderer } from '@renderer/lib/audio-trace'
 import { alertTrace } from '@renderer/lib/alert-trace'
 import {

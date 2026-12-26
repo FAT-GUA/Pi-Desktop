@@ -2,114 +2,90 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { discoverGlobalPiCodingAgentRoot } from './global-sdk-resolve'
+import { clearGlobalSdkPathCache, readSdkSelection, resolveActiveSdk, resolveUserSdkPath } from './sdk-loader'
 
-const discoverMock = vi.fn<() => string | null>(() => null)
-
-vi.mock('./global-sdk-resolve', () => ({
-  discoverGlobalPiCodingAgentRoot: () => discoverMock(),
-  resolvePackageEntryPath: vi.fn((root: string | null) => (root ? `${root}/index.js` : null)),
-  validatePiCodingAgentRoot: vi.fn(() => false),
+vi.mock('./global-sdk-resolve', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./global-sdk-resolve')>(),
+  discoverGlobalPiCodingAgentRoot: vi.fn(() => '/fake/terminal/pi'),
 }))
 
-import { clearGlobalSdkPathCache, resolveActiveSdk, resolveGlobalSdkPath } from './sdk-loader'
+let dir: string
+function select(active: string, userDir?: string) {
+  const file = join(dir, 'sdk', 'current.json')
+  writeFileSync(file, JSON.stringify({ active, userDir }))
+  return file
+}
 
-const temporaryDirectories: string[] = []
-
-function makeUserDataDir(active: string): string {
-  const dir = mkdtempSync(join(tmpdir(), 'pi-sdk-loader-'))
-  temporaryDirectories.push(dir)
-  mkdirSync(join(dir, 'sdk'), { recursive: true })
-  writeFileSync(join(dir, 'sdk', 'current.json'), JSON.stringify({ active }), 'utf8')
-  return dir
+function writeSdk(...parts: string[]) {
+  const root = join(dir, ...parts, 'node_modules', '@earendil-works', 'pi-coding-agent')
+  mkdirSync(root, { recursive: true })
+  writeFileSync(join(root, 'package.json'), JSON.stringify({
+    name: '@earendil-works/pi-coding-agent', version: '1.0.0', main: 'index.js',
+  }))
+  writeFileSync(join(root, 'index.js'), 'export const marker = 1')
+  return root
 }
 
 beforeEach(() => {
   clearGlobalSdkPathCache()
-  discoverMock.mockClear()
+  dir = mkdtempSync(join(tmpdir(), 'pi-sdk-loader-'))
+  mkdirSync(join(dir, 'sdk'))
 })
-
 afterEach(() => {
-  for (const directory of temporaryDirectories.splice(0)) {
-    rmSync(directory, { recursive: true, force: true })
-  }
+  vi.useRealTimers()
+  rmSync(dir, { recursive: true, force: true })
+  expect(discoverGlobalPiCodingAgentRoot).not.toHaveBeenCalled()
 })
 
-describe('resolveGlobalSdkPath failure caching', () => {
-  it('should_cache_a_failed_discovery_and_not_rescan_per_call', () => {
-    discoverMock.mockReturnValue(null)
-    expect(resolveGlobalSdkPath()).toBeNull()
-    expect(resolveGlobalSdkPath()).toBeNull()
-    expect(discoverMock).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('resolveActiveSdk caching', () => {
-  it('should_resolve_global_discovery_once_while_the_sdk_config_is_unchanged', () => {
-    const dir = makeUserDataDir('global')
+describe('independent host SDK resolution', () => {
+  it('reports not installed for an obsolete global selection, even with terminal Pi available', () => {
+    select('global')
     const first = resolveActiveSdk(dir)
-    const second = resolveActiveSdk(dir)
-    // global discovery fails -> builtin fallback, but discovery must not re-run
-    expect(first.kind).toBe('builtin')
-    expect(first.fallbackReason).toBe('global-unavailable')
-    expect(second).toBe(first)
-    expect(discoverMock).toHaveBeenCalledTimes(1)
+    expect(first).toMatchObject({ kind: 'builtin', version: '', entryPath: '', fallbackReason: 'runtime-not-installed' })
+    expect(resolveActiveSdk(dir)).toBe(first)
+    expect(readSdkSelection(dir)).toEqual({ kind: 'builtin' })
   })
 
-  it('should_recompute_when_the_sdk_config_mtime_changes', () => {
-    const dir = makeUserDataDir('global')
-    resolveActiveSdk(dir)
-    // switch selection to builtin and bump mtime beyond fs timestamp granularity
-    writeFileSync(join(dir, 'sdk', 'current.json'), JSON.stringify({ active: 'builtin' }), 'utf8')
+  it.each(['global', 'builtin', 'user'])('recognizes an existing legacy runtime with %s selected', (kind) => {
+    select(kind)
+    const root = writeSdk('runtime', 'lib')
+    expect(resolveActiveSdk(dir)).toMatchObject({ kind: 'user', version: '1.0.0', entryPath: join(root, 'index.js') })
+    expect(readSdkSelection(dir)).toEqual({ kind: 'user' })
+  })
+
+  it('resolves Windows runtime without current.json and gives it precedence over stale SDK installs', () => {
+    writeSdk('sdk', 'current')
+    const root = writeSdk('runtime')
+    expect(resolveUserSdkPath(dir)).toBe(root)
+    expect(readSdkSelection(dir)).toEqual({ kind: 'user' })
+  })
+
+  it('recomputes a historical sdk/<userDir> selection when the config mtime changes', () => {
+    select('global')
+    expect(resolveActiveSdk(dir).kind).toBe('builtin')
+    const root = writeSdk('sdk', 'user-old')
+    const file = select('user', 'user-old')
     const future = new Date(Date.now() + 5_000)
-    utimesSync(join(dir, 'sdk', 'current.json'), future, future)
-    const next = resolveActiveSdk(dir)
-    expect(next.kind).toBe('builtin')
-    expect(next.fallbackReason).toBeUndefined()
+    utimesSync(file, future, future)
+    expect(resolveActiveSdk(dir).entryPath).toBe(join(root, 'index.js'))
+    expect(readSdkSelection(dir)).toEqual({ kind: 'user', userDir: 'user-old' })
   })
 
-  it('re-resolves a failed discovery after the negative TTL expires', () => {
+  it('rechecks the uninstalled state after the short cache expires', () => {
     vi.useFakeTimers()
-    try {
-      const dir = makeUserDataDir('global')
-      discoverMock.mockReturnValue(null)
-      expect(resolveGlobalSdkPath()).toBeNull()
-      expect(discoverMock).toHaveBeenCalledTimes(1)
-
-      // TTL 未过：仍命中负缓存
-      expect(resolveGlobalSdkPath()).toBeNull()
-      expect(discoverMock).toHaveBeenCalledTimes(1)
-
-      // 模拟用户随后外部安装了全局 SDK；TTL 过后重新探测到路径
-      vi.advanceTimersByTime(31_000)
-      discoverMock.mockReturnValue('/new/global/root')
-      expect(resolveGlobalSdkPath()).toBe('/new/global/root')
-      expect(discoverMock).toHaveBeenCalledTimes(2)
-
-      // 成功后永久缓存（不再反复扫描）
-      expect(resolveGlobalSdkPath()).toBe('/new/global/root')
-      expect(discoverMock).toHaveBeenCalledTimes(2)
-    } finally {
-      vi.useRealTimers()
-    }
+    select('global')
+    expect(resolveActiveSdk(dir).kind).toBe('builtin')
+    writeSdk('sdk', 'current')
+    vi.advanceTimersByTime(31_000)
+    expect(resolveActiveSdk(dir).kind).toBe('user')
   })
 
-  it('resolveActiveSdk re-checks a failed resolution after the negative TTL expires', () => {
-    vi.useFakeTimers()
-    try {
-      const dir = makeUserDataDir('global')
-      discoverMock.mockReturnValue(null)
-      const first = resolveActiveSdk(dir)
-      expect(first.fallbackReason).toBe('global-unavailable')
-      expect(discoverMock).toHaveBeenCalledTimes(1)
-
-      vi.advanceTimersByTime(31_000)
-      discoverMock.mockReturnValue('/new/global/root')
-      const next = resolveActiveSdk(dir)
-      // 配置 mtime 未变，但负 TTL 已过 → 重新解析出全局 SDK
-      expect(discoverMock).toHaveBeenCalledTimes(2)
-      expect(next.fallbackReason).toBeUndefined()
-    } finally {
-      vi.useRealTimers()
-    }
+  it.each(['..', '../other', '..\\other', '/absolute'])('never resolves unsafe pointer %s', (pointer) => {
+    writeSdk()
+    writeSdk('other')
+    select('user', pointer)
+    expect(resolveUserSdkPath(dir, pointer)).toBeNull()
+    expect(resolveActiveSdk(dir).kind).toBe('builtin')
   })
 })

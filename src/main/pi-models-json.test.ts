@@ -3,10 +3,17 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  readModelsConfig,
+  writeModelsConfig,
   readModelsConfigWithSdk,
   writeModelsConfigWithSdk,
   type PiModelsConfig,
 } from './pi-models-json'
+
+const agent = vi.hoisted(() => ({ dir: '' }))
+vi.mock('electron', () => ({ app: { getPath: () => '/user-data' } }))
+vi.mock('./agent-dir', () => ({ resolveActiveAgentDir: () => agent.dir }))
+vi.mock('./sdk-loader', () => ({ resolveActiveSdk: () => ({ kind: 'builtin', entryPath: '' }) }))
 
 vi.mock('./config-store', () => ({
   configStore: {
@@ -39,6 +46,31 @@ function createAgentDir(): string {
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+describe('models.json without an installed runtime', () => {
+  it('reads disk and reports unavailable validation without allowing a save', async () => {
+    agent.dir = createAgentDir()
+    const path = join(agent.dir, 'models.json')
+    const config = { providers: { local: { models: [{ id: 'model-a' }] } } }
+    const raw = JSON.stringify(config)
+    writeFileSync(path, raw)
+    const missing = expect.stringContaining('未检测到 Pi 运行时')
+    await expect(readModelsConfig()).resolves.toMatchObject({ path, config, schemaError: missing })
+    await expect(writeModelsConfig({ providers: {} })).resolves.toEqual({ ok: false, path, error: missing })
+    expect(readFileSync(path, 'utf8')).toBe(raw)
+  })
+
+  it('preserves parse errors instead of masking them with missing validation', async () => {
+    agent.dir = createAgentDir()
+    const path = join(agent.dir, 'models.json')
+    writeFileSync(path, '{')
+    const result = await readModelsConfig()
+    expect(result.parseError).toBeTruthy()
+    expect(result.schemaError).toBeUndefined()
+    await expect(writeModelsConfig({ providers: {} })).resolves.toMatchObject({ ok: false, path })
+    expect(readFileSync(path, 'utf8')).toBe('{')
+  })
 })
 
 describe('active SDK model config persistence', () => {

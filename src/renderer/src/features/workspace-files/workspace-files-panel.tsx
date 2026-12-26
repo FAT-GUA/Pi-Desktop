@@ -93,15 +93,15 @@ export function WorkspaceFilesPanel() {
   return (
     <div ref={panelRef} className="workspace-files-panel flex h-full min-h-0 flex-col">
       <div className="files-explorer-toolbar flex shrink-0 flex-wrap items-center gap-1 border-b border-border/40 px-2 py-2">
-        <div className="workbench-search files-search min-w-0 flex-1">
-          <Search className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        <div className="app-search-box files-search min-w-0 flex-1">
+          <Search className="app-search-icon" aria-hidden />
           <input
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('search.placeholder')}
             aria-label={t('search.placeholder')}
-            className="w-full"
+            className="app-search-field"
           />
         </div>
         <button

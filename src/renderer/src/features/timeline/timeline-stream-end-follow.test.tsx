@@ -145,6 +145,17 @@ describe('stream end + session switch-back follow behavior', () => {
 
     // Entering the session pins to the latest content.
     expect(pane.scrollTop).toBe(6000)
+
+    // Native scroll on the remounted pane reaches the button through the bridge.
+    pane.scrollTop = 3000
+    fireEvent.scroll(pane)
+    await flushRaf(2)
+    const jump = document.querySelector<HTMLButtonElement>('button[aria-label="Jump to bottom"]')
+    expect(jump).toBeTruthy()
+    fireEvent.click(jump!)
+    await flushRaf()
+    expect(pane.scrollTop).toBe(6000)
+    expect(jump?.isConnected).toBe(false)
   })
 
   it('falls back to the item-id anchor when the target row has no sessionEntryId', async () => {

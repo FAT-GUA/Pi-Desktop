@@ -236,8 +236,6 @@ export function AdapterConfigPanel({ adapter }: { adapter: AdapterJson }) {
     )
   }
 
-  const fields = (cfg.sections || []).flatMap((s) => s.fields || [])
-
   return (
     <div className="space-y-4">
       {error && <p role="alert" className="text-[12px] text-destructive">{error}</p>}

@@ -21,6 +21,7 @@ import { useToolCardCatalogReady } from '@renderer/features/timeline/tool-card-r
 import { SessionAttentionDot } from './session-attention-dot'
 import { SessionPinGlyph, isSessionPinned, toggleSessionPinned } from '@renderer/lib/pinned-sessions'
 import { normalizeSessionFileKey } from '@renderer/lib/session-file-key'
+import { pickSessionTitle } from '@renderer/lib/session-title'
 
 export function formatCompactSessionAge(ts: number): string {
   if (!ts || !Number.isFinite(ts)) return ''
@@ -80,6 +81,12 @@ export function ProjectSessionTree({
   onSessionContextMenu: (e: React.MouseEvent, payload: SessionMenuTarget) => void
 }) {
   const { t } = useTranslation()
+  const sessionTitleOf = (session: SessionItem) =>
+    pickSessionTitle([session.title, session.firstMessage], {
+      sessionId: session.sessionId,
+      sessionFile: session.sessionFile,
+      fallback: t('common:sidebar.untitledChat'),
+    })
   const sessionAttention = useUIStore((st) => st.sessionAttention)
   const historySessionFile = useUIStore((st) => st.historySessionFile)
   const subagentSessionGroup = useUIStore((st) => st.subagentSessionGroup)
@@ -131,7 +138,7 @@ export function ProjectSessionTree({
       const sourceKey = workspacePathKey(session.forkedFromSessionFile)
       if (!sourceKey || !session.sessionFile) continue
       const list = forks.get(sourceKey) ?? []
-      list.push({ sessionId: session.sessionId, sessionFile: session.sessionFile, title: session.title || session.sessionId.slice(0, 8) })
+      list.push({ sessionId: session.sessionId, sessionFile: session.sessionFile, title: sessionTitleOf(session) })
       forks.set(sourceKey, list)
     }
     return { sessionsByFile: byFile, forksBySource: forks }
@@ -206,7 +213,7 @@ export function ProjectSessionTree({
     const attention = node.liveChild?.state === 'running' && ownAttention === 'idle' ? 'working' : ownAttention
     const forkSource = s.forkedFromSessionFile ? sessionsByFile.get(workspacePathKey(s.forkedFromSessionFile)) : undefined
     const forkSourceTitle = s.forkedFromSessionFile
-      ? forkSource?.title || forkSource?.sessionId.slice(0, 8) || t('common:sidebar.forkSourceMissing')
+      ? (forkSource ? sessionTitleOf(forkSource) : t('common:sidebar.forkSourceMissing'))
       : ''
     const pinned = isSessionPinned(pinnedSessions, sessionFile)
     const parentActive = currentSessionId === s.sessionId
@@ -265,7 +272,7 @@ export function ProjectSessionTree({
             onSessionContextMenu(event, {
               sessionId: s.sessionId,
               sessionFile,
-              title: s.title || s.sessionId.slice(0, 8),
+              title: sessionTitleOf(s),
               workspacePath,
               forks: forksBySource.get(node.key),
             })
@@ -289,8 +296,8 @@ export function ProjectSessionTree({
             aria-current={parentActive ? 'page' : undefined}
             title={
               s.forkedFromSessionFile
-                ? `${s.title || s.sessionId.slice(0, 8)} · ${t('common:sidebar.forkedFrom', { title: forkSourceTitle })}`
-                : s.title || s.sessionId.slice(0, 8)
+                ? `${sessionTitleOf(s)} · ${t('common:sidebar.forkedFrom', { title: forkSourceTitle })}`
+                : sessionTitleOf(s)
             }
             className={cn(
               'sidebar-session-hit flex min-w-0 flex-1 items-center gap-1.5 rounded-lg pr-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45',
@@ -315,7 +322,7 @@ export function ProjectSessionTree({
                     attention === 'done' && 'font-semibold text-foreground',
                   )}
                 >
-                  {s.title || s.sessionId.slice(0, 8)}
+                  {sessionTitleOf(s)}
                 </span>
               </div>
               {!isChild && s.forkedFromSessionFile ? (
@@ -357,7 +364,7 @@ export function ProjectSessionTree({
                   sessionFile,
                   sessionId: s.sessionId,
                   workspacePath,
-                  title: s.title || s.sessionId.slice(0, 8),
+                  title: sessionTitleOf(s),
                   kind: 'project',
                 })
               }}
@@ -375,7 +382,7 @@ export function ProjectSessionTree({
             <button
               type="button"
               aria-label={t('common:sidebar.toggleSubagents', {
-                title: s.title || s.sessionId.slice(0, 8),
+                title: sessionTitleOf(s),
               })}
               aria-expanded={expanded}
               aria-controls={childrenId}

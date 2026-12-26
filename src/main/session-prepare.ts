@@ -1,5 +1,8 @@
 import { basename, dirname, join } from 'node:path'
 import { readSessionMetaFromFile } from './session-file-meta'
+import { resolveSessionListTitle } from './session-display-names'
+import { sessionPreviewText } from '@shared/session-preview-text'
+import { sessionFilesEqual } from '@shared/session-file-key'
 import type { SessionOnDiskRow } from './ipc/sdk-session'
 
 type ListSessions = (workspaceId: string) => Promise<SessionOnDiskRow[]>
@@ -8,6 +11,7 @@ type PreparedSession = {
   sessionId: string
   sessionFile: string
   cwd: string | null
+  title: string
 }
 
 type DerivedChildSessionLocator = {
@@ -47,6 +51,28 @@ function sessionModifiedAt(session: SessionOnDiskRow): number {
   return session.modified?.getTime() ?? 0
 }
 
+function rowListTitle(row: SessionOnDiskRow): string {
+  const preview = sessionPreviewText(row.firstMessage || '')
+  return resolveSessionListTitle(row.path, preview.slice(0, 60), row.name)
+}
+
+async function resolvePreparedTitle(
+  sessionFile: string,
+  cwd: string | null,
+  listSessions: ListSessions,
+  knownRow?: SessionOnDiskRow,
+): Promise<string> {
+  let row = knownRow
+  if (!row && cwd) {
+    try {
+      row = (await listSessions(cwd)).find((candidate) => sessionFilesEqual(candidate.path, sessionFile))
+    } catch {
+      /* metadata still resolves from display name overlay below */
+    }
+  }
+  return row ? rowListTitle(row) : resolveSessionListTitle(sessionFile, '')
+}
+
 /** Resolve either a direct child JSONL or a fork-context session represented by an adapter candidate path. */
 export async function resolvePreparedSessionFile(
   candidateSessionFile: string,
@@ -58,6 +84,7 @@ export async function resolvePreparedSessionFile(
       sessionId: directMeta.sessionId,
       sessionFile: candidateSessionFile,
       cwd: directMeta.cwd,
+      title: await resolvePreparedTitle(candidateSessionFile, directMeta.cwd, listSessions),
     }
   }
 
@@ -74,9 +101,11 @@ export async function resolvePreparedSessionFile(
   const matchedSession = matchingSessions[0]
   if (!matchedSession?.id || !matchedSession.path) return null
 
+  const cwd = matchedSession.cwd || parentMeta.cwd
   return {
     sessionId: matchedSession.id,
     sessionFile: matchedSession.path,
-    cwd: matchedSession.cwd || parentMeta.cwd,
+    cwd,
+    title: await resolvePreparedTitle(matchedSession.path, cwd, listSessions, matchedSession),
   }
 }

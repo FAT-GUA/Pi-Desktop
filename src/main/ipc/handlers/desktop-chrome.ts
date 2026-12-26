@@ -23,7 +23,6 @@ import {
   markCompletionInboxRead,
   markCompletionInboxUnread,
 } from '../../completion-notification'
-import { execFileSync } from 'child_process'
 import { summarizeAppMemory } from '../../app-memory'
 let sleepBlocker: number | null = null
 

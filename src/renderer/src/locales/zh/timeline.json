@@ -5,7 +5,7 @@
     "expand": "展开摘要"
   },
   "emptyState": "暂无消息",
-  "emptyWorkspace": "打开文件夹，或「对话」里新建临时对话",
+  "emptyWorkspace": "打开文件夹，或「对话」里新建对话",
   "code": "code",
   "copied": "已复制",
   "mermaidShowSource": "查看源码",

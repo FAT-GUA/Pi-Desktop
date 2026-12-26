@@ -3,19 +3,33 @@ import { useUIStore } from '@renderer/stores/ui-store'
 import { refreshComposerRunDisplay } from '@renderer/lib/composer-run-display'
 import { resolveBootWorkspaceState } from '@renderer/lib/boot-workspace-state'
 import { enterBlankSession } from '@renderer/lib/blank-session-transition'
+import { getSessionNavigationToken, isSessionNavigationCurrent } from '@renderer/lib/session-navigation'
+
 let bootstrapping: Promise<void> | null = null
 
-/**
- * Application first-paint boot (called once on Renderer mount):
- * 1. Read persisted currentWorkspace
- * 2. resolveBootWorkspaceState → no project/sandbox → ephemeral draft home
- * 3. Disk project → setWorkspace + restore UI metadata only (no Worker until a Worker-required action)
- */
+/** Restore project-home metadata only. Never start a Worker or reopen a conversation on boot. */
 export function ensureWorkspaceWorkerOnBoot(): Promise<void> {
   if (bootstrapping) return bootstrapping
   bootstrapping = (async () => {
-    const persisted = useUIStore.getState().currentWorkspace
-    const boot = resolveBootWorkspaceState(persisted)
+    const initial = useUIStore.getState()
+    if (initial.currentSessionId || initial.historySessionFile || initial.ephemeralSandboxDraft || initial.pendingNewSessionPlaceholder) return
+    let project = initial.currentWorkspace
+    if (!project) {
+      const token = getSessionNavigationToken()
+      try {
+        const { settings } = await ipcClient.invoke('settings.get', { key: 'autoOpenLastProject' })
+        if (settings?.autoOpenLastProject === true && isSessionNavigationCurrent(token)) {
+          const result = await ipcClient.invoke('settings.get', { key: 'currentProject', refresh: true })
+          project = result?.settings?.currentProject
+        }
+      } catch {
+        // A failed settings read must not leave the composer disabled.
+      }
+      const current = useUIStore.getState()
+      if (!isSessionNavigationCurrent(token) || current.currentWorkspace || current.currentSessionId ||
+          current.historySessionFile || current.ephemeralSandboxDraft || current.pendingNewSessionPlaceholder) return
+    }
+    const boot = resolveBootWorkspaceState(project)
     if (boot.ephemeralDraft) {
       void ipcClient.invoke('settings.set', { key: 'currentProject', value: null }).catch(() => {})
       enterBlankSession('ephemeral-sandbox')
@@ -25,8 +39,9 @@ export function ensureWorkspaceWorkerOnBoot(): Promise<void> {
     const path = boot.workspace
     if (!path) return
     useUIStore.getState().setWorkspace(path)
-    // Persist selection without forking a pi Worker; prompt/session.new/model ops start it lazily.
-    void ipcClient.invoke('settings.set', { key: 'currentProject', value: path }).catch(() => {})
+    if (initial.currentWorkspace) {
+      void ipcClient.invoke('settings.set', { key: 'currentProject', value: path }).catch(() => {})
+    }
     try {
       await refreshComposerRunDisplay()
     } catch (error) {

@@ -103,7 +103,6 @@ function renderSender(input: string | HTMLDivElement, stagedImages: StagedImage[
     ...renderHook(() => useComposerSend({
       editorRef: { current: editor },
       text,
-      attachments: [],
       stagedImages,
       setStagedImages: mocks.setStagedImages,
       updateFromEditor,

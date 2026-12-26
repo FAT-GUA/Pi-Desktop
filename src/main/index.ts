@@ -14,7 +14,7 @@ import { resolveUiLanguage } from './ui-language'
 import { scheduleStartupWarmupFallback } from './startup-warmup'
 import { bindWslPersistence } from './wsl/wsl-env'
 import { is } from '@electron-toolkit/utils'
-import { destroyAppTray, ensureAppTray, focusMainWindow } from './tray'
+import { destroyAppTray, ensureAppTray, focusMainWindow, isAppTrayAvailable } from './tray'
 import {
   disposeCompletionNotifications,
   initializeCompletionNotifications,
@@ -90,7 +90,7 @@ app.whenReady().then(() => {
     })
   }
   createMenu()
-  const closeToTray = ensureAppTray() !== null
+  ensureAppTray()
   initializeCompletionNotifications()
 
   // CSP: inject Content-Security-Policy header in production (skip dev for Vite HMR)
@@ -143,7 +143,7 @@ app.whenReady().then(() => {
       console.warn('[clipboard-images] prune failed:', e)
     }
   })
-  const win = createWindow(closeToTray)
+  const win = createWindow(() => configStore.get('closeToTray') && isAppTrayAvailable())
   workerManager.setMainWindow(win)
   // Mobile gateway: only listens when the user left it on (Settings → 手机连接).
   void import('./remote-gateway-service').then((m) => m.startRemoteGatewayIfEnabled())
@@ -151,7 +151,7 @@ app.whenReady().then(() => {
   win.on('focus', () => notifyForegroundChanged())
   win.on('restore', () => notifyForegroundChanged())
   win.on('closed', disposeCompletionDelivery)
-  void refreshGitWorkspaceWatch(win)
+  if (configStore.get('autoOpenLastProject') === true) void refreshGitWorkspaceWatch(win)
   // SDK / extension warm-up starts when the renderer reports its shell painted (app.shellReady);
   // the fallback covers a renderer that never gets there. See startup-warmup.ts.
   win.webContents.once('did-finish-load', () => scheduleStartupWarmupFallback())
@@ -165,11 +165,10 @@ app.whenReady().then(() => {
     })
   }
 
-  // 不自动打开上次项目：进 app 显示空 Project Home，用户自行选择项目
-
   app.on('activate', () => {
     if (!getMainWindow()) {
-      const w = createWindow(ensureAppTray() !== null)
+      ensureAppTray()
+      const w = createWindow(() => configStore.get('closeToTray') && isAppTrayAvailable())
       workerManager.setMainWindow(w)
       attachCompletionNotificationShortcut(w)
       w.on('focus', () => notifyForegroundChanged())

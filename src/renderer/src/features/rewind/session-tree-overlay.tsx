@@ -219,8 +219,8 @@ export function SessionTreeOverlay({ open, onClose }: { open: boolean; onClose: 
               </button>
             ))}
           </div>
-          <div className="relative ml-auto flex min-w-[160px] max-w-[260px] flex-1 items-center">
-            <Search className="pointer-events-none absolute left-2 h-3 w-3 text-foreground-tertiary/80" />
+          <div className="app-search-box ml-auto min-w-[160px] max-w-[260px] flex-1">
+            <Search className="app-search-icon" aria-hidden />
             <input
               ref={searchInputRef}
               type="text"
@@ -228,7 +228,7 @@ export function SessionTreeOverlay({ open, onClose }: { open: boolean; onClose: 
               onChange={(event) => setSearchQuery(event.target.value)}
               placeholder={t('timeline:treeSearchPlaceholder')}
               aria-label={t('timeline:treeSearchPlaceholder')}
-              className="h-[26px] w-full rounded-md border border-border/55 bg-background/80 pl-6 pr-6 text-[11px] text-foreground placeholder:text-foreground-tertiary/75 focus:border-border focus:outline-none"
+              className={`app-search-field${hasQuery ? ' app-search-field--clear' : ''}`}
             />
             {hasQuery && (
               <button
@@ -236,7 +236,7 @@ export function SessionTreeOverlay({ open, onClose }: { open: boolean; onClose: 
                 onClick={() => setSearchQuery('')}
                 aria-label={t('timeline:treeSearchClear')}
                 title={t('timeline:treeSearchClear')}
-                className="absolute right-1 rounded p-0.5 text-foreground-tertiary hover:bg-muted hover:text-foreground"
+                className="app-search-clear"
               >
                 <X className="h-3 w-3" />
               </button>

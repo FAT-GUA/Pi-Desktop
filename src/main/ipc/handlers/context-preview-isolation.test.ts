@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (request?: Record<string, unknown>) => Promise<unknown>>(),
+  currentProject: '/workspace',
+  awaitReady: vi.fn(),
+  start: vi.fn(),
   getSettingsSnapshot: vi.fn(),
   getSessionContextPreview: vi.fn(),
   getSessionContextPreviewFromDisk: vi.fn(),
@@ -45,13 +48,15 @@ vi.mock('../../worker-manager', () => ({
   workerManager: {
     isRunning: false,
     cwd: null,
+    awaitReady: mocks.awaitReady,
+    start: mocks.start,
     getModelSettingsSnapshot: mocks.getSettingsSnapshot,
     getSessionContextPreview: mocks.getSessionContextPreview,
   },
 }))
 
 vi.mock('../../config-store', () => ({
-  configStore: { get: vi.fn(() => undefined) },
+  configStore: { get: vi.fn((key: string) => key === 'currentProject' ? mocks.currentProject : undefined) },
 }))
 
 vi.mock('../../sandbox-workspaces', () => ({
@@ -105,6 +110,10 @@ import { registerModelRuntimeHandlers } from './model-runtime'
 describe('context.preview session isolation', () => {
   beforeEach(() => {
     mocks.handlers.clear()
+    mocks.currentProject = '/workspace'
+    mocks.awaitReady.mockReset()
+    mocks.start.mockReset()
+    ;(workerManager as { cwd: string }).cwd = '/workspace'
     mocks.getSettingsSnapshot.mockReset()
     mocks.getSessionContextPreview.mockReset()
     mocks.getSessionContextPreviewFromDisk.mockReset()
@@ -125,6 +134,51 @@ describe('context.preview session isolation', () => {
     }))
     ;(workerManager as { isRunning: boolean }).isRunning = false
     registerModelRuntimeHandlers()
+  })
+
+  it('waits for a cold settings worker and accepts a ready empty snapshot', async () => {
+    ;(workerManager as { isRunning: boolean }).isRunning = true
+    let ready = false
+    let release!: () => void
+    mocks.awaitReady.mockReturnValue(new Promise<void>((resolve) => { release = resolve }))
+    mocks.getSettingsSnapshot.mockImplementation(async () => {
+      if (!ready) throw new Error('MODEL_RUNTIME_NOT_READY')
+      return []
+    })
+    const result = mocks.handlers.get('ipc:model.list')!({ scope: 'settings' })
+    expect(mocks.getSettingsSnapshot).not.toHaveBeenCalled()
+    ready = true
+    release()
+    await expect(result).resolves.toEqual({ models: [] })
+    expect(mocks.awaitReady).toHaveBeenCalledOnce()
+    expect(mocks.getSettingsSnapshot).toHaveBeenCalledOnce()
+    expect(mocks.resolveCatalogModels).not.toHaveBeenCalled()
+  })
+
+  it('does not wait on a previous project worker when the new project was opened lazily', async () => {
+    ;(workerManager as { isRunning: boolean }).isRunning = true
+    mocks.currentProject = '/new-project'
+    await mocks.handlers.get('ipc:model.list')!({ scope: 'settings' })
+    expect(mocks.awaitReady).not.toHaveBeenCalled()
+    expect(mocks.getSettingsSnapshot).not.toHaveBeenCalled()
+    expect(mocks.resolveCatalogModels).toHaveBeenCalledOnce()
+    expect(mocks.start).not.toHaveBeenCalled()
+  })
+
+  it.each(['ready', 'snapshot'])('discards the worker across a workspace change during %s', async (phase) => {
+    const worker = workerManager as { isRunning: boolean; cwd: string }
+    worker.isRunning = true
+    mocks.awaitReady.mockImplementation(async () => {
+      if (phase === 'ready') worker.cwd = '/other'
+    })
+    mocks.getSettingsSnapshot.mockImplementation(async () => {
+      worker.cwd = '/other'
+      return [{ id: 'wrong-workspace' }]
+    })
+    await expect(mocks.handlers.get('ipc:model.list')!({ scope: 'settings' })).resolves.toEqual({ models: [] })
+    expect(mocks.getSettingsSnapshot).toHaveBeenCalledTimes(phase === 'ready' ? 0 : 1)
+    expect(mocks.resolveCatalogModels).toHaveBeenCalledOnce()
+    expect(mocks.start).not.toHaveBeenCalled()
   })
 
   it('prefers the live Worker settings snapshot without loading an SDK in Main', async () => {
@@ -191,6 +245,8 @@ describe('context.preview session isolation', () => {
     expect(mocks.listCatalogModelsWithSdk).toHaveBeenCalledOnce()
     expect(mocks.listAvailableModelsWithSdk).not.toHaveBeenCalled()
     expect(mocks.resolveAvailableModels).not.toHaveBeenCalled()
+    expect(mocks.start).not.toHaveBeenCalled()
+    expect(mocks.awaitReady).not.toHaveBeenCalled()
   })
 
   it('keeps catalog scope available while Settings uses its separate snapshot scope', async () => {

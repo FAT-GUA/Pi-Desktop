@@ -16,7 +16,6 @@ import {
   normalizeUiCustomization,
 } from '@shared/ui-customization'
 import { normalizeSessionFileKey } from '@renderer/lib/session-file-key'
-import type { ArchivedSessionMeta } from '@shared/session-archive'
 import {
   currentWindowWidth,
   isRightPanelHidden,

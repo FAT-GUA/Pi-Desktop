@@ -1,6 +1,5 @@
 import { lstat, open, realpath, stat } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
-import { StringDecoder } from 'node:string_decoder'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path'
 import { shell } from 'electron'

@@ -40,24 +40,28 @@ export function registerSkillsResourceHandlers(): void {
     // No project open (home draft): still list user-scope skills through a neutral workspace at
     // the pi agent dir — returning an empty catalog here hid ~/.pi/agent/skills entirely (#96).
     const agentDir = resolveActiveAgentDir()
-    const cwd = configStore.get('currentProject') || (existsSync(agentDir) ? agentDir : null)
-    if (!cwd) {
-      return { complete: false, projectTrusted: false, effectiveSkills: [], candidates: [], skills: [] }
+    const project = configStore.get('currentProject')
+    const cwd = project || (existsSync(agentDir) ? agentDir : null)
+    const incomplete = { complete: false, projectTrusted: false, effectiveSkills: [], candidates: [], skills: [] }
+    if (!cwd) return incomplete
+    const matchesWorker = () => workerManager.isRunning &&
+      normalizeSessionKey(workerManager.cwd || '') === normalizeSessionKey(cwd)
+    if (!matchesWorker()) await workerManager.start(cwd)
+
+    // The foreground worker can change during init, the RPC or the retry delay.
+    const stillCurrent = () => matchesWorker() && configStore.get('currentProject') === project
+    const readCatalog = async () => {
+      if (!stillCurrent()) return undefined
+      await workerManager.awaitReady()
+      if (!stillCurrent()) return undefined
+      return workerManager.getSkillsList()
     }
-    if (
-      !workerManager.isRunning ||
-      normalizeSessionKey(workerManager.cwd || '') !== normalizeSessionKey(cwd)
-    ) {
-      await workerManager.start(cwd)
-    }
-    // The foreground slot counts as "running" while its session is still initialising; asking
-    // then returned an empty, incomplete catalog. Wait for init, and retry once across a switch.
-    await workerManager.awaitReady()
-    let catalog = await workerManager.getSkillsList()
+    let catalog = await readCatalog()
+    if (!catalog || !stillCurrent()) return incomplete
     if (!catalog.complete) {
       await new Promise((resolve) => setTimeout(resolve, 400))
-      await workerManager.awaitReady()
-      catalog = await workerManager.getSkillsList()
+      catalog = await readCatalog()
+      if (!catalog || !stillCurrent()) return incomplete
     }
     const presentation = configStore.get('skillPresentation') || {}
     const candidates = catalog.candidates.map((candidate) => ({

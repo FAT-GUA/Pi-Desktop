@@ -1,9 +1,11 @@
+import { defaultShortcutBindings } from '@renderer/lib/shortcut-bindings'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_UI_CUSTOMIZATION } from '@shared/ui-customization'
 import type { SettingsDraft } from '../settings-draft'
 
 const invokeMock = vi.fn()
 
+vi.mock('@renderer/lib/session-archive', () => ({ refreshAfterArchivePolicySave: vi.fn() }))
 vi.mock('@renderer/lib/ipc-client', () => ({
   ipcClient: {
     invoke: (...args: unknown[]) => invokeMock(...args),
@@ -17,6 +19,8 @@ vi.mock('@renderer/components/icons', () => ({
 vi.mock('@renderer/stores/ui-store', () => ({
   useUIStore: {
     getState: () => ({
+      sidebarActiveSessionsDrawer: true,
+      setSidebarActiveSessionsDrawer: vi.fn(),
       setTheme: vi.fn(),
       setTimelineMaxAutoExpandedTools: vi.fn(),
       setTimelineVisibleTurns: vi.fn(),
@@ -36,6 +40,13 @@ function draft(): SettingsDraft {
     background: { shared: true },
     language: 'en',
     autoOpenLastProject: true,
+    closeToTray: false,
+    sidebarActiveSessionsDrawer: true,
+    recentProjectsFixedOrder: false,
+    cacheWarming: 'streaming',
+    shortcutBindings: defaultShortcutBindings(),
+    sessionAutoArchiveDays: 0,
+    sessionAutoArchivePinned: false,
     autoCheckRegistryUpdates: true,
     includePrereleaseUpdates: false,
     alertSoundEnabled: true,

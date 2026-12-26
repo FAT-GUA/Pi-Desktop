@@ -8,6 +8,7 @@ import {
   Keyboard,
   ListTree,
   MessageSquare,
+  Search,
   Settings,
   type AppIconComponent,
 } from '@renderer/components/icons'
@@ -281,14 +282,17 @@ export function CommandPalette({
     >
       <div className="overlay-panel w-full max-w-lg overflow-hidden rounded-xl border border-border/60 bg-[var(--surface-elevated,var(--bg-1))] shadow-2xl">
         <div className="border-b border-border/50 px-3 py-2">
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t('common:commandPalette.placeholder')}
-            className="w-full bg-transparent text-[13px] text-foreground outline-none placeholder:text-foreground-secondary/50"
-            aria-autocomplete="list"
-          />
+          <div className="app-search-box">
+            <Search className="app-search-icon" aria-hidden />
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t('common:commandPalette.placeholder')}
+              className="app-search-field"
+              aria-autocomplete="list"
+            />
+          </div>
         </div>
         <ul className="max-h-72 overflow-y-auto py-1" role="listbox">
           {filtered.length === 0 ? (

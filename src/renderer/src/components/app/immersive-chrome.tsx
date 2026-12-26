@@ -7,22 +7,12 @@ import { useUIStore } from '@renderer/stores/ui-store'
 import { useRightPanelHidden } from '@renderer/lib/use-right-panel-hidden'
 import { isMac, MAC_TRAFFIC_LIGHTS_SPACER_CLASS } from '@renderer/lib/platform'
 
-export interface TopbarGitDiffStat {
-  files: number
-  additions: number
-  deletions: number
-}
-
-/** Codex-style quiet window bar: sidebar button aligned with LeftActivityRail, plus fallback utility icons when rail/header are hidden. */
+/** Window bar with a right-panel shortcut when the chat header and panel are both hidden. */
 export function ImmersiveChrome({
   onOpenSettings,
   onReloadAll,
   reloading = false,
 }: {
-  projectName?: string
-  sessionTitle?: string
-  gitBranch?: string
-  gitDiffStat?: TopbarGitDiffStat | null
   onOpenSettings?: () => void
   onReloadAll?: () => void
   reloading?: boolean
@@ -38,7 +28,6 @@ export function ImmersiveChrome({
   const rightHidden = useRightPanelHidden()
   const ui = useUIStore((s) => s.uiCustomization)
 
-  const railVisible = false
   const topCompact = ui.shellTopBarCompact
   const headerVisible = ui.shellChatHeaderVisible
   const barHeightCls = topCompact ? 'h-[30px]' : 'h-9'
@@ -80,62 +69,58 @@ export function ImmersiveChrome({
       </div>
 
       <div className={cn('electron-no-drag flex items-center', barHeightCls)}>
-        {(!railVisible || (!headerVisible && rightHidden)) ? (
-          <div className="mr-1.5 flex items-center gap-0.5">
-            {!railVisible && onReloadAll ? (
-              <button
-                type="button"
-                onClick={onReloadAll}
-                disabled={reloading}
-                title={t('common:sessionReload.title')}
-                aria-label={t('common:sessionReload.title')}
-                className={cn(
-                  'flex items-center justify-center rounded-md text-foreground-secondary/75 transition-colors hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-40',
-                  btnSizeCls,
-                )}
-              >
-                <RefreshCw className={cn('h-[14px] w-[14px]', reloading && 'animate-spin')} strokeWidth={1.6} />
-              </button>
-            ) : null}
-            {!railVisible ? (
-              <NotificationInbox
-                buttonClassName={cn(
-                  'relative flex items-center justify-center rounded-md text-foreground-secondary/75 transition-colors hover:bg-foreground/[0.06] hover:text-foreground',
-                  btnSizeCls,
-                )}
-              />
-            ) : null}
-            {!headerVisible && rightHidden ? (
-              <button
-                type="button"
-                data-right-panel-toggle=""
-                onClick={toggleRightPanel}
-                title={t('common:topbar.expandRightPanel')}
-                aria-label={t('common:topbar.expandRightPanel')}
-                className={cn(
-                  'flex items-center justify-center rounded-md text-foreground-secondary/75 transition-colors hover:bg-foreground/[0.06] hover:text-foreground',
-                  btnSizeCls,
-                )}
-              >
-                <PanelRight className="h-[15px] w-[15px]" strokeWidth={1.6} />
-              </button>
-            ) : null}
-            {!railVisible && onOpenSettings ? (
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                title={t('common:sidebar.settings')}
-                aria-label={t('common:sidebar.settings')}
-                className={cn(
-                  'flex items-center justify-center rounded-md text-foreground-secondary/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground',
-                  btnSizeCls,
-                )}
-              >
-                <Settings className="h-[15px] w-[15px]" strokeWidth={1.6} />
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+        <div className="mr-1.5 flex items-center gap-0.5">
+          {onReloadAll ? (
+            <button
+              type="button"
+              onClick={onReloadAll}
+              disabled={reloading}
+              title={t('common:sessionReload.title')}
+              aria-label={t('common:sessionReload.title')}
+              className={cn(
+                'flex items-center justify-center rounded-md text-foreground-secondary/75 transition-colors hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-40',
+                btnSizeCls,
+              )}
+            >
+              <RefreshCw className={cn('h-[14px] w-[14px]', reloading && 'animate-spin')} strokeWidth={1.6} />
+            </button>
+          ) : null}
+          <NotificationInbox
+            buttonClassName={cn(
+              'relative flex items-center justify-center rounded-md text-foreground-secondary/75 transition-colors hover:bg-foreground/[0.06] hover:text-foreground',
+              btnSizeCls,
+            )}
+          />
+          {!headerVisible && rightHidden ? (
+            <button
+              type="button"
+              data-right-panel-toggle=""
+              onClick={toggleRightPanel}
+              title={t('common:topbar.expandRightPanel')}
+              aria-label={t('common:topbar.expandRightPanel')}
+              className={cn(
+                'flex items-center justify-center rounded-md text-foreground-secondary/75 transition-colors hover:bg-foreground/[0.06] hover:text-foreground',
+                btnSizeCls,
+              )}
+            >
+              <PanelRight className="h-[15px] w-[15px]" strokeWidth={1.6} />
+            </button>
+          ) : null}
+          {onOpenSettings ? (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              title={t('common:sidebar.settings')}
+              aria-label={t('common:sidebar.settings')}
+              className={cn(
+                'flex items-center justify-center rounded-md text-foreground-secondary/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground',
+                btnSizeCls,
+              )}
+            >
+              <Settings className="h-[15px] w-[15px]" strokeWidth={1.6} />
+            </button>
+          ) : null}
+        </div>
         <WindowControls className={barHeightCls} />
       </div>
     </div>

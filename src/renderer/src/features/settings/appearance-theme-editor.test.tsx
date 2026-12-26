@@ -1,3 +1,4 @@
+import { defaultShortcutBindings } from '@renderer/lib/shortcut-bindings'
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -43,6 +44,13 @@ function baseDraft(): SettingsDraft {
     background: { shared: true },
     language: 'en',
     autoOpenLastProject: true,
+    closeToTray: false,
+    sidebarActiveSessionsDrawer: true,
+    recentProjectsFixedOrder: false,
+    cacheWarming: 'streaming',
+    shortcutBindings: defaultShortcutBindings(),
+    sessionAutoArchiveDays: 0,
+    sessionAutoArchivePinned: false,
     autoCheckRegistryUpdates: true,
     includePrereleaseUpdates: false,
     alertSoundEnabled: true,
@@ -118,6 +126,27 @@ describe('AppearanceThemeEditor', () => {
 
     await user.click(within(lightSection()).getByRole('button', { name: 'restoreDefault' }))
     expect(currentDraft.customTheme.light).toBeUndefined()
+  })
+
+  it('updates the live preview pattern and tile size without losing the frame color', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    await chooseLightPreset(user)
+    const light = within(lightSection())
+    const backdrop = light.getByRole('combobox', { name: 'backdropPreset' })
+    const preview = light.getByText('livePreviewTitle').parentElement!.nextElementSibling as HTMLElement
+    const frame = preview.style.backgroundColor
+
+    fireEvent.change(backdrop, { target: { value: 'dots' } })
+    expect(preview.style.backgroundImage).toContain('radial-gradient')
+    expect(preview.style.backgroundSize).toBe('10px 10px')
+    fireEvent.change(backdrop, { target: { value: 'grid' } })
+    expect(preview.style.backgroundImage).toContain('linear-gradient')
+    expect(preview.style.backgroundSize).toBe('14px 14px')
+    fireEvent.change(backdrop, { target: { value: 'none' } })
+    expect(preview.style.backgroundImage).toBe('none')
+    expect(preview.style.backgroundSize).toBe('')
+    expect(preview.style.backgroundColor).toBe(frame)
   })
 
   it('imports atomically into the payload variant and leaves the draft unchanged on errors', async () => {

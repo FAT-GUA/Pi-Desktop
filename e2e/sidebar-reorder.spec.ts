@@ -58,7 +58,7 @@ test('conversations and projects can be dragged into a new order', async () => {
     await header(other).dragTo(header(project), { targetPosition: top })
     const shown = async () => win.locator('[data-workspace]').evaluateAll((els) => els.map((el) => el.getAttribute('data-workspace')))
     await expect.poll(shown).toEqual([other, project])
-    const stored = () => JSON.parse(fs.readFileSync(path.join(home, '.config', 'Electron', 'pi-desktop.json'), 'utf8')).recentProjects
+    const stored = () => JSON.parse(fs.readFileSync(path.join(agent.configDir, 'pi-desktop.json'), 'utf8')).recentProjects
     await expect.poll(stored).toEqual([other, project])
     if (process.env.SHOT) await win.screenshot({ path: process.env.SHOT })
   } finally {

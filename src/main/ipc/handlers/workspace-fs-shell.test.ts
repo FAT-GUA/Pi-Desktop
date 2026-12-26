@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { shell } from 'electron'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { registerWorkspaceFsHandlers } from './workspace-fs'
@@ -8,14 +9,21 @@ import { registerWorkspaceFsHandlers } from './workspace-fs'
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (req: { path: string }) => Promise<unknown>>(),
   runtime: { mode: 'wsl', distro: 'Ubuntu' },
+  child: { on: vi.fn(), unref: vi.fn() },
 }))
+vi.mock('node:child_process', () => {
+  const childProcess = { spawn: vi.fn(() => mocks.child), execFile: vi.fn(), execFileSync: vi.fn() }
+  return { ...childProcess, default: childProcess }
+})
 vi.mock('electron', () => ({ shell: { openPath: vi.fn(), showItemInFolder: vi.fn() } }))
 vi.mock('../registry', () => ({
+  registerHandler: (name: string, handler: (req: { path: string }) => Promise<unknown>) => mocks.handlers.set(name, handler),
   registerHandlerWithSchema: (name: string, _schema: unknown, handler: (req: { path: string }) => Promise<unknown>) => mocks.handlers.set(name, handler),
 }))
 vi.mock('../../wsl/runtime-config', () => ({ getAgentRuntimeConfig: () => mocks.runtime }))
 
 beforeEach(() => {
+  vi.clearAllMocks()
   vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   vi.mocked(shell.openPath).mockReset().mockResolvedValue('')
   vi.mocked(shell.showItemInFolder).mockReset()
@@ -42,14 +50,20 @@ describe('workspace shell file operations', () => {
     await expect(mocks.handlers.get('ipc:shell.openPath')!({ path: '/home/user/missing.pdf' })).resolves.toEqual({ ok: false, error: 'File not found' })
   })
 
-  it('launches xdg-open detached for native Linux files', async () => {
+  it('launches xdg-open detached for native Linux files', async ({ onTestFinished }) => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
     const dir = mkdtempSync(join(tmpdir(), 'pi-open-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
     const file = join(dir, 'report.pdf')
     writeFileSync(file, 'x')
     await expect(mocks.handlers.get('ipc:shell.openPath')!({ path: file })).resolves.toEqual({ ok: true })
     await expect(mocks.handlers.get('ipc:shell.openPath')!({ path: join(dir, 'missing.pdf') })).resolves.toMatchObject({ ok: false })
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    expect(spawn).toHaveBeenCalledExactlyOnceWith('xdg-open', [file], { detached: true, stdio: 'ignore' })
+    expect(mocks.child.unref).toHaveBeenCalledOnce()
+    expect(shell.openPath).not.toHaveBeenCalled()
+  })
+
+  it('uses the system shell for native Windows files', async () => {
     mocks.runtime.mode = 'host'
     await mocks.handlers.get('ipc:shell.openPath')!({ path: 'C:\\report.pdf' })
     expect(shell.openPath).toHaveBeenLastCalledWith('C:\\report.pdf')

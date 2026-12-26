@@ -23,18 +23,17 @@ export function runStartupWarmup(): void {
       sessionPreviewProcess.warm().catch(() => {}),
     )
   }
-  // Sidebar visibility checks stat every session file; build that cache before first paint settles.
-  void import('./session-project-visibility').then(({ warmSessionProjectVisibility }) => {
-    warmSessionProjectVisibility()
-  }).catch(() => {})
+  // The sidebar computes visibility on demand. A separate warm-up would stat every
+  // session again, even when there are no archives to filter.
   void import('./session-project-discovery').then(({ discoverSessionProjects }) => {
-    discoverSessionProjects(true).catch(() => {})
+    discoverSessionProjects().catch(() => {})
   }).catch(() => {})
   // Extension probe runs in the preview process; start it so the first slash / right-panel
   // catalog request finds it warm.
-  void import('./extension-probe-cache').then(({ prewarmExtensionProbe }) =>
-    prewarmExtensionProbe(configStore.get('currentProject') || process.cwd()),
-  )
+  void import('./extension-probe-cache').then(({ prewarmExtensionProbe }) => {
+    const project = configStore.get('autoOpenLastProject') === true && configStore.get('currentProject')
+    prewarmExtensionProbe(project || process.cwd())
+  })
 }
 
 /**

@@ -1,5 +1,4 @@
 import { NumberInput } from '@renderer/components/ui/number-input'
-import { useState, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Switch } from '@renderer/components/ui/switch'
@@ -16,7 +15,6 @@ import {
   DEFAULT_UI_CUSTOMIZATION,
   MID_TURN_PROSE_STYLES,
   SHELL_RIGHT_TAB_STYLES,
-  type ComposerToolbarItemId,
   type UiCustomization,
 } from '@shared/ui-customization'
 import { Seg, SettingRow, SettingsSection } from './settings-page-shared'
@@ -275,7 +273,7 @@ export function AppearanceTimelineSection({
   const { t } = useTranslation()
   const fullWidth = ui.chatColumnMax === 0
   const numberCls =
-    'h-8 w-20 rounded-md border border-input bg-background px-2 text-right font-mono text-[12px] tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+    'settings-input h-8 w-20 px-2 text-right font-mono text-[12px] tabular-nums'
   return (
     <SettingsSection title={t('settings:appearance.timeline')}>
       <SettingRow

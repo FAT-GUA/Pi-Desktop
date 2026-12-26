@@ -1,37 +1,40 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import {
   notifySettingsDirtyChanged,
   registerSettingsDirtySlice,
+  shouldRetainSettingsSlice,
+  subscribeSettingsDirty,
+  type SettingsDirtySlice,
 } from '@renderer/features/settings/settings-dirty-registry'
 
-type SliceInput = {
-  id: string
-  label?: string
-  isDirty: () => boolean
-  commit: () => Promise<void>
-  discard: () => void | Promise<void>
+export function useRetainSettingsSlice(id: string): boolean {
+  return useSyncExternalStore(subscribeSettingsDirty, () => shouldRetainSettingsSlice(id))
 }
 
 /** 子页注册脏状态；ref 持有最新回调，避免频繁重注册 */
-export function useSettingsDirtySlice(slice: SliceInput): void {
+export function useSettingsDirtySlice(slice: SettingsDirtySlice): void {
   const ref = useRef(slice)
   ref.current = slice
   const dirty = slice.isDirty()
-  const previousDirtyRef = useRef(dirty)
+  const retained = dirty || !!slice.retainWhileClean
+  const previous = useRef({ dirty, retained })
 
   useEffect(() => {
     return registerSettingsDirtySlice({
       id: slice.id,
       label: slice.label,
       isDirty: () => ref.current.isDirty(),
-      commit: () => ref.current.commit(),
+      get retainWhileClean() { return ref.current.retainWhileClean },
+      setSaving: slice.setSaving,
+      // Existing controllers without setSaving still read their latest callback at execution time.
+      get commit() { return ref.current.setSaving ? ref.current.commit : () => ref.current.commit() },
       discard: () => ref.current.discard(),
     })
   }, [slice.id])
 
   useEffect(() => {
-    if (previousDirtyRef.current === dirty) return
-    previousDirtyRef.current = dirty
+    if (previous.current.dirty === dirty && previous.current.retained === retained) return
+    previous.current = { dirty, retained }
     notifySettingsDirtyChanged()
-  }, [dirty])
+  }, [dirty, retained])
 }

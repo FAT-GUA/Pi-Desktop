@@ -1,6 +1,7 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import path from 'node:path'
 import { launchAgentApp, listen, startScriptedModel, type Seen } from './helpers/scripted-agent'
+import { openDockLaunchpad } from './helpers/workbench'
 
 const SHOT_DIR = path.join('artifacts', 'locale-ru')
 
@@ -34,7 +35,8 @@ const CLIPPED_TEXT_FN = `() => {
   return out
 }`
 
-const auditClip = (win) => win.evaluate(`(${CLIPPED_TEXT_FN})()`)
+const auditClip = (win: Page) =>
+  win.evaluate<{ tag: string; cls: string; text: string; scrollWidth: number; clientWidth: number }[]>(`(${CLIPPED_TEXT_FN})()`)
 
 test.describe('Russian locale layout', () => {
   test('the app starts in Russian and labels are localized', async () => {
@@ -49,16 +51,18 @@ test.describe('Russian locale layout', () => {
       const placeholder = await editor.getAttribute('data-placeholder')
       expect(['Сообщение или / команда', 'Первое сообщение станет названием']).toContain(placeholder)
       await expect(win.locator('button[aria-label="Новая сессия"]').first()).toBeVisible()
-      // The rail buttons are icon-only: their Russian names live in aria-label.
+      // The top bar buttons are icon-only: their Russian names live in aria-label.
       await expect(win.locator('button[aria-label="Настройки"]').first()).toBeVisible()
       await expect(win.locator('button[aria-label="Уведомления"]').first()).toBeVisible()
       const chromeClip = await auditClip(win)
       expect(chromeClip, 'sidebar and composer chrome clip Russian labels').toEqual([])
 
-      await win.locator('button[aria-label="Настройки"]').first().click()
+      await agent.openSettings()
       await expect(win.getByText('Основные', { exact: true }).first()).toBeVisible()
       await expect(win.getByText('Внешний вид', { exact: true }).first()).toBeVisible()
       await expect(win.getByText('Модели', { exact: true }).first()).toBeVisible()
+      const warming = win.getByRole('group', { name: 'Прогрев кэша', exact: true })
+      await expect(warming.getByRole('button', { name: 'Также в простое', exact: true })).toBeVisible()
       await win.screenshot({ path: path.join(SHOT_DIR, 'settings-general.png') })
       const generalClip = await auditClip(win)
       expect(generalClip, 'General section clips Russian labels').toEqual([])
@@ -80,7 +84,7 @@ test.describe('Russian locale layout', () => {
     }
   })
 
-  test('timeline, composer tools and panels have no clipped Russian text', async () => {
+  test('timeline and panels have no clipped Russian text', async () => {
     test.setTimeout(180_000)
     const seen: Seen[] = []
     const model = startScriptedModel(
@@ -100,22 +104,16 @@ test.describe('Russian locale layout', () => {
       const timelineClip = await auditClip(win)
       expect(timelineClip, 'timeline clips Russian labels').toEqual([])
 
-      // Composer tools menu: capability names, reasons and the cache warming group.
-      await win.locator('[data-composer-tools]').click()
-      await win.waitForTimeout(700)
-      await win.screenshot({ path: path.join(SHOT_DIR, 'composer-tools.png') })
-      const toolsClip = await auditClip(win)
-      expect(toolsClip, 'composer tools menu clips Russian labels').toEqual([])
-      await win.keyboard.press('Escape')
-
-      // Right panels - the tab strip is Run / Files / Browser / Trellis (panel names stay untranslated).
+      // Core panels are always available; Trellis is contributed by an optional adapter.
       const expand = win.locator('button[aria-label="Развернуть правую панель"]')
       if (await expand.count()) await expand.first().click()
-      for (const panel of ['Run', 'Files', 'Browser', 'Trellis']) {
-        const tab = win.getByRole('tab', { name: panel, exact: true }).first()
-        const target = (await tab.count()) ? tab : win.getByText(panel, { exact: true }).first()
-        if ((await target.count()) === 0) continue
+      const dock = win.locator('[data-pi-slot="right-dock"]')
+      for (const panel of ['Run', 'Files', 'Context', 'Tree', 'Trellis']) {
+        const launchpad = await openDockLaunchpad(win)
+        const target = launchpad.getByRole('button', { name: panel, exact: true })
+        if (panel === 'Trellis' && !await target.count()) continue
         await target.click()
+        await expect(dock.getByRole('tab', { name: panel, exact: true })).toHaveAttribute('aria-selected', 'true')
         await win.waitForTimeout(900)
         await win.screenshot({ path: path.join(SHOT_DIR, `panel-${panel.toLowerCase()}.png`) })
         expect(await auditClip(win), `${panel} panel clips Russian labels`).toEqual([])
@@ -135,7 +133,7 @@ test.describe('Russian locale layout', () => {
     try {
       await agent.newSession()
 
-      // Notification inbox (rail bell) - long Russian hints.
+      // Notification inbox (top bar bell) - long Russian hints.
       await win.locator('button[aria-label="Уведомления"]').first().click()
       await win.waitForTimeout(600)
       await expect(win.getByText('Нет уведомлений').first()).toBeVisible()
@@ -193,7 +191,7 @@ test.describe('Russian locale layout', () => {
       await win.keyboard.press('Escape')
 
       // Settings sections with the widest Russian labels.
-      await win.locator('button[aria-label="Настройки"]').first().click()
+      await agent.openSettings()
       // Sidebar navigation must show every section name in full (no ellipsis cut).
       const navCut = await win.evaluate(`(() => {
         const out = []
@@ -207,14 +205,12 @@ test.describe('Russian locale layout', () => {
       expect(navCut, 'settings navigation cuts Russian section names').toEqual([])
       const slug: Record<string, string> = {
         'MCP': 'mcp',
-        'Маршруты моделей': 'routing',
         'Промпты': 'prompts',
         'Runtime': 'runtime',
         'Скиллы': 'skills',
         'Мобильные': 'mobile',
         'Расширения': 'extensions',
         'Правые панели': 'right-panels',
-        'Персоны (Purge)': 'purge',
         'Usage': 'usage',
       }
       for (const section of Object.keys(slug)) {

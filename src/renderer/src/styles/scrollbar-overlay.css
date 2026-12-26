@@ -96,6 +96,13 @@
   pointer-events: auto;
 }
 
+/* A partly open grid clips even short lists. Cancel the thumb fade as well, so it cannot outlive the resize. */
+.sidebar-collapse[data-resizing] .sidebar-section-scroll > .overlay-scrollbar-rail > .overlay-scrollbar-rail__thumb {
+  opacity: 0;
+  transition: none;
+  pointer-events: none;
+}
+
 .overlay-scrollbar-rail-h__thumb {
   background-color: var(--scrollbar-thumb-active);
 }
@@ -104,44 +111,6 @@
   right: var(--scrollbar-rail-hit, 12px);
 }
 
-.files-preview-scroll-host .overlay-scrollbar-rail {
-  bottom: 0;
-  right: 0;
-}
-
-.files-preview-scroll-host.overlay-scroll-host--2d .overlay-scrollbar-rail {
-  right: var(--scrollbar-rail-hit, 12px);
-  bottom: var(--scrollbar-rail-hit, 12px);
-}
-
-.files-preview-scroll-host .overlay-scrollbar-rail-h {
-  bottom: 0;
-  left: 0;
-}
-
-.files-tab-strip-host.overlay-scroll-host--2d .overlay-scrollbar-rail-h {
-  bottom: 0;
-  left: 0;
-  right: 0;
-}
-
-.files-tab-strip-host .overlay-scrollbar-rail {
-  display: none;
-}
-
-.files-tab-strip-host.overlay-scroll-host--x {
-  height: 2.5rem;
-}
-
-.files-tab-strip-host .overlay-scrollbar-rail-h {
-  z-index: 60;
-  height: 4px;
-}
-
-.files-tab-strip-host .overlay-scrollbar-rail-h__thumb--hint {
-  height: 3px;
-  background-color: var(--scrollbar-thumb);
-}
 /*
  * Wide formulas, code lines and tables in a chat answer scroll sideways on their own. `scrollbar-color`
  * inherits from the timeline scroller, and while either standard property is set Chromium ignores the

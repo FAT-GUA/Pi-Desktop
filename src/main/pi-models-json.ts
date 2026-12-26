@@ -75,13 +75,14 @@ export function readModelsConfigRaw(modelsPath = getModelsJsonPath()): {
   }
 }
 
-async function loadPiSdk(): Promise<typeof import('@earendil-works/pi-coding-agent')> {
+async function loadPiSdk(): Promise<typeof import('@earendil-works/pi-coding-agent') | null> {
   const active = resolveActiveSdk(app.getPath('userData'))
-  if (active.kind === 'builtin') return import(active.entryPath)
+  if (active.kind === 'builtin' || !active.entryPath) return null
   return import(pathToFileURL(active.entryPath).href)
 }
 
 async function validateWithPiSdk(sdk: unknown, agentDir: string, config: unknown): Promise<string | undefined> {
+  if (sdk == null) return mainLabel(getMainUiLanguage(), 'runtime.notInstalled')
   try {
     return await validateModelsConfigWithSdk(sdk, agentDir, config)
   } catch (e: unknown) {

@@ -251,7 +251,7 @@
     "changelogFailed": "変更履歴を読み込めませんでした",
     "nameHint": "使い方は /name 新しい名前 です",
     "resumeHint": "サイドバーのセッションをクリックすると切り替わります",
-    "quitHint": "終了するにはウィンドウを閉じてください",
+    "quitHint": "ウィンドウを閉じても Pi が終了しない場合は、システムトレイで「Pi を終了」を選択してください。",
     "copy": "コピー",
     "open": "開く",
     "changelogTitle": "Pi {{version}} の変更履歴",

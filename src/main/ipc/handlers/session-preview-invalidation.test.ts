@@ -180,7 +180,7 @@ describe('session list preview invalidation', () => {
     mocks.runtime.distro = distro
     mocks.prepareSession.mockResolvedValue({ sessionId: 's1', sessionFile: '/sessions/s1.jsonl', cwd: '/workspace' })
     expect(await mocks.handlers.get('ipc:session.prepare')!({ sessionFile: '/sessions/s1.jsonl', bind: false }))
-      .toEqual({ bound: false, sessionId: 's1', sessionFile: '/sessions/s1.jsonl', workspaceId })
+      .toEqual({ bound: false, sessionId: 's1', sessionFile: '/sessions/s1.jsonl', title: '', workspaceId })
     expect(mocks.listSessions).not.toHaveBeenCalled()
   })
 

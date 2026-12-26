@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs'
-import { join, resolve, basename, dirname } from 'path'
+import { join, resolve, basename } from 'path'
 import { readGlobalSettingsJson } from './pi-skill-overrides'
 import { resolveActiveAgentDir } from './agent-dir'
 

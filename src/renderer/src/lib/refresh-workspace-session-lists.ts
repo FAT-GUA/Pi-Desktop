@@ -16,7 +16,10 @@ export type RefreshWorkspaceSessionListsOptions = {
 }
 
 /** In-flight session.list promises, one per workspace (single-flight). */
-const inFlightByWorkspace = new Map<string, Promise<SessionItem[] | null>>()
+const inFlightByWorkspace = new Map<string, {
+  promise: Promise<SessionItem[] | null>
+  publish: boolean
+}>()
 
 function resolveWorkspaceIds(options?: RefreshWorkspaceSessionListsOptions): string[] {
   if (options?.workspaceIds) {
@@ -29,17 +32,27 @@ function resolveWorkspaceIds(options?: RefreshWorkspaceSessionListsOptions): str
   return []
 }
 
-export async function loadWorkspaceSessionList(workspaceId: string): Promise<SessionItem[] | null> {
+/** A read started before restore must neither publish nor satisfy the next search. */
+export function invalidateWorkspaceSessionList(workspaceId: string): void {
+  inFlightByWorkspace.delete(workspacePathKey(workspaceId))
+}
+
+export async function loadWorkspaceSessionList(workspaceId: string, publish = true): Promise<SessionItem[] | null> {
   const key = workspacePathKey(workspaceId)
   const existingInFlight = inFlightByWorkspace.get(key)
   if (existingInFlight) {
-    return existingInFlight
+    existingInFlight.publish ||= publish
+    return existingInFlight.promise
   }
 
-  const listPromise = (async () => {
+  // Drawer-only fallbacks must not replace the current project or its cached rows.
+  const isCurrent = (): boolean => inFlightByWorkspace.get(key)?.promise === listPromise
+  const listPromise: Promise<SessionItem[] | null> = (async () => {
     try {
       const listRes = await ipcClient.invoke('session.list', { workspaceId, refresh: true })
+      if (!isCurrent()) return null
       const list: SessionItem[] = listRes?.sessions || []
+      if (!inFlightByWorkspace.get(key)?.publish) return list
       useUIStore.getState().setSessions(list, workspaceId)
       if (listRes?.allArchived === true) {
         // Every session in this project is archived: drop the project from the sidebar list
@@ -56,6 +69,7 @@ export async function loadWorkspaceSessionList(workspaceId: string): Promise<Ses
       )
       return list
     } catch (error) {
+      if (!isCurrent() || !inFlightByWorkspace.get(key)?.publish) return null
       console.error('[refreshWorkspaceSessionLists]', workspaceId, error)
       window.dispatchEvent(new CustomEvent('pi-desktop:workspace-sessions', {
         detail: { workspaceId, error: error instanceof Error ? error.message : String(error) },
@@ -63,12 +77,12 @@ export async function loadWorkspaceSessionList(workspaceId: string): Promise<Ses
       return null
     }
   })().finally(() => {
-    if (inFlightByWorkspace.get(key) === listPromise) {
+    if (isCurrent()) {
       inFlightByWorkspace.delete(key)
     }
   })
 
-  inFlightByWorkspace.set(key, listPromise)
+  inFlightByWorkspace.set(key, { promise: listPromise, publish })
   return listPromise
 }
 

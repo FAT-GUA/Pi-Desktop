@@ -7,7 +7,9 @@ export type SidebarProjectGroup = {
   projects: GitWorktree[]
 }
 
-export function groupSidebarProjects(paths: string[], listings: GitWorktreeList[]): SidebarProjectGroup[] {
+export function groupSidebarProjects(
+  paths: string[], listings: GitWorktreeList[], allArchivedWorkspaceKeys?: ReadonlySet<string> | null,
+): SidebarProjectGroup[] {
   const membership = new Map<string, GitWorktreeList>()
   for (const listing of listings) {
     if (!listing.repositoryPath) continue
@@ -16,11 +18,14 @@ export function groupSidebarProjects(paths: string[], listings: GitWorktreeList[
   const groups: SidebarProjectGroup[] = []
   const seen = new Set<string>()
   for (const path of paths) {
+    if (allArchivedWorkspaceKeys?.has(workspacePathKey(path))) continue
     const listing = membership.get(workspacePathKey(path))
     const key = workspacePathKey(listing?.repositoryPath || path)
     if (seen.has(key)) continue
     seen.add(key)
-    const projects = listing ? [...listing.trees] : [{ path, isMain: true, detached: false }]
+    const projects = listing
+      ? listing.trees.filter((tree) => !allArchivedWorkspaceKeys?.has(workspacePathKey(tree.path)))
+      : [{ path, isMain: true, detached: false }]
     projects.sort((a, b) => {
       if (a.isMain !== b.isMain) return a.isMain ? -1 : 1
       const index = (p: string) => {
@@ -29,7 +34,8 @@ export function groupSidebarProjects(paths: string[], listings: GitWorktreeList[
       }
       return index(a.path) - index(b.path)
     })
-    groups.push({ key, repositoryPath: projects.length > 1 ? listing!.repositoryPath : null, projects })
+    const grouped = listing && (listing.trees.length > 1 || !listing.trees[0].isMain)
+    groups.push({ key, repositoryPath: grouped ? listing.repositoryPath : null, projects })
   }
   return groups
 }

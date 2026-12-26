@@ -503,7 +503,11 @@ export class FakeHost implements RemoteHostPort {
     }
   }
   capabilityCatalog(): Array<{ id: string; available: boolean; promptTokens: number; tools: number; coreTools?: number; reason?: string }> {
-    return []
+    return [
+      { id: 'pi-ui', available: true, promptTokens: 2410, tools: 0 },
+      { id: 'browser', available: true, promptTokens: 3100, tools: 12 },
+      { id: 'chrome', available: true, promptTokens: 3200, tools: 12 },
+    ]
   }
   sessionCapabilities(sessionFile: string): string[] {
     return this.capabilities[sessionFile] ?? []

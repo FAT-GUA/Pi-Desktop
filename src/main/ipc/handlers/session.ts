@@ -179,6 +179,7 @@ export function registerSessionHandlers(): void {
       bound: false,
       sessionId: prepared?.sessionId ?? null,
       sessionFile: prepared?.sessionFile ?? sessionFile,
+      title: prepared?.title ?? '',
       workspaceId: prepared?.cwd
         ? (runtime.mode === 'wsl'
           ? wslPathToWindows(runtime.distro, prepared.cwd)

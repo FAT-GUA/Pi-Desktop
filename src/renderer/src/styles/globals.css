@@ -447,6 +447,7 @@
   }
   /* 三栏 Grid 收起：只过渡 grid-template-columns，中间 1fr 由引擎插值，减轻 Timeline 掉帧 */
   .shell-three-col {
+    --panel-resize-edge-width: 6px;
     position: relative;
     z-index: 30;
     display: grid;
@@ -479,6 +480,9 @@
   .shell-track-left {
     box-shadow: none;
     border-right: none;
+  }
+  .shell-track-left .sidebar-section-scroll {
+    margin-right: var(--panel-resize-edge-width);
   }
   .shell-track-center {
     position: relative;
@@ -573,12 +577,6 @@
     pointer-events: none;
   }
 
-  /* 文件面板：预览 | 文件树（动效对齐 test/workspace-files-panel-mock.html） */
-  .files-split-grid {
-    display: grid;
-    min-height: 0;
-    transition: none;
-  }
   .files-explorer-rail {
     min-width: 0;
     overflow: hidden;
@@ -588,12 +586,6 @@
     transition:
       opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
       transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .files-split-grid--collapsed .files-explorer-rail {
-    visibility: hidden;
-    opacity: 0;
-    transform: translateX(12px);
-    pointer-events: none;
   }
   .files-tree-row:active {
     transform: scale(0.985);
@@ -681,6 +673,11 @@
   .sidebar-collapse-inner {
     min-height: 0;
     overflow: hidden;
+  }
+  .sidebar-project-section > .sidebar-collapse > .sidebar-collapse-inner,
+  .sidebar-conversation-section > .sidebar-collapse > .sidebar-collapse-inner {
+    display: flex;
+    flex-direction: column;
   }
   @media (prefers-reduced-motion: reduce) {
     .sidebar-collapse,
@@ -792,7 +789,7 @@
     transition: background-color 150ms ease, color 150ms ease;
   }
   .panel-resize-edge {
-    width: 6px;
+    width: var(--panel-resize-edge-width);
     background: transparent;
   }
   .panel-resize-edge--left {
@@ -2464,9 +2461,13 @@
       box-shadow var(--motion-fast) ease;
   }
   .settings-field-focus:focus {
-    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 12%, transparent);
     outline: none;
+    box-shadow: none;
+  }
+  /* Mouse focus stays quiet; keyboard focus gets a low-contrast neutral edge.
+     --primary/--border are HSL tuples, so they are invalid inside color-mix(). */
+  .settings-field-focus:focus-visible {
+    border-color: color-mix(in srgb, var(--text-secondary) 35%, hsl(var(--border)));
   }
 }
 
@@ -2556,78 +2557,68 @@
   --session-pixel-shadow-dim: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
-.workbench-search {
-  display: flex;
-  min-height: 34px;
+/* Unified search field spec: every visible search bar uses the composer input's visual language.
+   Surface, text, placeholder and border/focus tokens mirror .composer-shell and .rich-input;
+   radius scales down from --composer-shell-radius so compact fields stay compact. */
+.app-search-box {
+  position: relative;
   min-width: 0;
-  align-items: center;
-  gap: 7px;
-  padding: 0 9px;
-  border: 1px solid hsl(var(--border) / 0.75);
-  border-radius: 7px;
-  background: var(--bg-base);
+}
+.app-search-box > .app-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translateY(-50%);
+  pointer-events: none;
   color: hsl(var(--muted-foreground));
 }
-.workbench-search:focus-within { border-color: hsl(var(--ring)); box-shadow: 0 0 0 2px hsl(var(--ring) / 0.12); }
-.workbench-search input { width: 100%; min-width: 0; min-height: 32px; border: 0; background: transparent; color: hsl(var(--foreground)); font-size: 12px; outline: none; }
-/* Every search box draws its own clear button (or none); the native one would make a second X. */
-input[type='search']::-webkit-search-cancel-button { display: none; -webkit-appearance: none; }
-.workbench-search .workbench-icon { width: 26px; min-height: 28px; margin-right: -6px; }
-.sidebar-search-block { container-type: inline-size; }
-.workbench-search.sidebar-search {
-  min-height: 30px;
-  gap: 6px;
-  padding: 0 3px 0 9px;
-  border-color: hsl(var(--border) / 0.35);
-  border-radius: 8px;
-  background: hsl(var(--foreground) / 0.035);
-  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
-}
-.workbench-search.sidebar-search:hover {
-  background: hsl(var(--foreground) / 0.055);
-  border-color: hsl(var(--border) / 0.55);
-}
-.workbench-search.sidebar-search:focus-within {
-  background: var(--bg-base);
-  border-color: hsl(var(--border) / 0.9);
-  box-shadow: 0 0 0 2px hsl(var(--ring) / 0.1);
-}
-.sidebar-search input { flex: 1; width: 0; min-height: 28px; font-size: 12px; }
-.sidebar-search .workbench-icon { width: 26px; min-height: 26px; margin-right: 0; }
-.sidebar-search-scope {
-  display: none;
-  flex-shrink: 0;
-  min-width: 38px;
-  min-height: 26px;
+.app-search-box > .app-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 0 7px;
-  border-left: 1px solid hsl(var(--border) / 0.5);
-  border-radius: 0 5px 5px 0;
+  border-radius: 4px;
   color: hsl(var(--muted-foreground));
-  font-size: 10.5px;
-  white-space: nowrap;
-  cursor: pointer;
+  transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease;
 }
-.sidebar-search:focus-within .sidebar-search-scope { display: inline-grid; grid-template-columns: auto 20px; }
-/* Both translations size the same slot, so toggling scope never moves the clear button. */
-.sidebar-search-scope-label { grid-area: 1 / 1; }
-.sidebar-search-scope-label[aria-hidden='true'] { visibility: hidden; }
-@container (max-width: 224px) {
-  .workbench-search.sidebar-search { gap: 3px; padding-left: 7px; }
-  .sidebar-search > svg { display: none; }
-  .sidebar-search-scope { padding-inline: 4px; }
+.app-search-box > .app-search-clear:hover {
+  background: var(--bg-hover);
+  color: hsl(var(--foreground));
 }
-.sidebar-search-scope:hover { background: var(--bg-hover); color: hsl(var(--foreground)); }
-.sidebar-search-scope:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -3px; }
-.sidebar-search-scope[aria-checked='true'] { color: hsl(var(--foreground)); }
-.sidebar-search-scope-track { width: 20px; height: 12px; border-radius: 6px; background: hsl(var(--muted-foreground) / 0.2); }
-.sidebar-search-scope-track::after { content: ''; display: block; width: 8px; height: 8px; margin: 2px; border-radius: 50%; background: hsl(var(--muted-foreground)); transition: transform 150ms ease-out; }
-.sidebar-search-scope[aria-checked='true'] .sidebar-search-scope-track::after { transform: translateX(8px); background: hsl(var(--foreground)); }
-@media (prefers-reduced-motion: reduce) {
-  .sidebar-search-scope-track::after { transition: none; }
+.app-search-field {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 6px 8px 6px 32px;
+  border: 1px solid var(--composer-shell-border);
+  border-radius: calc(var(--composer-shell-radius) - 4px);
+  background: var(--bg-base);
+  color: hsl(var(--foreground));
+  font-size: 12px;
+  line-height: 18px;
+  outline: none;
+  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
 }
+.app-search-field:hover:not(:focus) { border-color: var(--composer-shell-border-hover); }
+.app-search-field::placeholder { color: var(--text-secondary); opacity: 0.45; }
+.app-search-field:focus,
+.app-search-field:focus-visible {
+  border-color: var(--composer-shell-border-focus);
+  outline: none;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 26%, transparent);
+}
+.app-search-field:focus::placeholder { opacity: 0.38; }
+.app-search-field--clear { padding-right: 28px; }
+/* Every search box draws its own clear button (or none); the native one would make a second X. */
+input[type='search']::-webkit-search-cancel-button { display: none; -webkit-appearance: none; }
 .workbench-scope { min-height: 30px; flex: 1; border-radius: 5px; padding: 4px 8px; color: hsl(var(--muted-foreground)); font-size: 12px; }
 .workbench-scope:hover { background: var(--bg-hover); }
 .workbench-scope[aria-pressed='true'] { background: var(--bg-active); color: hsl(var(--foreground)); font-weight: 500; }
@@ -2640,9 +2631,7 @@ input[type='search']::-webkit-search-cancel-button { display: none; -webkit-appe
 .settings-row-control button:focus-visible,
 .settings-nav-item:focus-visible,
 .workbench-scope:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
-.settings-row-control button[aria-pressed='true'] { border-color: hsl(var(--ring) / 0.7); background: var(--bg-active); color: hsl(var(--foreground)); }
 .workspace-files-panel { container: files-panel / inline-size; }
-.files-split-grid[data-tree-only] .files-preview-scroll { display: none; }
 .files-explorer-rail { grid-column: 2; container-type: inline-size; }
 @container (max-width: 220px) {
   .files-explorer-toolbar .files-search { flex-basis: 100%; }
@@ -2655,7 +2644,7 @@ input[type='search']::-webkit-search-cancel-button { display: none; -webkit-appe
   .settings-layout { flex-direction: column; }
   .settings-nav { height: auto; max-height: 190px; width: 100%; border-right: 0; border-bottom: 1px solid hsl(var(--border) / 0.55); }
   .settings-nav-content { flex-direction: row; flex-wrap: wrap; gap: 4px; }
-  .settings-nav-content > .workbench-search { flex-basis: 100%; margin-bottom: 6px; }
+  .settings-nav-content > .app-search-box { flex-basis: 100%; margin-bottom: 6px; }
   .settings-nav-group { display: contents; }
   .settings-nav-group > div:first-child { display: none; }
   .settings-nav-item { width: auto; gap: 6px; padding-inline: 10px; }
@@ -2663,8 +2652,7 @@ input[type='search']::-webkit-search-cancel-button { display: none; -webkit-appe
 }
 @media (pointer: coarse) {
   .workbench-scope, .settings-chip, .settings-nav-item, .sidebar-session-hit, .sidebar-project-hit, .files-tree-row { min-height: 44px; }
-  .workbench-search { min-height: 44px; }
-  .sidebar-search input, .sidebar-search .workbench-icon, .sidebar-search-scope { min-height: 44px; }
+  .app-search-field { height: 44px; min-height: 44px; }
 }
 
 .workbench-icon,
@@ -2691,6 +2679,26 @@ input[type='search']::-webkit-search-cancel-button { display: none; -webkit-appe
   align-items: center;
   gap: 4px;
   padding: 0 2px 5px 8px;
+}
+/* Leave room for four Chinese characters at the 200px sidebar minimum. */
+.sidebar-section-head[data-sidebar-search-open='true'] {
+  gap: 2px;
+}
+.sidebar-section-search-box {
+  flex: 1 0 40px;
+  min-width: 0;
+}
+.sidebar-section-search-box > .app-search-icon {
+  left: 4px;
+  width: 12px;
+  height: 12px;
+}
+.sidebar-section-search.app-search-field {
+  min-width: 0;
+  /* Fit inside the existing 22px section header so opening search never changes its top/bottom. */
+  height: 22px;
+  min-height: 22px;
+  padding: 0 4px 0 18px;
 }
 .sidebar-section-title {
   font-size: 12px;
@@ -2725,7 +2733,6 @@ input[type='search']::-webkit-search-cancel-button { display: none; -webkit-appe
 }
 .sidebar-project-hit:focus-visible,
 .sidebar-repository-hit:focus-visible,
-[data-pi-slot='sidebar-search-trigger']:focus-visible,
 .sidebar-section-action:focus-visible {
   outline: 2px solid hsl(var(--ring));
   outline-offset: -2px;
@@ -3746,8 +3753,13 @@ html[data-canvas-capturing='1'] .canvas-hide-on-capture {
   max-width: 100%;
   padding: 2px;
   gap: 2px;
-  border: 1px solid color-mix(in srgb, var(--border-base) 65%, transparent);
   border-radius: 8px;
+}
+.settings-seg,
+.settings-segmented[role='radiogroup'],
+.settings-segmented:not([role]):has(> .settings-segmented-item[role='radio']) {
+  border: 0;
+  box-shadow: none;
   background: var(--bg-base);
 }
 .settings-seg > button {
@@ -3757,35 +3769,44 @@ html[data-canvas-capturing='1'] .canvas-hide-on-capture {
   min-height: 26px;
   padding: 0 10px;
   border-radius: 6px;
-  color: var(--text-secondary);
   font-size: 12px;
   white-space: nowrap;
+}
+.settings-seg > button,
+.settings-segmented-item[role='radio'] {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-secondary);
   transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
 }
-.settings-seg > button:hover { color: var(--text-primary); }
-.settings-seg.settings-seg-icon-theme {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
-  width: min(100%, 460px);
-  justify-content: stretch;
-}
-.settings-seg.settings-seg-icon-theme > button {
-  justify-content: center;
-  min-width: 0;
-  padding: 0 8px;
-}
-@media (max-width: 640px) {
-  .settings-seg.settings-seg-icon-theme {
-    width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-.settings-seg > button[aria-pressed='true'] { background: var(--bg-active); color: var(--text-primary); font-weight: 500; }
-.settings-seg > button:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -1px; }
+.settings-seg > button:enabled:hover,
+.settings-segmented-item[role='radio']:enabled:hover { color: var(--text-primary); }
+.settings-seg > button[aria-pressed='true'],
+.settings-segmented-item[role='radio'][aria-checked='true'] { background: var(--bg-active); color: var(--text-primary); font-weight: 500; }
+.settings-seg > button:focus-visible,
+.settings-segmented-item[role='radio']:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -1px; }
+.settings-seg > button:disabled,
+.settings-segmented-item[role='radio']:disabled { opacity: 0.45; cursor: not-allowed; }
 .settings-seg > button.settings-seg-warn[aria-pressed='true'] { background: color-mix(in srgb, #f59e0b 16%, transparent); color: #d97706; }
 .dark .settings-seg > button.settings-seg-warn[aria-pressed='true'] { color: #fcd34d; }
-.settings-seg > button:disabled { opacity: 0.45; cursor: not-allowed; }
+.settings-row-icon-theme > .settings-row-control {
+  max-width: 100%;
+}
+.settings-seg.settings-seg-icon-theme {
+  display: flex;
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: 100%;
+  justify-content: flex-start;
+}
+.settings-seg.settings-seg-icon-theme > button {
+  flex: 0 0 auto;
+  justify-content: center;
+  min-width: max-content;
+  padding: 0 8px;
+}
+
 /* Compact segmented radio group inside popovers and menus (composer tools menu). */
 .menu-seg {
   display: flex;
@@ -4052,17 +4073,38 @@ input[type='checkbox'].accent-destructive { --check-color: hsl(var(--destructive
 .settings-field:hover { border-color: color-mix(in srgb, var(--border-base) 70%, var(--text-secondary)); }
 .settings-field:focus { background: var(--bg-base); }
 .settings-field[readonly] { color: hsl(var(--text-secondary-hsl)); background: transparent; }
+/* Unified settings text fields: mirror the composer input's surface, placeholder, radius,
+   hover and focus emphasis (same tokens as .app-search-field, without search chrome). */
+.settings-input {
+  border: 1px solid var(--composer-shell-border);
+  border-radius: calc(var(--composer-shell-radius) - 4px);
+  background: var(--bg-base);
+  color: hsl(var(--foreground));
+  outline: none;
+  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease, background-color var(--motion-fast) ease;
+}
+.settings-input::placeholder {
+  color: var(--text-secondary);
+  opacity: 0.45;
+  transition: opacity var(--motion-fast) ease;
+}
+.settings-input:hover:not(:focus) { border-color: var(--composer-shell-border-hover); }
+.settings-input:focus,
+.settings-input:focus-visible {
+  border-color: var(--composer-shell-border-focus);
+  outline: none;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 26%, transparent);
+}
+.settings-input:focus::placeholder { opacity: 0.38; }
 .settings-segmented { background: var(--bg-2); }
-.settings-segmented-item { color: hsl(var(--text-secondary-hsl)); transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease; }
-.settings-segmented-item:hover { color: var(--text-primary); }
-.settings-segmented-item[aria-checked='true'],
+.settings-segmented-item[role='tab'] { color: hsl(var(--text-secondary-hsl)); transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease; }
+.settings-segmented-item[role='tab']:hover { color: var(--text-primary); }
 .settings-segmented-item[aria-selected='true'] {
   background: var(--bg-base);
   color: var(--text-primary);
   font-weight: 500;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08), 0 0 0 0.5px var(--border-base);
 }
-.dark .settings-segmented-item[aria-checked='true'],
 .dark .settings-segmented-item[aria-selected='true'] { background: #46474d; box-shadow: none; }
 .settings-check { accent-color: hsl(var(--foreground)); }
 .settings-model-entry {

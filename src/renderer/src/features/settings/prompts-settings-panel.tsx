@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { RefreshCw, MessageSquareText, FolderGit2, Cpu, Plug, FileText } from '@renderer/components/icons'
 import { cn } from '@renderer/lib/utils'
 import { ipcClient } from '@renderer/lib/ipc-client'
+import { shouldRetainSettingsSlice } from './settings-dirty-registry'
+import { useRetainSettingsSlice } from './use-settings-dirty-slice'
 import { MarkdownResourceEditor } from '@renderer/features/settings/markdown-resource-editor'
-import { SettingsPageHeader } from '@renderer/features/settings/settings-shell'
+import { SettingsPageHeader, useSettingsPageActiveRef } from '@renderer/features/settings/settings-shell'
 import { btnOutline } from '@renderer/features/settings/settings-controls'
 import { resolvePromptRowDisplay } from '@renderer/features/settings/prompt-catalog-i18n'
 
@@ -31,7 +33,9 @@ const GROUP_ICON: Record<PromptCategory, typeof FileText> = {
   plugin_inject: Plug,
 }
 
-export function PromptsSettingsPanel() {
+export function PromptsSettingsPanel({ active = true }: { active?: boolean }) {
+  const activeRef = useSettingsPageActiveRef(active)
+  const locked = useRetainSettingsSlice('prompts-editor')
   const { t, i18n } = useTranslation()
   const [flat, setFlat] = useState<PromptRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -39,14 +43,17 @@ export function PromptsSettingsPanel() {
   const [virtualSystemPreviewPath, setVirtualSystemPreviewPath] = useState<string | null>(null)
 
   const load = useCallback(async () => {
+    if (!activeRef.current) return
     setLoading(true)
     try {
       const res = await ipcClient.invoke('prompts.list')
+      // The selection may have become dirty while this catalog refresh was pending.
+      if (shouldRetainSettingsSlice('prompts-editor')) return
       const prompts: PromptRow[] = res?.prompts || []
       setFlat(prompts)
       setVirtualSystemPreviewPath(res?.virtualSystemPreviewPath || null)
     } catch (e) {
-      toast.error(t('settings:prompts.loadFailed'))
+      if (activeRef.current) toast.error(t('settings:prompts.loadFailed'))
     } finally {
       setLoading(false)
     }
@@ -86,13 +93,14 @@ export function PromptsSettingsPanel() {
   }, [flat, i18n.language, t])
 
   return (
-    <div className="w-full">
-      <SettingsPageHeader
+    <div className="settings-page-enter w-full" hidden={!active}>
+      {active && <SettingsPageHeader
         title={t('settings:prompts.title')}
         description={t('settings:prompts.description')}
         action={
           <button
             type="button"
+            disabled={locked || loading}
             onClick={() => void load()}
             className={btnOutline}
             title={t('common:refresh')}
@@ -101,10 +109,10 @@ export function PromptsSettingsPanel() {
             {t('common:refresh')}
           </button>
         }
-      />
+      />}
 
       <div className="grid min-h-[min(72vh,640px)] gap-4 lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
-        <div className="max-h-[min(72vh,640px)] overflow-y-auto rounded-xl border border-border/50">
+        {active && <div className="max-h-[min(72vh,640px)] overflow-y-auto rounded-xl border border-border/50">
           {loading && flat.length === 0 ? (
             <p className="p-4 text-sm text-muted-foreground">{t('settings:prompts.loading')}</p>
           ) : displayGroups.length === 0 ? (
@@ -127,7 +135,7 @@ export function PromptsSettingsPanel() {
                         <li key={p.id}>
                           <button
                             type="button"
-                            disabled={!p.path && p.id !== 'builtin:system:default'}
+                            disabled={locked || (!p.path && p.id !== 'builtin:system:default')}
                             onClick={() => setSelectedId(p.id)}
                             className={cn(
                               'w-full px-3 py-2.5 text-left disabled:opacity-45',
@@ -159,9 +167,11 @@ export function PromptsSettingsPanel() {
               })}
             </div>
           )}
-        </div>
+        </div>}
 
         <MarkdownResourceEditor
+          key={editorPath}
+          active={active}
           path={editorPath}
           title={
             selected

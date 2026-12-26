@@ -6,7 +6,6 @@ import { resolveOpenTabIds, resolveVisibleDockPanels, useRightDockStore } from '
 import { PanelResizeEdge } from '@renderer/components/app/panel-resize-edge'
 import { isRightPanelHidden } from '@renderer/lib/right-panel-visibility'
 
-const RIGHT_COLLAPSED_RAIL_PX = 40
 const MIN_CENTER_GAP = 480
 const MIN_STAGE = 440
 const MIN_SIDEBAR_PX = 200

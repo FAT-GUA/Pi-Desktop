@@ -15,7 +15,7 @@ import {
   type SdkStatus,
 } from './pi-settings-shared'
 import { SettingsSearchContext, SettingsSection } from './settings-page-shared'
-import { SettingsPageHeader } from './settings-shell'
+import { SettingsPageHeader, useSettingsPageActiveRef } from './settings-shell'
 import { PiSettingsSdkSection } from './pi-settings-sdk-section'
 import { PiSettingsFormSections, type PiSettingsGroup } from './pi-settings-form-sections'
 import { PiSettingsEnvAuthRows } from './pi-settings-env-auth-rows'
@@ -48,14 +48,16 @@ type PiTab = (typeof PI_TABS)[number]
 // Survives leaving and re-entering the page within one window.
 let lastPiTab: PiTab = 'env'
 
-export function PiSettingsPanel() {
+export function PiSettingsPanel({ active = true }: { active?: boolean }) {
+  const [saving, setSaving] = useState(false)
+  const [pendingReadback, setPendingReadback] = useState(false)
+  const activeRef = useSettingsPageActiveRef(active)
   const searching = useContext(SettingsSearchContext).trim().length > 0
   const [tab, setTab] = useState<PiTab>(lastPiTab)
   // While searching, every tab shows so matching rows can be found.
   const show = (key: PiTab) => searching || tab === key
   const { t } = useTranslation()
   const [info, setInfo] = useState<PiInfo | null>(null)
-  const [settings, setSettings] = useState<PiSettingsSnapshot | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [baseline, setBaseline] = useState<PiSettingsSnapshot | null>(null)
   const [draft, setDraft] = useState<PiSettingsSnapshot | null>(null)
@@ -73,38 +75,42 @@ export function PiSettingsPanel() {
 
   // Keeps the shared model cache warm (Models page / composer picker read it).
   const loadModelsForDropdown = useCallback(async () => {
-    await ensureAvailableModels().catch(() => {})
+    if (activeRef.current) await ensureAvailableModels().catch(() => {})
   }, [])
 
-  const load = useCallback(async () => {
-    setLoadError(null)
+  const load = useCallback(async (signal: AbortSignal) => {
     try {
       const [infoRes, settingsRes] = await Promise.all([
         ipcClient.invoke('pi.getInfo'),
         ipcClient.invoke('pi.settings.get'),
         loadModelsForDropdown(),
       ])
+      if (signal.aborted) return
       setInfo(infoRes as PiInfo)
       if (settingsRes?.error) setLoadError(settingsRes.error)
       const snap = settingsRes?.settings ?? null
-      setSettings(snap)
       setBaseline(snap)
       setDraft(snap ? { ...snap } : null)
       setFormEpoch((n) => n + 1)
     } catch (e: unknown) {
-      setLoadError(e instanceof Error ? e.message : t('settings:pi.loadError'))
+      if (!signal.aborted) setLoadError(e instanceof Error ? e.message : '')
     }
-  }, [loadModelsForDropdown, t])
+  }, [loadModelsForDropdown])
 
+  // Returning to a retained controller (or previewing a language) must not reload its draft.
   useEffect(() => {
-    void load()
+    if (!activeRef.current) return
+    const controller = new AbortController()
+    void load(controller.signal)
+    return () => controller.abort()
   }, [load])
 
   useEffect(() => {
-    void loadModelsForDropdown()
-  }, [currentWorkspace, loadModelsForDropdown])
+    if (active) void loadModelsForDropdown()
+  }, [active, currentWorkspace, loadModelsForDropdown])
 
   useEffect(() => {
+    if (!active) return
     const onAuthChanged = () => {
       void ipcClient
         .invoke('pi.getInfo')
@@ -113,19 +119,22 @@ export function PiSettingsPanel() {
     }
     window.addEventListener(PROVIDER_AUTH_CHANGED_EVENT, onAuthChanged)
     return () => window.removeEventListener(PROVIDER_AUTH_CHANGED_EVENT, onAuthChanged)
-  }, [])
+  }, [active])
 
   useEffect(() => {
+    if (!active) return
     const onVis = () => {
       if (document.visibilityState === 'visible') void loadModelsForDropdown()
     }
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
-  }, [loadModelsForDropdown])
+  }, [active, loadModelsForDropdown])
 
   const reloadSdk = useCallback(async (opts?: { refresh?: boolean }) => {
+    if (!activeRef.current) return
     const refreshArg = opts?.refresh ? { refresh: true } : {}
     const status = await ipcClient.invoke('sdk.status', refreshArg)
+    if (!activeRef.current) return
     setSdkStatus(status)
     setEnvTarget(status?.active?.kind === 'global' ? 'global' : 'builtin')
     const avail = await ipcClient.invoke('sdk.listAvailable', refreshArg)
@@ -134,10 +143,11 @@ export function PiSettingsPanel() {
   }, [])
 
   useEffect(() => {
-    void reloadSdk().catch((error) => console.error('sdk status load failed', error))
-  }, [reloadSdk])
+    if (active) void reloadSdk().catch((error) => console.error('sdk status load failed', error))
+  }, [active, reloadSdk])
 
   useEffect(() => {
+    if (!active) return
     return onAppEvent((event) => {
       if (event.type === 'sdk-runtime-changed') {
         void loadModelsForDropdown()
@@ -146,7 +156,7 @@ export function PiSettingsPanel() {
       if (event.type !== 'sdk-install-progress') return
       if (event.line) setInstallOutput((prev) => [...prev, event.line!])
     })
-  }, [loadModelsForDropdown])
+  }, [active, loadModelsForDropdown])
 
   const onInstall = useCallback(async () => {
     if (!selectedVersion) return
@@ -217,27 +227,36 @@ export function PiSettingsPanel() {
     notifySettingsDirtyChanged()
   }, [])
 
-  const reloadPiForm = useCallback(async () => {
-    const settingsRes = await ipcClient.invoke('pi.settings.get')
-    const snap = settingsRes?.settings ?? null
-    setSettings(snap)
-    setBaseline(snap)
-    setDraft(snap ? { ...snap } : null)
-    setFormEpoch((n) => n + 1)
-  }, [])
-
   useSettingsDirtySlice({
     id: 'pi',
+    setSaving,
+    retainWhileClean: saving,
     label: t('settings:pi.title'),
-    isDirty: () => !settingsEqual(draft, baseline),
+    isDirty: () => pendingReadback || !settingsEqual(draft, baseline),
     commit: async () => {
-      if (!draft || settingsEqual(draft, baseline)) return
+      if (!draft) return
       try {
         await savePiSettingsDraft(changedPiSettings(draft, baseline), {
-          setSettings: (patch) => ipcClient.invoke('pi.settings.set', { patch }),
-          reload: reloadPiForm,
+          setSettings: async (patch) => {
+            if (!Object.keys(patch).length) return { ok: true }
+            const result = await ipcClient.invoke('pi.settings.set', { patch })
+            if (!result?.ok) throw new Error(result?.error || 'SAVE_FAILED')
+            // If readback fails, discard/retry must still use the acknowledged values.
+            setBaseline(draft)
+            setPendingReadback(true)
+            return result
+          },
+          reload: async () => {
+            const result = await ipcClient.invoke('pi.settings.get')
+            const saved = result?.settings
+            if (!saved || result.error) throw new Error(result?.error || 'SAVE_FAILED')
+            setBaseline(saved)
+            // Rebase only edits made since submission, including a return to the old value.
+            setDraft((latest) => latest === draft || !latest ? saved : { ...saved, ...changedPiSettings(latest, draft) })
+          },
           refreshComposer: refreshComposerRunDisplay,
         })
+        setPendingReadback(false)
       } catch (error) {
         if (error instanceof Error && error.message === 'SAVE_FAILED') {
           throw new Error(t('common:saveFailed'))
@@ -246,20 +265,23 @@ export function PiSettingsPanel() {
       }
     },
     discard: () => {
-      void reloadPiForm()
+      setPendingReadback(false)
+      setDraft(baseline)
+      setFormEpoch((n) => n + 1)
     },
   })
 
-  const ui = draft ?? settings
+  if (!active) return null
+  const ui = draft
 
   const runtimeVersion = sdkStatus?.active?.version || sdkStatus?.builtinVersion || info?.sdkVersion
 
-  if (!ui && !loadError) {
+  if (!ui && loadError === null) {
     return <p className="text-base text-muted-foreground">{t('settings:pi.loading')}</p>
   }
 
   return (
-    <div className="space-y-8">
+    <div className="settings-page-enter space-y-8">
       <div>
         <SettingsPageHeader title={t('settings:pi.title')} description={t('settings:pi.description')} />
         {!searching ? (
@@ -282,9 +304,9 @@ export function PiSettingsPanel() {
         ) : null}
       </div>
 
-      {loadError && (
+      {loadError !== null && (
         <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
-          {loadError} {t('settings:pi.loadErrorHint')}
+          {loadError || t('settings:pi.loadError')} {t('settings:pi.loadErrorHint')}
         </div>
       )}
 

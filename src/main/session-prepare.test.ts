@@ -4,6 +4,10 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolvePreparedSessionFile } from './session-prepare'
 
+vi.mock('./session-display-names', () => ({
+  resolveSessionListTitle: (_file: string, fallback: string, name?: string) => name?.trim() || fallback,
+}))
+
 const temporaryDirectories: string[] = []
 
 afterEach(() => {
@@ -22,14 +26,22 @@ describe('resolvePreparedSessionFile', () => {
       id: 'direct-child-session',
       cwd: '/workspace',
     })}\n`)
-    const listSessions = vi.fn()
+    const listSessions = vi.fn().mockResolvedValue([
+      {
+        id: 'direct-child-session',
+        path: childSessionFile,
+        cwd: '/workspace',
+        firstMessage: 'Direct prompt',
+      },
+    ])
 
     await expect(resolvePreparedSessionFile(childSessionFile, listSessions)).resolves.toEqual({
       sessionId: 'direct-child-session',
       sessionFile: childSessionFile,
       cwd: '/workspace',
+      title: 'Direct prompt',
     })
-    expect(listSessions).not.toHaveBeenCalled()
+    expect(listSessions).toHaveBeenCalledWith('/workspace')
   })
 
   it('should_resolve_forked_child_session_from_adapter_candidate_path', async () => {
@@ -60,6 +72,7 @@ describe('resolvePreparedSessionFile', () => {
         path: resolvedSessionFile,
         cwd: '/workspace',
         name: 'subagent-worker-run-live-1',
+        firstMessage: 'Subagent prompt',
       },
     ])
 
@@ -67,6 +80,7 @@ describe('resolvePreparedSessionFile', () => {
       sessionId: 'forked-child-session',
       sessionFile: resolvedSessionFile,
       cwd: '/workspace',
+      title: 'subagent-worker-run-live-1',
     })
     expect(listSessions).toHaveBeenCalledWith('/workspace')
   })

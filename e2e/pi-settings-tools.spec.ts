@@ -26,7 +26,7 @@ test.describe('pi settings · tools', () => {
     const { win } = agent
     try {
       await agent.newSession()
-      await win.getByTestId('rail-settings').click()
+      await agent.openSettings()
       await win.getByText('Runtime', { exact: true }).first().click()
       await win.getByRole('tab', { name: 'Tools' }).click()
       const section = win.getByText('Built-in tools', { exact: true }).first()
@@ -55,26 +55,28 @@ test.describe('pi settings · tools', () => {
     }
   })
 
-  test('composer tools menu switches cache warming', async () => {
+  test('General settings persist the cache warming mode', async () => {
     test.setTimeout(90_000)
     const model = startScriptedModel(() => ({ text: 'ok' }), [])
     const agent = await launchAgentApp(await listen(model))
     const { win } = agent
     try {
       await agent.newSession()
-      await win.locator('[data-composer-tools]').click()
-      const row = win.locator('[data-cache-warming]')
-      await expect(row).toHaveAttribute('data-cache-warming', 'streaming')
-      await row.getByRole('radio', { name: 'Also idle' }).click()
-      await expect(row).toHaveAttribute('data-cache-warming', 'idle')
-      await expect(row.getByRole('radio', { name: 'Also idle' })).toHaveAttribute('aria-checked', 'true')
-      await win.waitForTimeout(300)
+      await agent.openSettings()
+      const row = win.getByRole('group', { name: 'Cache warming', exact: true })
+      const running = row.getByRole('button', { name: 'While running', exact: true })
+      const idle = row.getByRole('button', { name: 'Also idle', exact: true })
+      await expect(running).toHaveAttribute('aria-pressed', 'true')
+      await idle.click()
+      await expect(running).toHaveAttribute('aria-pressed', 'false')
+      await expect(idle).toHaveAttribute('aria-pressed', 'true')
       if (process.env.SHOT) await win.screenshot({ path: process.env.SHOT.replace('.png', '-cache.png') })
       const file = path.join(agent.home, '.pi', 'agent', 'settings.json')
       await expect.poll(() => readJsonSafe(file)?.cacheWarming, { timeout: 10_000 }).toBe('idle')
-      await win.keyboard.press('Escape')
-      await win.locator('[data-composer-tools]').click()
-      await expect(win.locator('[data-cache-warming]')).toHaveAttribute('data-cache-warming', 'idle')
+      await win.getByRole('button', { name: 'Save', exact: true }).click()
+      await win.getByRole('button', { name: 'Back', exact: true }).click()
+      await agent.openSettings()
+      await expect(idle).toHaveAttribute('aria-pressed', 'true')
     } finally {
       await agent.close()
       model.close()
@@ -88,7 +90,7 @@ test.describe('pi settings · tools', () => {
     const { win } = agent
     try {
       await agent.newSession()
-      await win.getByTestId('rail-settings').click()
+      await agent.openSettings()
       await win.getByText('Runtime', { exact: true }).first().click()
       await win.getByRole('tab', { name: 'Conversation' }).click()
       await win.getByLabel('thinkingBudgets.low').fill('2048')
@@ -123,7 +125,7 @@ test.describe('pi settings · tools', () => {
     const { win } = agent
     try {
       await agent.newSession()
-      await win.getByTestId('rail-settings').click()
+      await agent.openSettings()
       await win.getByText('Models', { exact: true }).first().click()
       // Provider cards start closed.
       await win.getByTestId('provider-header-mock').click()

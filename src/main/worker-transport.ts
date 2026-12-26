@@ -5,7 +5,6 @@
  *    prefixed JSONL framing over stdout / stdin
  */
 
-import type { ChildProcess } from 'child_process'
 import { StringDecoder } from 'node:string_decoder'
 import type { UtilityProcess } from 'electron'
 import { decodeWorkerFrameLine } from '@shared/worker-frame'

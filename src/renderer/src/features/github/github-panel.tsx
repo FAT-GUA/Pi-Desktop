@@ -788,10 +788,11 @@ export function GitHubPanel() {
           </select>
         </div>
 
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <div className="app-search-box">
+          <Search className="app-search-icon" aria-hidden />
           <input
             type="text"
+            className="app-search-field"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             onKeyDown={(e) => {
@@ -804,7 +805,6 @@ export function GitHubPanel() {
               }
             }}
             placeholder={t('common:github.searchPlaceholder')}
-            className="h-7 w-full rounded-md border border-border/65 bg-background pl-7 pr-2 text-[11.5px] text-foreground outline-none focus:border-[var(--brand)]"
           />
         </div>
       </div>

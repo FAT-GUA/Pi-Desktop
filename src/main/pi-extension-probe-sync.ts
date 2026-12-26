@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'fs'
 import { join, resolve } from 'path'
 import type { ExtensionProbeResult } from '../extension-compat/extension-probe.js'
-import type { PiExtensionToggleTarget } from './pi-package-resource-toggle.js'
 import { isTopLevelExtensionEnabled } from './pi-package-resource-toggle.js'
 import { readGlobalSettingsJson } from './pi-skill-overrides'
 import { resolveActiveAgentDir } from './agent-dir'

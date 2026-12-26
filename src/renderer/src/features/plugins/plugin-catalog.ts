@@ -1,4 +1,4 @@
-import { resolveAdapterText, type AdapterJson } from '@extension-compat/adapter-schema'
+import type { AdapterJson } from '@extension-compat/adapter-schema'
 
 export interface InstalledExtensionItem {
   id: string

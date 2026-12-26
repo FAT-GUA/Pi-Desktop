@@ -2,7 +2,6 @@
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs'
 import { join } from 'path'
-import { execSync } from 'child_process'
 import { app } from 'electron'
 import { resolveActiveSdk } from './sdk-loader'
 import { resolveActiveAgentDir } from './agent-dir'

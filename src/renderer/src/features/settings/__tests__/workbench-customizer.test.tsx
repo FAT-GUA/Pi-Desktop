@@ -152,6 +152,12 @@ describe('Interactive Workbench Controls', () => {
     expect(cssState.enabled).toBe(true)
     expect(cssState.css).toContain('[data-pi-slot="composer-send-btn"]')
 
+    const shell = screen.getByRole('button', { name: 'settings:appearance.workbench.slotCategories.shell', pressed: false })
+    expect(shell.parentElement).toHaveClass('settings-seg')
+    fireEvent.click(shell)
+    expect(shell).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByText('composer-model-strip')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'settings:appearance.workbench.slotCategories.composer' }))
     fireEvent.click(screen.getByText('composer-model-strip'))
     expect(cssState.css).toContain('[data-pi-slot="composer-model-strip"]')
   })

@@ -1,25 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { showAuth } from '@renderer/features/cli/cli-actions'
 import { ProviderIcon } from './provider-icon'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Eye, EyeOff, Plus, Search, X } from '@renderer/components/icons'
+import { AlertTriangle, Eye, EyeOff, Plus, X } from '@renderer/components/icons'
+import { OverlayScrollHost } from '@renderer/components/ui/overlay-scrollbar'
 import type { PiModelsProviderConfig } from '@shared/ipc-contract'
 import {
   PROVIDER_PRESETS,
   allocateProviderKey,
   clonePresetConfig,
   isBuiltInSdkProviderId,
-  presetLabel,
   validateProviderKey,
-  type ProviderPreset,
   type ProviderPresetCategory,
 } from './model-provider-presets'
-import { API_OPTS, btnOutline, btnPrimary, inputCls, ProviderAvatar, selectCls } from './models-settings-shared'
+import { API_OPTS, btnOutline, btnPrimary, inputCls, selectCls } from './models-settings-shared'
+import { Seg } from './settings-page-shared'
+import { segCompact } from './settings-controls'
 import { cn } from '@renderer/lib/utils'
 
-type FilterCategory = ProviderPresetCategory
+const initialPreset = PROVIDER_PRESETS[0]
 
 const fieldCls = 'settings-field h-[32px] py-0 text-[12.5px]'
 
@@ -44,32 +45,25 @@ export function ProviderAddDialog({
   onClose: () => void
 }) {
   const { t } = useTranslation('settings')
-  const [selectedPreset, setSelectedPreset] = useState<ProviderPreset>(PROVIDER_PRESETS[0])
-  const [category, setCategory] = useState<FilterCategory>('custom')
-  const [presetSearch, setPresetSearch] = useState('')
+  const [category, setCategory] = useState<ProviderPresetCategory>('custom')
   const [providerKey, setProviderKey] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [api, setApi] = useState<NonNullable<PiModelsProviderConfig['api']>>('openai-responses')
   const [baseUrl, setBaseUrl] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [showKey, setShowKey] = useState(false)
-  const [touchedKey, setTouchedKey] = useState(false)
   const [authRows, setAuthRows] = useState<Array<{ id: string; name?: string; apiKey?: string | null; oauth?: string | null; configured?: boolean; source?: string | null }>>([])
   const keyInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!open) return
-    const initial = PROVIDER_PRESETS[0]
-    setSelectedPreset(initial)
     setCategory('custom')
-    setPresetSearch('')
     setProviderKey('')
     setDisplayName('')
-    setApi(initial.config.api || 'openai-responses')
-    setBaseUrl(initial.config.baseUrl || '')
-    setApiKey(initial.config.apiKey || '')
+    setApi(initialPreset.config.api || 'openai-responses')
+    setBaseUrl(initialPreset.config.baseUrl || '')
+    setApiKey(initialPreset.config.apiKey || '')
     setShowKey(false)
-    setTouchedKey(false)
     const timer = window.setTimeout(() => keyInputRef.current?.focus(), 20)
     return () => window.clearTimeout(timer)
   }, [open])
@@ -97,39 +91,7 @@ export function ProviderAddDialog({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
-  const filteredPresets = useMemo(() => {
-    const q = presetSearch.trim().toLowerCase()
-    return PROVIDER_PRESETS.filter((p) => {
-      if (p.category !== category) return false
-      if (!q) return true
-      const hay = [
-        p.id,
-        p.defaultKey,
-        presetLabel(p, t),
-        p.config.baseUrl || '',
-        ...(p.aliases || []),
-      ]
-        .join(' ')
-        .toLowerCase()
-      return hay.includes(q)
-    })
-  }, [category, presetSearch, t])
-
   if (!open || typeof document === 'undefined') return null
-
-  const applyTemplate = (preset: ProviderPreset) => {
-    setSelectedPreset(preset)
-    setApi(preset.config.api || 'openai-completions')
-    setBaseUrl(preset.config.baseUrl || '')
-    setApiKey(preset.config.apiKey || '')
-    if (!touchedKey) {
-      if (preset.id === 'custom-openai') {
-        setProviderKey('')
-      } else {
-        setProviderKey(allocateProviderKey(existingProviders, preset.defaultKey))
-      }
-    }
-  }
 
   const keyValidation = validateProviderKey(providerKey, existingProviders)
   const collidesBuiltIn =
@@ -142,7 +104,7 @@ export function ProviderAddDialog({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!keyValidation.ok || missingBaseUrl) return
-    const skeleton = clonePresetConfig(selectedPreset)
+    const skeleton = clonePresetConfig(initialPreset)
     const finalConfig: PiModelsProviderConfig = {
       ...skeleton,
       api,
@@ -191,34 +153,34 @@ export function ProviderAddDialog({
           </button>
         </div>
 
-        <div className="studio-thin-scroll min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 py-3.5">
+        <OverlayScrollHost
+          className="flex min-h-0 flex-1 flex-col"
+          scrollClassName="min-h-0 space-y-3.5 px-4 py-3.5"
+        >
           {/* Quick Protocol / Vendor Presets */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11.5px] font-medium text-foreground-secondary">
                 {t('models.addProviderTypeLabel')}
               </span>
-              <div className="flex items-center gap-0.5">
-                {(['custom', 'subscription', 'apikey'] as const).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategory(cat)}
-                    className={cn(
-                      'rounded px-1.5 py-0.5 text-[11px] transition-colors',
-                      category === cat
-                        ? 'bg-[var(--bg-active)] font-medium text-foreground'
-                        : 'text-muted-foreground hover:bg-[var(--bg-hover)] hover:text-foreground',
-                    )}
-                  >
-                    {t(`models.presetCategory.${cat}`)}
-                  </button>
-                ))}
-              </div>
+              <Seg<ProviderPresetCategory>
+                className={segCompact}
+                label={t('models.addProviderTypeLabel')}
+                value={category}
+                onChange={setCategory}
+                options={(['custom', 'subscription', 'apikey'] as const).map((id) => ({
+                  id,
+                  label: t(`models.presetCategory.${id}`),
+                }))}
+              />
             </div>
 
             {category !== 'custom' ? (
-              <div className="studio-thin-scroll max-h-[260px] space-y-1 overflow-y-auto pt-0.5">
+              // Keep the rail hit area inside each row's px-2.5 padding, clear of the action button.
+              <OverlayScrollHost
+                className="[--scrollbar-rail-hit:0.625rem]"
+                scrollClassName="max-h-[260px] space-y-1 pt-0.5"
+              >
                 {(category === 'subscription'
                   ? authRows.filter((row) => !!row.oauth && !existingProviders[row.id] && !row.configured)
                   : authRows.filter((row) => !!row.apiKey && !existingProviders[row.id] && !row.configured)
@@ -253,7 +215,7 @@ export function ProviderAddDialog({
                 {authRows.length === 0 ? (
                   <div className="px-2 py-4 text-center text-[12px] text-muted-foreground">{t('models.authProvidersLoading')}</div>
                 ) : null}
-              </div>
+              </OverlayScrollHost>
             ) : null}
           </div>
 
@@ -270,10 +232,7 @@ export function ProviderAddDialog({
                 type="text"
                 data-testid="new-provider-key-input"
                 value={providerKey}
-                onChange={(e) => {
-                  setTouchedKey(true)
-                  setProviderKey(e.target.value)
-                }}
+                onChange={(e) => setProviderKey(e.target.value)}
                 placeholder={t('models.providerKeyPlaceholder')}
                 className={cn(inputCls, fieldCls, 'font-mono text-[12.5px]')}
               />
@@ -309,10 +268,7 @@ export function ProviderAddDialog({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setTouchedKey(true)
-                  setProviderKey(suggestedIsolatedKey)
-                }}
+                onClick={() => setProviderKey(suggestedIsolatedKey)}
                 className="shrink-0 rounded-md border border-amber-500/45 bg-background px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-[var(--bg-hover)]"
               >
                 {t('models.useIsolatedKeyBtn', { key: suggestedIsolatedKey })}
@@ -346,7 +302,7 @@ export function ProviderAddDialog({
                   type={showKey ? 'text' : 'password'}
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
-                  placeholder={selectedPreset.apiKeyPlaceholder || 'sk-... / $API_KEY'}
+                  placeholder={initialPreset.apiKeyPlaceholder || 'sk-... / $API_KEY'}
                   className={cn(inputCls, fieldCls, 'pr-8 font-mono text-[12px]')}
                 />
                 <button
@@ -369,14 +325,14 @@ export function ProviderAddDialog({
                 data-testid="new-provider-baseurl-input"
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
-                placeholder={selectedPreset.baseUrlPlaceholder || 'https://api.example.com/v1'}
+                placeholder={initialPreset.baseUrlPlaceholder || 'https://api.example.com/v1'}
                 className={cn(inputCls, fieldCls, 'font-mono text-[12px]')}
               />
             </div>
           </div>
           </>
           ) : null}
-        </div>
+        </OverlayScrollHost>
 
         {category === 'custom' ? (
         <div className="flex items-center justify-between gap-2 border-t border-border/60 bg-[var(--bg-1)]/35 px-4 py-2.5">

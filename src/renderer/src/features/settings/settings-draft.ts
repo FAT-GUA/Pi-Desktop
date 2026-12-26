@@ -2,6 +2,7 @@ import type { i18n as I18n } from 'i18next'
 import { normalizeBackground, type BackgroundSettings } from '@shared/background'
 import { applyBackground } from '@renderer/lib/theme/background-layer'
 import { ipcClient } from '@renderer/lib/ipc-client'
+import { refreshAfterArchivePolicySave } from '@renderer/lib/session-archive'
 import { applyIconTheme } from '@renderer/components/icons'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { normalizeIconTheme, type IconTheme } from '@shared/icon-theme'
@@ -39,6 +40,9 @@ import {
   type RightPanelCatalogItem,
   type RightPanelPrefs,
 } from '@shared/right-panels'
+import { isLinux, isWindows } from '@renderer/lib/platform'
+import { readShortcutBindings, writeShortcutBindings, type ShortcutBinding, type ShortcutId } from '@renderer/lib/shortcut-bindings'
+import { normalizeSessionAutoArchiveDays, type SessionAutoArchiveDays } from '@shared/session-archive'
 
 export type ThemeChoice = 'light' | 'dark' | 'system'
 export type LanguageChoice = 'zh' | 'en' | 'ru' | 'ja'
@@ -53,6 +57,13 @@ export type SettingsDraft = {
   background: BackgroundSettings
   language: LanguageChoice
   autoOpenLastProject: boolean
+  closeToTray: boolean
+  sidebarActiveSessionsDrawer: boolean
+  recentProjectsFixedOrder: boolean
+  cacheWarming: 'off' | 'streaming' | 'idle'
+  shortcutBindings: Record<ShortcutId, ShortcutBinding>
+  sessionAutoArchiveDays: SessionAutoArchiveDays
+  sessionAutoArchivePinned: boolean
   autoCheckRegistryUpdates: boolean
   includePrereleaseUpdates: boolean
   alertSoundEnabled: boolean
@@ -97,15 +108,17 @@ export function normalizeAgentRuntime(raw: unknown): AgentRuntimeChoice {
   return { mode: 'host', distro: null }
 }
 
-export function draftSignature(d: SettingsDraft): string {
-  return JSON.stringify({
+// Ordinary settings.set values in commit order; grouped and local writes are handled separately.
+function appSettings(d: SettingsDraft) {
+  return {
     theme: d.theme,
     iconTheme: d.iconTheme,
-    customTheme: d.customTheme,
+    customTheme: d.customTheme.light || d.customTheme.dark ? d.customTheme : null,
     customCssOverride: d.customCssOverride,
     background: d.background,
     language: d.language,
     autoOpenLastProject: d.autoOpenLastProject,
+    closeToTray: d.closeToTray,
     autoCheckRegistryUpdates: d.autoCheckRegistryUpdates,
     includePrereleaseUpdates: d.includePrereleaseUpdates,
     alertSoundEnabled: d.alertSoundEnabled,
@@ -114,18 +127,30 @@ export function draftSignature(d: SettingsDraft): string {
     alertOnRunIdle: d.alertOnRunIdle,
     alertOnBackgroundRunIdle: d.alertOnBackgroundRunIdle,
     alertOnRunFailed: d.alertOnRunFailed,
-    completionNotificationTimeoutSeconds: d.completionNotificationTimeoutSeconds,
+    completionNotificationTimeoutSeconds: normalizeCompletionTimeoutSeconds(d.completionNotificationTimeoutSeconds),
     completionNotificationPreview: d.completionNotificationPreview,
     completionNotificationOnlyWhenUnfocused: d.completionNotificationOnlyWhenUnfocused,
     completionNotificationDndUntil: d.completionNotificationDndUntil,
     completionNotificationDelivery: d.completionNotificationDelivery,
-    maxSessionWorkers: d.maxSessionWorkers,
-    sessionWorkerIdleTimeoutMinutes: d.sessionWorkerIdleTimeoutMinutes,
+    maxSessionWorkers: normalizeMaxSessionWorkersUi(d.maxSessionWorkers),
+    sessionWorkerIdleTimeoutMinutes: normalizeIdleTimeoutMinutesUi(d.sessionWorkerIdleTimeoutMinutes),
     timelineMaxAutoExpandedTools: d.timelineMaxAutoExpandedTools,
-    timelineVisibleTurns: d.timelineVisibleTurns,
-    timelineUserMessageStyle: d.timelineUserMessageStyle,
-    uiCustomization: d.uiCustomization,
+    timelineVisibleTurns: normalizeTimelineVisibleTurns(d.timelineVisibleTurns),
+    timelineUserMessageStyle: normalizeTimelineUserMessageStyle(d.timelineUserMessageStyle),
+    uiCustomization: normalizeUiCustomization(d.uiCustomization),
     extensionOverrides: d.extensionOverrides,
+  }
+}
+
+export function draftSignature(d: SettingsDraft): string {
+  return JSON.stringify({
+    ...appSettings(d),
+    sidebarActiveSessionsDrawer: d.sidebarActiveSessionsDrawer,
+    recentProjectsFixedOrder: d.recentProjectsFixedOrder,
+    cacheWarming: d.cacheWarming,
+    shortcutBindings: d.shortcutBindings,
+    sessionAutoArchiveDays: d.sessionAutoArchiveDays,
+    sessionAutoArchivePinned: d.sessionAutoArchivePinned,
     rightPanelPrefs: d.rightPanelPrefs,
     rightPanelOrder: d.rightPanelOrder,
     agentRuntime: d.agentRuntime,
@@ -133,11 +158,14 @@ export function draftSignature(d: SettingsDraft): string {
 }
 
 export async function loadSettingsDraftFromDisk(i18nLanguage: string): Promise<SettingsDraft> {
-  const [settingsRes, rpRes] = await Promise.all([
-    ipcClient.invoke('settings.get', {}).catch(() => ({ settings: {} })),
+  const [settingsRes, rpRes, piRes] = await Promise.all([
+    ipcClient.invoke('settings.get', {}),
     ipcClient.invoke('rightPanels.catalog').catch(() => null),
+    ipcClient.invoke('pi.settings.get').catch(() => null),
   ])
-  const s = settingsRes?.settings || {}
+  const s = settingsRes?.settings
+  if (settingsRes?.ok === false || !s || typeof s !== 'object' || Array.isArray(s)) throw new Error('SETTINGS_LOAD_FAILED')
+  const cacheWarming = piRes?.settings?.cacheWarming
   const cat = (rpRes?.catalog as RightPanelCatalogItem[]) || []
   const prefs = normalizeRightPanelPrefs(s.rightPanelPrefs ?? rpRes?.prefs, cat)
   const order = normalizeRightPanelOrder(s.rightPanelOrder ?? rpRes?.order, cat)
@@ -149,7 +177,14 @@ export async function loadSettingsDraftFromDisk(i18nLanguage: string): Promise<S
     customCssOverride: normalizeCustomCssOverride(s.customCssOverride),
     background: normalizeBackground(s.background),
     language: normalizeLanguage(s.language, normalizeLanguage(i18nLanguage, 'zh')),
-    autoOpenLastProject: s.autoOpenLastProject !== false,
+    autoOpenLastProject: s.autoOpenLastProject === true,
+    closeToTray: typeof s.closeToTray === 'boolean' ? s.closeToTray : isLinux || isWindows,
+    sidebarActiveSessionsDrawer: useUIStore.getState().sidebarActiveSessionsDrawer,
+    recentProjectsFixedOrder: s.recentProjectsFixedOrder === true,
+    cacheWarming: cacheWarming === 'off' || cacheWarming === 'idle' ? cacheWarming : 'streaming',
+    shortcutBindings: readShortcutBindings(),
+    sessionAutoArchiveDays: normalizeSessionAutoArchiveDays(s.sessionAutoArchiveDays),
+    sessionAutoArchivePinned: s.sessionAutoArchivePinned === true,
     autoCheckRegistryUpdates: s.autoCheckRegistryUpdates !== false,
     includePrereleaseUpdates: s.includePrereleaseUpdates === true,
     alertSoundEnabled: s.alertSoundEnabled !== false,
@@ -258,107 +293,97 @@ export function applyUserMessageStyleToDocument(style: TimelineUserMessageStyle)
   }
 }
 
-/** 仅界面预览，不写盘 */
-export function previewDraftUi(draft: SettingsDraft, i18n: I18n): void {
-  applyThemeToDocument(draft.theme)
-  applyIconTheme(draft.iconTheme)
-  applyCustomTheme(draft.customTheme)
-  injectCustomCssOverride(draft.customCssOverride)
-  applyBackground(draft.background)
-  applyUserMessageStyleToDocument(draft.timelineUserMessageStyle)
-  applyUiCustomizationToDocument(draft.uiCustomization)
-  useUIStore.getState().setTimelineUserMessageStyle?.(draft.timelineUserMessageStyle)
-  useUIStore.getState().setUiCustomization?.(draft.uiCustomization)
-  if (i18n.language !== draft.language) void i18n.changeLanguage(draft.language)
+function applyDraftAppearance(draft: SettingsDraft, previous?: SettingsDraft): void {
+  if (draft.theme !== previous?.theme) applyThemeToDocument(draft.theme)
+  if (draft.iconTheme !== previous?.iconTheme) applyIconTheme(draft.iconTheme)
+  if (draft.customTheme !== previous?.customTheme) applyCustomTheme(draft.customTheme)
+  if (draft.customCssOverride !== previous?.customCssOverride) injectCustomCssOverride(draft.customCssOverride)
+  if (draft.background !== previous?.background) applyBackground(draft.background)
+  if (draft.timelineUserMessageStyle !== previous?.timelineUserMessageStyle) {
+    applyUserMessageStyleToDocument(draft.timelineUserMessageStyle)
+    useUIStore.getState().setTimelineUserMessageStyle?.(draft.timelineUserMessageStyle)
+  }
+  if (draft.uiCustomization !== previous?.uiCustomization) {
+    applyUiCustomizationToDocument(draft.uiCustomization)
+    useUIStore.getState().setUiCustomization?.(draft.uiCustomization)
+  }
 }
 
-export async function commitSettingsDraft(draft: SettingsDraft, i18n: I18n): Promise<void> {
-  await ipcClient.invoke('settings.set', { key: 'theme', value: draft.theme })
-  await ipcClient.invoke('settings.set', { key: 'iconTheme', value: draft.iconTheme })
-  await ipcClient.invoke('settings.set', {
-    key: 'customTheme',
-    value: draft.customTheme.light || draft.customTheme.dark ? draft.customTheme : null,
-  })
-  await ipcClient.invoke('settings.set', { key: 'customCssOverride', value: draft.customCssOverride })
-  await ipcClient.invoke('settings.set', { key: 'background', value: draft.background })
-  await ipcClient.invoke('settings.set', { key: 'language', value: draft.language })
-  await ipcClient.invoke('settings.set', { key: 'autoOpenLastProject', value: draft.autoOpenLastProject })
-  await ipcClient.invoke('settings.set', { key: 'autoCheckRegistryUpdates', value: draft.autoCheckRegistryUpdates })
-  await ipcClient.invoke('settings.set', { key: 'includePrereleaseUpdates', value: draft.includePrereleaseUpdates })
-  await ipcClient.invoke('settings.set', { key: 'alertSoundEnabled', value: draft.alertSoundEnabled })
-  await ipcClient.invoke('settings.set', { key: 'alertNotificationEnabled', value: draft.alertNotificationEnabled })
-  await ipcClient.invoke('settings.set', { key: 'alertOnExtensionUi', value: draft.alertOnExtensionUi })
-  await ipcClient.invoke('settings.set', { key: 'alertOnRunIdle', value: draft.alertOnRunIdle })
-  await ipcClient.invoke('settings.set', {
-    key: 'alertOnBackgroundRunIdle',
-    value: draft.alertOnBackgroundRunIdle,
-  })
-  await ipcClient.invoke('settings.set', { key: 'alertOnRunFailed', value: draft.alertOnRunFailed })
-  await ipcClient.invoke('settings.set', {
-    key: 'completionNotificationTimeoutSeconds',
-    value: normalizeCompletionTimeoutSeconds(draft.completionNotificationTimeoutSeconds),
-  })
-  await ipcClient.invoke('settings.set', {
-    key: 'completionNotificationPreview',
-    value: draft.completionNotificationPreview,
-  })
-  await ipcClient.invoke('settings.set', {
-    key: 'completionNotificationOnlyWhenUnfocused',
-    value: draft.completionNotificationOnlyWhenUnfocused,
-  })
-  await ipcClient.invoke('settings.set', {
-    key: 'completionNotificationDndUntil',
-    value: draft.completionNotificationDndUntil,
-  })
-  await ipcClient.invoke('settings.set', {
-    key: 'completionNotificationDelivery',
-    value: draft.completionNotificationDelivery,
-  })
-  await ipcClient.invoke('settings.set', {
-    key: 'maxSessionWorkers',
-    value: normalizeMaxSessionWorkersUi(draft.maxSessionWorkers),
-  })
-  await ipcClient.invoke('settings.set', {
-    key: 'sessionWorkerIdleTimeoutMinutes',
-    value: normalizeIdleTimeoutMinutesUi(draft.sessionWorkerIdleTimeoutMinutes),
-  })
-  await ipcClient.invoke('settings.set', {
-    key: 'timelineMaxAutoExpandedTools',
-    value: draft.timelineMaxAutoExpandedTools,
-  })
-  await ipcClient.invoke('settings.set', { key: 'timelineVisibleTurns', value: normalizeTimelineVisibleTurns(draft.timelineVisibleTurns) })
-  await ipcClient.invoke('settings.set', {
-    key: 'timelineUserMessageStyle',
-    value: normalizeTimelineUserMessageStyle(draft.timelineUserMessageStyle),
-  })
-  await ipcClient.invoke('settings.set', {
-    key: 'uiCustomization',
-    value: normalizeUiCustomization(draft.uiCustomization),
-  })
-  await ipcClient.invoke('settings.set', { key: 'extensionOverrides', value: draft.extensionOverrides })
-  await ipcClient.invoke('rightPanels.saveLayout', {
-    prefs: draft.rightPanelPrefs,
-    order: draft.rightPanelOrder,
-  })
+/** 仅界面预览，不写盘 */
+export function previewDraftUi(draft: SettingsDraft, i18n: I18n, previous?: SettingsDraft): void {
+  applyDraftAppearance(draft, previous)
+  if (draft.language !== previous?.language && i18n.language !== draft.language) void i18n.changeLanguage(draft.language)
+}
 
-  await ipcClient.invoke('settings.set', { key: 'agentRuntime', value: draft.agentRuntime })
+function checkSaveResult(result: { ok?: boolean; error?: string } | undefined): void {
+  if (result?.ok === false) throw new Error(result.error || 'SAVE_FAILED')
+}
 
-  useUIStore.getState().setTheme(draft.theme)
-  applyIconTheme(draft.iconTheme)
-  useUIStore.getState().setTimelineMaxAutoExpandedTools(draft.timelineMaxAutoExpandedTools)
-  useUIStore.getState().setTimelineVisibleTurns(draft.timelineVisibleTurns)
-  useUIStore.getState().setTimelineUserMessageStyle?.(draft.timelineUserMessageStyle)
-  useUIStore.getState().setUiCustomization?.(draft.uiCustomization)
-  applyUserMessageStyleToDocument(draft.timelineUserMessageStyle)
-  applyUiCustomizationToDocument(draft.uiCustomization)
-  applyThemeToDocument(draft.theme)
-  applyCustomTheme(draft.customTheme)
-  injectCustomCssOverride(draft.customCssOverride)
-  applyBackground(draft.background)
-  if (i18n.language !== draft.language) await i18n.changeLanguage(draft.language)
-  useUIStore.getState().applyRightPanelRuntime(
-    draft.rightPanelCatalog,
-    draft.rightPanelPrefs,
-    draft.rightPanelOrder,
-  )
+export async function commitSettingsDraft(
+  draft: SettingsDraft,
+  i18n: I18n,
+  baseline?: SettingsDraft,
+  onSaved?: (patch: Partial<SettingsDraft>) => void,
+): Promise<void> {
+  const next = appSettings(draft)
+  const previous = baseline && appSettings(baseline)
+  for (const key of Object.keys(next) as (keyof typeof next)[]) {
+    if (previous && JSON.stringify(next[key]) === JSON.stringify(previous[key])) continue
+    checkSaveResult(await ipcClient.invoke('settings.set', { key, value: next[key] }))
+    onSaved?.({ [key]: draft[key] })
+    if (key === 'theme') useUIStore.getState().setTheme(draft.theme)
+    if (key === 'timelineMaxAutoExpandedTools') {
+      useUIStore.getState().setTimelineMaxAutoExpandedTools(draft.timelineMaxAutoExpandedTools)
+    }
+    if (key === 'timelineVisibleTurns') useUIStore.getState().setTimelineVisibleTurns(next.timelineVisibleTurns)
+  }
+
+  const { rightPanelCatalog, rightPanelPrefs, rightPanelOrder } = draft
+  if (
+    JSON.stringify(rightPanelPrefs) !== JSON.stringify(baseline?.rightPanelPrefs) ||
+    JSON.stringify(rightPanelOrder) !== JSON.stringify(baseline?.rightPanelOrder)
+  ) {
+    checkSaveResult(await ipcClient.invoke('rightPanels.saveLayout', { prefs: rightPanelPrefs, order: rightPanelOrder }))
+    onSaved?.({ rightPanelCatalog, rightPanelPrefs, rightPanelOrder })
+    useUIStore.getState().applyRightPanelRuntime(rightPanelCatalog, rightPanelPrefs, rightPanelOrder)
+  }
+  if (JSON.stringify(draft.agentRuntime) !== JSON.stringify(baseline?.agentRuntime)) {
+    checkSaveResult(await ipcClient.invoke('settings.set', { key: 'agentRuntime', value: draft.agentRuntime }))
+    onSaved?.({ agentRuntime: draft.agentRuntime })
+  }
+  if (draft.cacheWarming !== baseline?.cacheWarming) {
+    const patch = { cacheWarming: draft.cacheWarming }
+    checkSaveResult(await ipcClient.invoke('pi.settings.set', { patch }))
+    onSaved?.(patch)
+  }
+  if (draft.recentProjectsFixedOrder !== baseline?.recentProjectsFixedOrder) {
+    const key = 'recentProjectsFixedOrder'
+    checkSaveResult(await ipcClient.invoke('settings.set', { key, value: draft.recentProjectsFixedOrder }))
+    onSaved?.({ recentProjectsFixedOrder: draft.recentProjectsFixedOrder })
+    window.dispatchEvent(new CustomEvent('pi-desktop:settings-changed', { detail: { key } }))
+  }
+  // A policy write can start a scan. Never apply a new threshold with stale pinning.
+  const { sessionAutoArchiveDays, sessionAutoArchivePinned } = draft
+  if (
+    sessionAutoArchiveDays !== baseline?.sessionAutoArchiveDays ||
+    sessionAutoArchivePinned !== baseline?.sessionAutoArchivePinned
+  ) {
+    checkSaveResult(await ipcClient.invoke('settings.set', {
+      key: 'sessionAutoArchivePolicy',
+      value: { days: sessionAutoArchiveDays, includePinned: sessionAutoArchivePinned },
+    }))
+    onSaved?.({ sessionAutoArchiveDays, sessionAutoArchivePinned })
+    await refreshAfterArchivePolicySave()
+  }
+
+  applyDraftAppearance(draft, baseline)
+  if (draft.language !== baseline?.language && i18n.language !== draft.language) await i18n.changeLanguage(draft.language)
+  if (JSON.stringify(draft.shortcutBindings) !== JSON.stringify(baseline?.shortcutBindings)) {
+    writeShortcutBindings(draft.shortcutBindings)
+    onSaved?.({ shortcutBindings: draft.shortcutBindings })
+  }
+  if (draft.sidebarActiveSessionsDrawer !== baseline?.sidebarActiveSessionsDrawer) {
+    useUIStore.getState().setSidebarActiveSessionsDrawer(draft.sidebarActiveSessionsDrawer)
+    onSaved?.({ sidebarActiveSessionsDrawer: draft.sidebarActiveSessionsDrawer })
+  }
 }

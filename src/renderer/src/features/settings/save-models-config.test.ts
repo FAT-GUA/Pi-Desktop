@@ -26,7 +26,9 @@ describe('saveModelsConfigDraft', () => {
     const setConfig = vi.fn(async () => ({ ok: false, error: 'invalid provider config' }))
     const reload = vi.fn(async () => undefined)
 
-    await expect(saveModelsConfigDraft(draft, { setConfig, reload })).rejects.toThrow('invalid provider config')
+    const onWritten = vi.fn()
+    await expect(saveModelsConfigDraft(draft, { setConfig, onWritten, reload })).rejects.toThrow('invalid provider config')
+    expect(onWritten).not.toHaveBeenCalled()
     expect(reload).not.toHaveBeenCalled()
   })
 
@@ -40,5 +42,6 @@ describe('saveModelsConfigDraft', () => {
     await expect(saveModelsConfigDraft(draft, { setConfig, onWritten, reload })).rejects.toThrow('reload failed')
     expect(setConfig).toHaveBeenCalledWith(draft)
     expect(onWritten).toHaveBeenCalledOnce()
+    expect(onWritten).toHaveBeenCalledWith(draft)
   })
 })

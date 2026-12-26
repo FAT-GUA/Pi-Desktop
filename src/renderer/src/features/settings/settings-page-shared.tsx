@@ -41,6 +41,9 @@ export function SettingsSection({
 function optionText(children: ReactNode): string {
   return Children.toArray(children).map(child => {
     if (typeof child === 'string' || typeof child === 'number') return String(child)
+    if (isValidElement<{ options: readonly { label: ReactNode }[] }>(child) && child.type === Seg) {
+      return child.props.options.map(({ label }) => optionText(label)).join(' ')
+    }
     return isValidElement<{ children?: ReactNode }>(child) ? optionText(child.props.children) : ''
   }).join(' ')
 }
@@ -94,7 +97,7 @@ export function Seg<T extends string>({
   className,
 }: {
   value: T
-  options: readonly { id: T; label: ReactNode; title?: string }[]
+  options: readonly { id: T; label: ReactNode; title?: string; disabled?: boolean }[]
   onChange: (next: T) => void
   label?: string
   disabled?: boolean
@@ -103,7 +106,7 @@ export function Seg<T extends string>({
   return (
     <div className={cn('settings-seg', className)} role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o.id} type="button" title={o.title} disabled={disabled} aria-pressed={o.id === value} onClick={() => onChange(o.id)}>
+        <button key={o.id} type="button" title={o.title} disabled={disabled || o.disabled} aria-pressed={o.id === value} onClick={() => onChange(o.id)}>
           {o.label}
         </button>
       ))}

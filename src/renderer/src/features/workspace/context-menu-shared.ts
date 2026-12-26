@@ -152,7 +152,6 @@ export function useContextMenuPosition(
     const observer = new ResizeObserver(update)
     observer.observe(el)
     return () => observer.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchor?.x, anchor?.y, !!anchor, menuRef, ...deps])
 
   return pos
@@ -201,7 +200,6 @@ export function useSubmenuPosition(
     const observer = new ResizeObserver(update)
     observer.observe(el)
     return () => observer.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchor.left, anchor.right, anchor.top, anchor.bottom, menuRef, ...deps])
 
   return pos
@@ -293,7 +291,6 @@ export function useAnchoredMenuPosition(
       window.removeEventListener('scroll', update, true)
       observer?.disconnect()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, triggerRef, menuRef, align, gap, ...deps])
 
   return pos

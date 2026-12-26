@@ -24,7 +24,7 @@ test.describe('background image', () => {
         dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [file] })) as typeof dialog.showOpenDialog
       }, FIXTURE)
 
-      await win.getByTestId('rail-settings').click()
+      await agent.openSettings()
       await win.getByText('Appearance', { exact: true }).first().click()
       await win.getByRole('button', { name: 'Choose image…' }).click()
       await expect.poll(() => attr(win)).toBe('on')
@@ -60,11 +60,11 @@ test.describe('background image', () => {
       await agent.app.close()
 
       // The launcher rewrites pi-desktop.json: carry the saved background over, as a restart would keep it.
-      const saved = JSON.parse(fs.readFileSync(path.join(agent.home, '.config', 'Electron', 'pi-desktop.json'), 'utf8'))
+      const saved = JSON.parse(fs.readFileSync(path.join(agent.configDir, 'pi-desktop.json'), 'utf8'))
       expect(saved.background.light).toMatchObject({ uiOpacity: 0.71, fit: 'cover', fullCover: true, material: 'glass', vignette: true, content: { uiOpacity: 0.51, material: 'clear' } })
       second = await launchAgentApp(port, { home: agent.home, config: { theme: 'light', background: saved.background } })
       await expect.poll(() => attr(second!.win), { timeout: 15_000 }).toBe('on')
-      await second.win.getByTestId('rail-settings').click()
+      await second.openSettings()
       await second.win.getByText('Appearance', { exact: true }).first().click()
       await second.win.getByRole('button', { name: /^Remove/ }).click()
       await expect.poll(() => attr(second!.win)).toBeNull()

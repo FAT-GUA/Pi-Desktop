@@ -21,7 +21,6 @@ import {
   refreshKnownRemoteProjects,
   registerRemoteAuthorizedProject,
 } from './remote-project-registry'
-import { remoteTap } from './remote/tap'
 import { workspaceFsListDir, workspaceFsReadText } from './workspace-fs'
 import { workspaceFsSearch } from './workspace-file-search'
 import { scanStaticSlashCommands } from './commands-catalog'
@@ -47,7 +46,6 @@ import { getAgentRuntimeConfig } from './wsl/runtime-config'
  * session, pending bind or current workspace.
  */
 
-const MAX_REMEMBERED_CAPABILITIES = 300
 const MODEL_GROUP_ORDER = { custom: 0, apiKey: 1, login: 2 } as const
 
 function modelGroup(auth?: { source?: string; type?: string }): 'custom' | 'apiKey' | 'login' {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { clearAvailableModelsCacheForTests } from '@renderer/lib/available-models-cache'
 import { ModelDefaultsSection, changedModelDefaults } from './model-defaults-section'
-import { commitAllSettingsSlices, getDirtySettingsSlices } from './settings-dirty-registry'
+import { commitAllSettingsSlices, discardAllSettingsSlices, getDirtySettingsSlices } from './settings-dirty-registry'
 
 vi.mock('@renderer/lib/ipc-client', () => ({
   ipcClient: { invoke: vi.fn() },
@@ -87,6 +87,94 @@ describe('ModelDefaultsSection', () => {
     expect(setCall?.[1]).toEqual({
       patch: { modelThinkingLevels: { 'anthropic/opus': 'max', 'openai/gpt-6': 'xhigh' } },
     })
+  })
+
+  it.each([
+    { settings: null },
+    { settings: [] },
+    { settings: 'invalid' },
+    { ok: false, settings: {} },
+  ])('does not edit invalid initial response %j and can retry', async (response) => {
+    invoke.mockResolvedValueOnce(response)
+    render(<ModelDefaultsSection />)
+    const retry = await screen.findByRole('button', { name: 'common:retry' })
+    expect(screen.queryByRole('combobox', { name: 'settings:modelDefaults.defaultModel' })).toBeNull()
+    expect(getDirtySettingsSlices()).toHaveLength(0)
+    fireEvent.click(retry)
+    expect(await screen.findByRole('combobox', { name: 'settings:modelDefaults.defaultModel' })).toHaveValue('legacy/saved')
+  })
+
+  it('tracks parsed scope and clearing without blur, keeping the typed separators', async () => {
+    stored.enabledModels = ['anthropic/*']
+    render(<ModelDefaultsSection />)
+    const scope = await screen.findByRole('textbox', { name: 'settings:modelDefaults.cycleScope' })
+    scope.focus()
+    fireEvent.change(scope, { target: { value: 'anthropic/*, openai/*, ' } })
+    expect(scope).toHaveValue('anthropic/*, openai/*, ')
+    expect(getDirtySettingsSlices()).toHaveLength(1)
+    fireEvent.change(scope, { target: { value: ' anthropic/*, ' } })
+    expect(getDirtySettingsSlices()).toHaveLength(0)
+    fireEvent.change(scope, { target: { value: '' } })
+    expect(getDirtySettingsSlices()).toHaveLength(1)
+    await act(commitAllSettingsSlices)
+    expect(invoke).toHaveBeenCalledWith('pi.settings.set', { patch: { enabledModels: null } })
+    expect(getDirtySettingsSlices()).toHaveLength(0)
+  })
+
+  it('returns to clean when clearing a new pattern over an initially empty scope', async () => {
+    stored.enabledModels = []
+    render(<ModelDefaultsSection />)
+    const scope = await screen.findByRole('textbox', { name: 'settings:modelDefaults.cycleScope' })
+    fireEvent.change(scope, { target: { value: 'openai/*' } })
+    expect(getDirtySettingsSlices()).toHaveLength(1)
+    fireEvent.change(scope, { target: { value: '' } })
+    expect(getDirtySettingsSlices()).toHaveLength(0)
+  })
+
+  it('keeps newer edits across a pending write and late read, discarding to the submitted pair', async () => {
+    render(<ModelDefaultsSection />)
+    const model = await screen.findByRole('combobox', { name: 'settings:modelDefaults.defaultModel' })
+    await within(model).findByRole('option', { name: 'opus' })
+    const scope = screen.getByRole('textbox', { name: 'settings:modelDefaults.cycleScope' })
+    fireEvent.change(model, { target: { value: 'anthropic/opus' } })
+    const submitted = { ...stored, defaultProvider: 'anthropic', defaultModel: 'opus' }
+    let finishWrite!: () => void
+    let finishRead!: () => void
+    invoke.mockImplementationOnce(() => new Promise((resolve) => { finishWrite = () => resolve({ ok: true }) }))
+    invoke.mockImplementationOnce(() => new Promise((resolve) => { finishRead = () => resolve({ settings: submitted }) }))
+    const saving = commitAllSettingsSlices()
+    expect(invoke).toHaveBeenCalledWith('pi.settings.set', { patch: { defaultProvider: 'anthropic', defaultModel: 'opus' } })
+    fireEvent.change(model, { target: { value: 'openai/gpt-6' } })
+    await act(async () => { finishWrite() })
+    fireEvent.change(scope, { target: { value: 'openai/*, ' } })
+    await act(async () => {
+      finishRead()
+      await saving
+    })
+    expect(model).toHaveValue('openai/gpt-6')
+    expect(scope).toHaveValue('openai/*, ')
+    expect(getDirtySettingsSlices()).toHaveLength(1)
+    await act(discardAllSettingsSlices)
+    expect(model).toHaveValue('anthropic/opus')
+    expect(scope).toHaveValue('')
+    expect(getDirtySettingsSlices()).toHaveLength(0)
+  })
+
+  it('keeps a failed draft, then confirms it despite an unavailable readback', async () => {
+    render(<ModelDefaultsSection />)
+    const level = await screen.findByRole('combobox', { name: 'settings:modelDefaults.defaultThinking' })
+    fireEvent.change(level, { target: { value: 'high' } })
+    invoke.mockResolvedValueOnce({ ok: false, error: 'write failed' })
+    await expect(commitAllSettingsSlices()).rejects.toThrow('write failed')
+    expect(level).toHaveValue('high')
+    expect(getDirtySettingsSlices()).toHaveLength(1)
+    invoke.mockResolvedValueOnce({ ok: true }).mockRejectedValueOnce(new Error('read failed'))
+    await act(commitAllSettingsSlices)
+    expect(level).toHaveValue('high')
+    expect(getDirtySettingsSlices()).toHaveLength(0)
+    fireEvent.change(level, { target: { value: 'low' } })
+    await act(discardAllSettingsSlices)
+    expect(level).toHaveValue('high')
   })
 
   it('clears the cycling scope with null (IPC drops undefined)', () => {

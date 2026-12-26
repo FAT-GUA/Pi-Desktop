@@ -10,7 +10,7 @@ const useFrameless = isWin || isMac || isLinux
 import { configStore } from './config-store'
 import { customThemeRendererArgument } from './custom-theme-startup'
 import { workerManager } from './worker-manager'
-import { installWindowCloseGuard } from './window-close-guard'
+import { installWindowCloseGuard, type CloseToTraySetting } from './window-close-guard'
 import { keepInBackground } from './e2e-background'
 
 const MIN_W = 900
@@ -75,7 +75,7 @@ export function isE2eTestMode(): boolean {
   return v === '1' || v === 'true' || v === 'yes'
 }
 
-export function createWindow(closeToTray = false): BrowserWindow {
+export function createWindow(closeToTray: CloseToTraySetting): BrowserWindow {
   const saved = readSavedWindowBounds()
   mainWindow = new BrowserWindow({
     width: saved?.width ?? DEFAULT_W,

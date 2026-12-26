@@ -12,13 +12,15 @@ import {
   Settings,
   X,
 } from '@renderer/components/icons'
-import { resolveAdapterText, type AdapterJson } from '@extension-compat/adapter-schema'
+import { resolveAdapterText } from '@extension-compat/adapter-schema'
 import { invalidateAdapterSnapshots, useAdapterCatalog } from '@renderer/lib/adapter-catalog'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { cn } from '@renderer/lib/utils'
 import { useUIStore } from '@renderer/stores/ui-store'
 
 import { deriveCapabilities, hasConfigPage, isAdaptedPluginInstalled, type InstalledExtensionItem } from '../plugins/plugin-catalog'
+import { Seg } from './settings-page-shared'
+import { segCompact } from './settings-controls'
 export { isAdaptedPluginInstalled, type InstalledExtensionItem } from '../plugins/plugin-catalog'
 
 const COMPAT_STYLES: Record<string, string> = {
@@ -224,87 +226,50 @@ export function AdaptedExtensionsInstaller({
         <div className="border-t border-border/50">
           {/* Filter & Scope Toolbar */}
           <div className="flex flex-wrap items-center gap-2 border-b border-border/45 bg-muted/15 px-3.5 py-2">
-            <div className="relative min-w-[180px] flex-1">
-              <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60"
-                strokeWidth={2}
-              />
+            <div className="app-search-box min-w-[180px] flex-1">
+              <Search className="app-search-icon" strokeWidth={2} aria-hidden />
               <input
                 type="text"
                 data-testid="adapted-extensions-search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t('settings:extensions.curatedSearchPlaceholder')}
-                className="h-[28px] w-full rounded-md border border-border/70 bg-background pl-8 pr-7 text-[12px] outline-none transition-colors focus:border-primary/55"
+                className={`app-search-field${query ? ' app-search-field--clear' : ''}`}
               />
               {query ? (
                 <button
                   type="button"
                   aria-label={t('common:clear')}
                   onClick={() => setQuery('')}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  className="app-search-clear"
                 >
                   <X className="h-3 w-3" />
                 </button>
               ) : null}
             </div>
 
-            <div className="settings-segmented flex h-[28px] shrink-0 items-center gap-0.5 rounded-md p-0.5">
-              {(
-                [
-                  { id: 'all', label: `${t('settings:extensions.filterAll')} (${items.length})` },
-                  { id: 'uninstalled', label: `${t('settings:extensions.filterUninstalled')} (${availableCount})` },
-                  { id: 'installed', label: `${t('settings:extensions.filterInstalled')} (${installedCount})` },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  aria-pressed={filter === tab.id}
-                  onClick={() => setFilter(tab.id)}
-                  className={cn(
-                    'rounded-[5px] px-2 py-0.5 text-[11px] tabular-nums transition-colors',
-                    filter === tab.id
-                      ? 'bg-background font-medium text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+            <Seg<FilterTab>
+              className={cn(segCompact, 'shrink-0 tabular-nums')}
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { id: 'all', label: `${t('settings:extensions.filterAll')} (${items.length})` },
+                { id: 'uninstalled', label: `${t('settings:extensions.filterUninstalled')} (${availableCount})` },
+                { id: 'installed', label: `${t('settings:extensions.filterInstalled')} (${installedCount})` },
+              ]}
+            />
 
-            <div
-              className="settings-segmented flex h-[28px] shrink-0 items-center gap-0.5 rounded-md p-0.5"
-              title={t('settings:extensions.installScopeHint')}
-            >
-              <button
-                type="button"
-                aria-pressed={effectiveScope === 'global'}
-                onClick={() => setScope('global')}
-                className={cn(
-                  'rounded-[5px] px-2 py-0.5 text-[11px] transition-colors',
-                  effectiveScope === 'global'
-                    ? 'bg-background font-medium text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {t('settings:extensions.sourceGlobal')}
-              </button>
-              <button
-                type="button"
-                disabled={!workspaceId}
-                aria-pressed={effectiveScope === 'project'}
-                onClick={() => workspaceId && setScope('project')}
-                className={cn(
-                  'rounded-[5px] px-2 py-0.5 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-                  effectiveScope === 'project'
-                    ? 'bg-background font-medium text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {t('settings:extensions.sourceProject')}
-              </button>
+            <div className="flex max-w-full shrink-0" title={t('settings:extensions.installScopeHint')}>
+              <Seg<InstallScope>
+                className={segCompact}
+                label={t('settings:extensions.installScopeHint')}
+                value={effectiveScope}
+                onChange={setScope}
+                options={[
+                  { id: 'global', label: t('settings:extensions.sourceGlobal') },
+                  { id: 'project', label: t('settings:extensions.sourceProject'), disabled: !workspaceId },
+                ]}
+              />
             </div>
           </div>
 

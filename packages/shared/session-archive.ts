@@ -2,6 +2,7 @@
 
 export const SESSION_AUTO_ARCHIVE_DAYS = [7, 14, 30] as const
 export type SessionAutoArchiveDays = 0 | (typeof SESSION_AUTO_ARCHIVE_DAYS)[number]
+export const DEFAULT_SESSION_AUTO_ARCHIVE_PINNED = false
 
 export interface ArchivedSessionMeta {
   sessionFile: string

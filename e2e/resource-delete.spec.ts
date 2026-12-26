@@ -21,7 +21,7 @@ test.describe('resource delete and plugins navigation', () => {
     const { win } = agent
     try {
       await agent.newSession()
-      await win.getByTestId('rail-settings').click()
+      await agent.openSettings()
       await win.getByText('Extensions', { exact: true }).first().click()
 
       const row = win.locator('[data-pi-slot="extension-row"]', { has: win.getByText('tidy-ext', { exact: true }) })

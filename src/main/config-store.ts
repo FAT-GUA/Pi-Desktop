@@ -18,6 +18,7 @@ import { sshDistroHost } from '@shared/wsl-path'
 import { bindSshPersistence } from './ssh/ssh-config'
 import { nextRecentProjects, workspaceRealPathsEqual } from './recent-projects'
 import { defaultAppLanguage } from './default-language'
+import { DEFAULT_SESSION_AUTO_ARCHIVE_PINNED } from '@shared/session-archive'
 import type { ArchivedSessionMeta, SessionAutoArchiveDays } from '@shared/session-archive'
 
 export interface StoreSchema {
@@ -47,6 +48,8 @@ export interface StoreSchema {
   rightPanelOrder: string[]
   /** 界面语言（设置保存后写入） */
   language: 'zh' | 'en' | 'ru' | 'ja'
+  /** 关闭主窗口时隐藏到系统托盘（Windows/Linux 默认开启） */
+  closeToTray: boolean
   /** 启动时打开上次项目 */
   autoOpenLastProject: boolean
   /** 启动时检查 GitHub Releases 是否有新版本 */
@@ -109,6 +112,8 @@ export interface StoreSchema {
   sessionArchiveRestoredAt: Record<string, number>
   /** 自动归档阈值（天）；0 = 关闭 */
   sessionAutoArchiveDays: SessionAutoArchiveDays
+  /** 自动归档是否包含置顶会话；关闭时置顶会话始终受保护 */
+  sessionAutoArchivePinned: boolean
   oauthDeviceId: string
   disabledProviders: string[]
   disabledModels: string[]
@@ -126,6 +131,10 @@ export interface StoreSchema {
   wslSdkCache?: Record<string, { at: number; value: import('./wsl/sdk-resolve').WslSdkResolution | null }>
   /** 用户自定义或保存的 SSH 远程主机配置 */
   sshHosts?: import('./ssh/ssh-config').SshHostStoredEntry[]
+}
+
+export function defaultCloseToTray(platform = process.platform): boolean {
+  return platform === 'win32' || platform === 'linux'
 }
 
 const store = new Store<StoreSchema>({
@@ -154,7 +163,8 @@ const store = new Store<StoreSchema>({
     },
     rightPanelOrder: [],
     language: defaultAppLanguage(),
-    autoOpenLastProject: true,
+    closeToTray: defaultCloseToTray(),
+    autoOpenLastProject: false,
     autoCheckRegistryUpdates: true,
     includePrereleaseUpdates: false,
     lastUpdateCheckAt: 0,
@@ -184,6 +194,7 @@ const store = new Store<StoreSchema>({
     archivedSessionMeta: {},
     sessionArchiveRestoredAt: {},
     sessionAutoArchiveDays: 0,
+    sessionAutoArchivePinned: DEFAULT_SESSION_AUTO_ARCHIVE_PINNED,
     oauthDeviceId: '',
     disabledProviders: [],
     disabledModels: [],
@@ -248,6 +259,11 @@ export const configStore = {
 
   set<K extends keyof StoreSchema>(key: K, value: StoreSchema[K]): void {
     cfgSet(key, value)
+  },
+
+  setSessionAutoArchivePolicy(days: SessionAutoArchiveDays, includePinned: boolean): void {
+    store.set({ sessionAutoArchiveDays: days, sessionAutoArchivePinned: includePinned })
+    invalidateSnapshot()
   },
 
   addRecentProject(path: string): void {

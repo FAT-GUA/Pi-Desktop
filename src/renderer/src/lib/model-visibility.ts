@@ -3,13 +3,22 @@ import { ipcClient } from '@renderer/lib/ipc-client'
 
 export const modelKey = (provider: string, modelId: string): string => `${provider}\u0000${modelId}`
 
-type VisibilityState = {
-  loaded: boolean
+type ModelLists = Record<string, string[]>
+type Visibility = {
   disabledProviders: string[]
   disabledModels: string[]
-  addedProviderModels: Record<string, string[]>
-  removedProviderModels: Record<string, string[]>
+  addedProviderModels: ModelLists
+  removedProviderModels: ModelLists
+}
+type Edit = (draft: Visibility) => Partial<Visibility>
+type VisibilityState = Visibility & {
+  loaded: boolean
+  baseline: Visibility | null
+  pending: Edit[]
   load: () => Promise<void>
+  isDirty: () => boolean
+  captureSave: () => () => Promise<void>
+  discard: () => void
   setProviderEnabled: (provider: string, enabled: boolean) => void
   setModelEnabled: (provider: string, modelId: string, enabled: boolean) => void
   setAddedModels: (provider: string, ids: string[]) => void
@@ -17,91 +26,108 @@ type VisibilityState = {
   removeModelFromAdded: (provider: string, modelId: string) => void
   deleteModel: (provider: string, modelId: string) => void
   restoreRemovedModel: (provider: string, modelId: string) => void
-  restoreVisibility: (snapshot: { disabledProviders: string[]; disabledModels: string[]; addedProviderModels: Record<string, string[]>; removedProviderModels?: Record<string, string[]> }) => void
 }
 
-async function persist(disabledProviders: string[], disabledModels: string[], addedProviderModels: Record<string, string[]>, removedProviderModels: Record<string, string[]> = {}): Promise<void> {
-  await ipcClient.invoke('model.visibility.set', { disabledProviders, disabledModels, addedProviderModels, removedProviderModels }).catch(() => undefined)
+function sameIds(a: string[], b: string[]): boolean {
+  const ids = new Set(a)
+  return ids.size === new Set(b).size && b.every((id) => ids.has(id))
 }
 
-export const useModelVisibility = create<VisibilityState>((set, get) => ({
-  loaded: false,
-  disabledProviders: [],
-  disabledModels: [],
-  addedProviderModels: {},
-  removedProviderModels: {},
-  load: async () => {
-    const res = await ipcClient.invoke('model.visibility.get').catch(() => null)
-    set({
-      loaded: true,
-      disabledProviders: Array.isArray(res?.disabledProviders) ? res.disabledProviders : [],
-      disabledModels: Array.isArray(res?.disabledModels) ? res.disabledModels : [],
-      addedProviderModels: res?.addedProviderModels && typeof res.addedProviderModels === 'object' ? res.addedProviderModels : {},
-      removedProviderModels: res?.removedProviderModels && typeof res.removedProviderModels === 'object' ? res.removedProviderModels : {},
-    })
-  },
-  setProviderEnabled: (provider, enabled) => {
-    const current = get().disabledProviders
-    const next = enabled ? current.filter((id) => id !== provider) : [...new Set([...current, provider])]
-    set({ disabledProviders: next })
-    void persist(next, get().disabledModels, get().addedProviderModels, get().removedProviderModels)
-  },
-  setModelEnabled: (provider, modelId, enabled) => {
-    const key = modelKey(provider, modelId)
-    const current = get().disabledModels
-    const next = enabled ? current.filter((k) => k !== key) : [...new Set([...current, key])]
-    set({ disabledModels: next })
-    void persist(get().disabledProviders, next, get().addedProviderModels, get().removedProviderModels)
-  },
-  setAddedModels: (provider, ids) => {
-    const map = { ...get().addedProviderModels, [provider]: [...new Set(ids.filter(Boolean))] }
-    set({ addedProviderModels: map })
-    void persist(get().disabledProviders, get().disabledModels, map, get().removedProviderModels)
-  },
-  addModelToAdded: (provider, modelId) => {
-    const cur = get().addedProviderModels[provider] || []
-    if (cur.includes(modelId)) return
-    const map = { ...get().addedProviderModels, [provider]: [...cur, modelId] }
-    set({ addedProviderModels: map })
-    void persist(get().disabledProviders, get().disabledModels, map, get().removedProviderModels)
-  },
-  removeModelFromAdded: (provider, modelId) => {
-    const cur = get().addedProviderModels[provider] || []
-    const map = { ...get().addedProviderModels, [provider]: cur.filter((id) => id !== modelId) }
-    set({ addedProviderModels: map })
-    void persist(get().disabledProviders, get().disabledModels, map, get().removedProviderModels)
-  },
-  deleteModel: (provider, modelId) => {
-    const cur = get().removedProviderModels[provider] || []
-    const nextRemoved = { ...get().removedProviderModels, [provider]: [...new Set([...cur, modelId])] }
-    const key = modelKey(provider, modelId)
-    const nextDisabled = get().disabledModels.filter((k) => k !== key)
-    set({ removedProviderModels: nextRemoved, disabledModels: nextDisabled })
-    void persist(get().disabledProviders, nextDisabled, get().addedProviderModels, nextRemoved)
-  },
-  restoreRemovedModel: (provider, modelId) => {
-    const cur = get().removedProviderModels[provider] || []
-    if (!cur.includes(modelId)) return
-    const list = cur.filter((id) => id !== modelId)
-    const nextRemoved = { ...get().removedProviderModels }
-    if (list.length) nextRemoved[provider] = list
-    else delete nextRemoved[provider]
-    set({ removedProviderModels: nextRemoved })
-    void persist(get().disabledProviders, get().disabledModels, get().addedProviderModels, nextRemoved)
-  },
-  restoreVisibility: (snapshot) => {
-    const disabledProviders = [...snapshot.disabledProviders]
-    const disabledModels = [...snapshot.disabledModels]
-    const addedProviderModels = Object.fromEntries(
-      Object.entries(snapshot.addedProviderModels || {}).map(([k, v]) => [k, [...v]]),
-    )
-    const removedProviderModels = Object.fromEntries(
-      Object.entries(snapshot.removedProviderModels || {}).map(([k, v]) => [k, [...v]]),
-    )
-    set({ disabledProviders, disabledModels, addedProviderModels, removedProviderModels })
-    void persist(disabledProviders, disabledModels, addedProviderModels, removedProviderModels)
-  },
-}))
+function sameLists(a: ModelLists, b: ModelLists): boolean {
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((pid) => sameIds(a[pid] ?? [], b[pid] ?? []))
+}
+
+function sameVisibility(a: Visibility, b: Visibility): boolean {
+  return sameIds(a.disabledProviders, b.disabledProviders) && sameIds(a.disabledModels, b.disabledModels)
+    && sameLists(a.addedProviderModels, b.addedProviderModels) && sameLists(a.removedProviderModels, b.removedProviderModels)
+}
+
+function readVisibility(value: Partial<Visibility> & { ok?: boolean }): Visibility {
+  const ids = (list: unknown): list is string[] => Array.isArray(list) && list.every((id) => typeof id === 'string')
+  const lists = (map: ModelLists | undefined) => map === undefined ||
+    (map && typeof map === 'object' && !Array.isArray(map) && Object.values(map).every(ids))
+  if (!value || value.ok === false || !ids(value.disabledProviders) || !ids(value.disabledModels)
+    || !lists(value.addedProviderModels) || !lists(value.removedProviderModels)) throw new Error('INVALID_VISIBILITY')
+  return {
+    disabledProviders: value.disabledProviders,
+    disabledModels: value.disabledModels,
+    addedProviderModels: value.addedProviderModels ?? {}, removedProviderModels: value.removedProviderModels ?? {},
+  }
+}
+
+function replay(base: Visibility, edits: Edit[]): Visibility {
+  return edits.reduce((draft, edit) => ({ ...draft, ...edit(draft) }), base)
+}
+
+const empty: Visibility = { disabledProviders: [], disabledModels: [], addedProviderModels: {}, removedProviderModels: {} }
+const toggle = (ids: string[], id: string, add: boolean) => add ? [...new Set([...ids, id])] : ids.filter((item) => item !== id)
+
+export const useModelVisibility = create<VisibilityState>((set, get) => {
+  let loading: Promise<void> | null = null
+  // The cards can be interactive before the disk read completes. Replay intent, not
+  // the optimistic lists, so unrelated entries from disk are never lost.
+  const edit = (change: Edit) => set((draft) => ({
+    ...change(draft),
+    pending: draft.loaded ? draft.pending : [...draft.pending, change],
+  }))
+  return {
+    ...empty,
+    loaded: false,
+    baseline: null,
+    pending: [],
+    load: () => {
+      if (loading) return loading
+      if (get().loaded && get().isDirty()) return Promise.resolve()
+      set({ loaded: false })
+      loading = ipcClient.invoke('model.visibility.get').then((response) => {
+        const baseline = readVisibility(response)
+        set({ ...replay(baseline, get().pending), baseline, loaded: true, pending: [] })
+      }).finally(() => { loading = null })
+      return loading
+    },
+    isDirty: () => {
+      const state = get()
+      return state.baseline ? !sameVisibility(state.baseline, state) : state.pending.length > 0
+    },
+    captureSave: () => {
+      const submitted = get()
+      return async () => {
+        if (!submitted.loaded && !get().loaded) await submitted.load()
+        const baseline = get().baseline
+        if (!baseline) throw new Error('VISIBILITY_NOT_LOADED')
+        const snapshot = submitted.loaded ? readVisibility(submitted) : replay(baseline, submitted.pending)
+        if (sameVisibility(baseline, snapshot)) return
+        const saved = readVisibility(await ipcClient.invoke('model.visibility.set', snapshot))
+        if (!sameVisibility(saved, snapshot)) throw new Error('VISIBILITY_NOT_SAVED')
+        set({ baseline: saved })
+      }
+    },
+    discard: () => set({ ...(get().baseline ?? empty), pending: [] }),
+    setProviderEnabled: (provider, enabled) => edit((draft) => ({
+      disabledProviders: toggle(draft.disabledProviders, provider, !enabled),
+    })),
+    setModelEnabled: (provider, modelId, enabled) => edit((draft) => ({
+      disabledModels: toggle(draft.disabledModels, modelKey(provider, modelId), !enabled),
+    })),
+    setAddedModels: (provider, ids) => {
+      const list = [...new Set(ids.filter(Boolean))]
+      edit((draft) => ({ addedProviderModels: { ...draft.addedProviderModels, [provider]: list } }))
+    },
+    addModelToAdded: (provider, modelId) => edit(({ addedProviderModels: map }) => ({
+      addedProviderModels: { ...map, [provider]: toggle(map[provider] ?? [], modelId, true) },
+    })),
+    removeModelFromAdded: (provider, modelId) => edit(({ addedProviderModels: map }) => ({
+      addedProviderModels: { ...map, [provider]: toggle(map[provider] ?? [], modelId, false) },
+    })),
+    deleteModel: (provider, modelId) => edit(({ removedProviderModels: map, disabledModels }) => ({
+      removedProviderModels: { ...map, [provider]: toggle(map[provider] ?? [], modelId, true) },
+      disabledModels: toggle(disabledModels, modelKey(provider, modelId), false),
+    })),
+    restoreRemovedModel: (provider, modelId) => edit(({ removedProviderModels: map }) => ({
+      removedProviderModels: { ...map, [provider]: toggle(map[provider] ?? [], modelId, false) },
+    })),
+  }
+})
 
 export function useIsProviderEnabled(provider: string): boolean {
   return useModelVisibility((s) => !s.disabledProviders.includes(provider))

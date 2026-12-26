@@ -5,14 +5,12 @@ import { toast } from 'sonner'
 import { X, ExternalLink } from '@renderer/components/icons'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { useUIStore } from '@renderer/stores/ui-store'
-import { showRightPanelTab } from '@renderer/stores/right-dock-store'
 import { openWorkspaceRelativePath } from '@renderer/lib/open-workspace-path'
 import { requestTimelineViewEntry } from '@renderer/features/timeline/timeline-view-jump'
 import { useImagePreview } from '@renderer/features/timeline/use-image-preview'
 import { freezeWorkspaceFile, quoteOrigin, type ReferenceAttachment, type ReferenceSource } from './workbench-reference'
 
-async function reveal(source: ReferenceSource, retained = false) {
-  const current = quoteOrigin()
+async function reveal(source: ReferenceSource) {
   const ui = useUIStore.getState()
   if (source.type === 'timeline') {
     requestTimelineViewEntry(source.entryId)
@@ -35,8 +33,6 @@ function Snapshot({ item, close, replace }: {
   const image = useImagePreview(workspace, format === 'image' ? item.path : null)
   const [documentText, setDocumentText] = useState<string | null>()
   const [busy, setBusy] = useState(false)
-  const [stale, setStale] = useState(false)
-  const [missing, setMissing] = useState(false)
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
@@ -71,9 +67,6 @@ function Snapshot({ item, close, replace }: {
         <button type="button" className="grid size-6 place-items-center rounded hover:bg-[var(--bg-hover)]" aria-label={t('common:close')} onClick={close}><X className="size-4" /></button>
       </div>
       <div className="min-h-0 overflow-auto overscroll-contain p-4">
-        {stale && <p role="status" className="mb-3 text-xs text-foreground-secondary">
-          {t('common:workbench.stale')}
-        </p>}
         {text && <div className="whitespace-pre-wrap break-words leading-relaxed">{text}</div>}
         {image && <img src={image} alt={item.name} className="mx-auto mt-3 max-w-full" />}
         {documentText != null && <pre className="mt-3 whitespace-pre-wrap break-words text-xs">{documentText}</pre>}
@@ -81,7 +74,7 @@ function Snapshot({ item, close, replace }: {
       </div>
       <div className="flex shrink-0 justify-end gap-2 border-t border-border/60 p-2 text-xs">
         {replace && source.type === 'files' && <button type="button" disabled={busy} className="rounded-md px-2 py-1.5 hover:bg-[var(--bg-hover)]" onClick={update}>{t('common:workbench.update')}</button>}
-        <button type="button" disabled={missing || busy} className="flex items-center gap-1 rounded-md px-2 py-1.5 hover:bg-[var(--bg-hover)] disabled:opacity-50" onClick={async () => {
+        <button type="button" disabled={busy} className="flex items-center gap-1 rounded-md px-2 py-1.5 hover:bg-[var(--bg-hover)] disabled:opacity-50" onClick={async () => {
           close()
           if (!await reveal(source).catch(() => false)) toast.message(t('common:workbench.unavailable'))
         }}><ExternalLink className="size-3.5" />{t('common:workbench.source')}</button>

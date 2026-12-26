@@ -1,31 +1,25 @@
 import { useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { createSidebarShiftGuard } from '@renderer/lib/sidebar-shift-guard'
-import {
-  isSessionPinned,
-  pinnedSessionKey,
-  removePinnedSession,
-  toggleSessionPinned,
-  updatePinnedSessionSnapshot,
-} from '@renderer/lib/pinned-sessions'
-import { selectSessionAttention } from '@renderer/lib/session-attention'
-import { SessionAttentionDot } from './session-attention-dot'
+import { removePinnedSession } from '@renderer/lib/pinned-sessions'
 import { cn } from '@renderer/lib/utils'
 import { usePanelIntentStore } from '@renderer/stores/panel-intent-store'
 import { useTranslation } from 'react-i18next'
 import { useUIStore } from '@renderer/stores/ui-store'
-import { ChevronRight, Folder, FolderOpen, Plug, Plus, Search, X } from '@renderer/components/icons'
+import { Folder, FolderOpen, Plus, Search, X } from '@renderer/components/icons'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { activateWorkspace } from '@renderer/lib/activate-workspace'
 import { SidebarAnimatedCollapse } from '@renderer/components/ui/sidebar-animated-collapse'
 import { OverlayScrollHost } from '@renderer/components/ui/overlay-scrollbar'
+import { SidebarSectionToggle } from './sidebar-section-toggle'
 import { SandboxContextMenuPortal } from './sandbox-context-menu'
 import { useSandboxContextMenu } from './use-sandbox-context-menu'
 import { SessionContextMenuPortal } from './session-context-menu'
+import { publishSessionRename, useSessionRename } from './sidebar-session-metadata'
 import { useSessionContextMenu } from './use-session-context-menu'
 import { ProjectContextMenuPortal } from './project-context-menu'
 import { useProjectContextMenu } from './use-project-context-menu'
 import { enterBlankSession } from '@renderer/lib/blank-session-transition'
-import { refreshWorkspaceSessionLists } from '@renderer/lib/refresh-workspace-session-lists'
+import { invalidateWorkspaceSessionList, refreshWorkspaceSessionLists } from '@renderer/lib/refresh-workspace-session-lists'
 import { SIDEBAR_RELOAD_EVENT } from '@renderer/lib/reload-current-session-data'
 import { normalizeSessionFileKey, sessionFilesEqual } from '@renderer/lib/session-file-key'
 import {
@@ -46,21 +40,94 @@ import { resolveProjectDisplayName, uniqueWorkspacePaths, workspacePathKey, work
 import type { GitWorktree } from '@shared/git-worktree'
 
 const TEMP_CHATS_OPEN_KEY = 'pi-desktop:sidebar-temp-chats-open'
+const PROJECTS_OPEN_KEY = 'pi-desktop:sidebar-projects-open'
 
-function readSectionOpen(): boolean {
+function readSectionOpen(key: string, defaultOpen: boolean): boolean {
   try {
-    return localStorage.getItem(TEMP_CHATS_OPEN_KEY) === '1'
+    const value = localStorage.getItem(key)
+    return value === null ? defaultOpen : value === '1'
   } catch {
-    return false
+    return defaultOpen
   }
 }
 
-function writeSectionOpen(open: boolean): void {
+function writeSectionOpen(key: string, open: boolean): void {
   try {
-    localStorage.setItem(TEMP_CHATS_OPEN_KEY, open ? '1' : '0')
+    localStorage.setItem(key, open ? '1' : '0')
   } catch {
     /* storage unavailable: session-only state */
   }
+}
+
+function SidebarSectionHeader({
+  kind, title, open, onToggle, query, onQueryChange, children,
+}: {
+  kind: 'project' | 'conversation'
+  title: string
+  open: boolean
+  onToggle: () => void
+  query: string | null
+  onQueryChange: (query: string | null) => void
+  children: React.ReactNode
+}) {
+  const { t } = useTranslation()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const searching = query !== null
+  const label = kind === 'project' ? t('common:sidebar.searchProjects') : t('common:sidebar.searchSessions')
+  const action = searching ? t('common:sidebar.clearSearch') : label
+  const closeSearch = () => {
+    onQueryChange(null)
+    trigger.current?.focus()
+  }
+  return (
+    <div
+      className="sidebar-section-head mx-3 shrink-0"
+      data-sidebar-search-open={searching ? 'true' : undefined}
+      onKeyDown={(event) => {
+        if (!searching || event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        event.preventDefault()
+        event.stopPropagation()
+        closeSearch()
+      }}
+    >
+      <SidebarSectionToggle
+        title={title}
+        open={open}
+        onToggle={() => {
+          if (searching) onQueryChange(null)
+          onToggle()
+        }}
+        className={searching ? 'flex-initial' : 'flex-1'}
+      />
+      {searching && (
+        <div className="app-search-box sidebar-section-search-box">
+          <Search className="app-search-icon" aria-hidden />
+          <input
+            autoFocus
+            type="search"
+            className="sidebar-section-search app-search-field"
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+            aria-label={label}
+            placeholder={label}
+          />
+        </div>
+      )}
+      <button
+        type="button"
+        ref={trigger}
+        data-pi-slot={`sidebar-${kind}-search-trigger`}
+        className="sidebar-section-action"
+        title={action}
+        aria-label={action}
+        aria-pressed={searching}
+        onClick={() => searching ? closeSearch() : onQueryChange('')}
+      >
+        {searching ? <X className="h-3.5 w-3.5" aria-hidden /> : <Search className="h-[15px] w-[15px]" strokeWidth={1.6} aria-hidden />}
+      </button>
+      {children}
+    </div>
+  )
 }
 
 export function ProjectSidebar({
@@ -81,14 +148,14 @@ export function ProjectSidebar({
   const historySessionFile = useUIStore((s) => s.historySessionFile)
   const timelineEmpty = useUIStore((s) => s.timelineItems.length === 0)
   const historyLoading = useUIStore((s) => s.historyLoading)
-  const pinnedSessions = useUIStore((s) => s.pinnedSessions)
   const archivedSessions = useUIStore((s) => s.archivedSessions)
-  const pinnedSessionMeta = useUIStore((s) => s.pinnedSessionMeta)
-  const sessionAttention = useUIStore((s) => s.sessionAttention)
+  const archiveMeta = useUIStore((s) => s.archivedSessionMeta)
   const sessions = useUIStore((s) => s.sessions)
   const sessionsWorkspace = useUIStore((s) => s.sessionsWorkspace)
   const currentKey = workspacePathKey(currentWorkspace)
   const currentSessionId = useUIStore((s) => s.currentSessionId)
+  const [archivedWorkspaceKeys, setArchivedWorkspaceKeys] = useState<Set<string> | null>(null)
+  const recentRequest = useRef(0)
   const [sessionsByWorkspace, setSessionsByWorkspace] = useState<Record<string, SessionItem[]>>({})
   const [loadingSessionPaths, setLoadingSessionPaths] = useState<Set<string>>(() => new Set())
   const [sessionErrors, setSessionErrors] = useState<Record<string, string>>({})
@@ -97,37 +164,27 @@ export function ProjectSidebar({
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => new Set())
   const [recentProjectsFixedOrder, setRecentProjectsFixedOrder] = useState(false)
   const [projectDrop, setProjectDrop] = useState<{ key: string; edge: DropEdge } | null>(null)
-  const fixedOrderRef = useRef(false)
   // Temporary chats start collapsed (remembered); they open by themselves when the active
   // conversation lives there (new temp chat / opened sandbox) so it is never hidden.
-  const [sectionOpen, setSectionOpenState] = useState(() => readSectionOpen())
+  const [conversationsOpen, setConversationsOpen] = useState(() => readSectionOpen(TEMP_CHATS_OPEN_KEY, false))
   const autoOpenedRef = useRef(false)
-  const setSectionOpen = useCallback((next: boolean) => {
+  const rememberConversationsOpen = useCallback((next: boolean) => {
     autoOpenedRef.current = false
-    setSectionOpenState(next)
-    writeSectionOpen(next)
+    setConversationsOpen(next)
+    writeSectionOpen(TEMP_CHATS_OPEN_KEY, next)
   }, [])
-  const [sessionQuery, setSessionQuery] = useState('')
-  const [searchExpanded, setSearchExpanded] = useState(false)
-  const searchInputRef = useRef<HTMLInputElement>(null)
-  const [sessionScope, setSessionScope] = useState<'project' | 'all'>('project')
-  const scopeLabel = t(sessionScope === 'project' ? 'common:sidebar.thisProject' : 'common:sidebar.allProjects')
-  const searchActive = sessionQuery.trim().length > 0
-  const searchOpen = searchExpanded || searchActive
-  const sectionExpanded = searchActive || sectionOpen
-  const searchTriggerRef = useRef<HTMLButtonElement>(null)
-  const restoreSearchFocus = useRef(false)
-  const closeSearch = () => {
-    restoreSearchFocus.current = true
-    setSessionQuery('')
-    setSearchExpanded(false)
-  }
-  useLayoutEffect(() => {
-    // With both header shortcuts hidden, the trigger lives in the filtered project section.
-    if (searchOpen) searchInputRef.current?.focus()
-    else if (restoreSearchFocus.current) searchTriggerRef.current?.focus()
-    restoreSearchFocus.current = false
-  }, [searchOpen])
+  const [projectsOpen, setProjectsOpen] = useState(() => readSectionOpen(PROJECTS_OPEN_KEY, true))
+  // null closes the field; even an empty field temporarily opens just its own section.
+  const [projectQuery, setProjectQuery] = useState<string | null>(null)
+  const [conversationQuery, setConversationQuery] = useState<string | null>(null)
+  const activeProjectQuery = projectQuery?.trim() ?? ''
+  const activeConversationQuery = conversationQuery?.trim().toLowerCase() ?? ''
+  const projectSearchActive = activeProjectQuery.length > 0
+  const projectsExpanded = projectsOpen || projectQuery !== null
+  const conversationsExpanded = conversationsOpen || conversationQuery !== null
+  const [projectsPresent, setProjectsPresent] = useState(projectsExpanded)
+  // Keep exiting rows constrained; their natural height would push the conversations offscreen.
+  const reserveProjectSpace = projectsExpanded || projectsPresent
 
   const projectPaths = useMemo(() => {
     const base = recentProjects.filter((path) => !isSandboxPath(path))
@@ -140,8 +197,9 @@ export function ProjectSidebar({
   }, [recentProjects, currentWorkspace, recentProjectsFixedOrder])
   const { listings, missingPaths, failed: worktreesFailed, refresh: refreshWorktrees } = useProjectWorktrees(projectPaths)
   const projectGroups = useMemo(() => groupSidebarProjects(
-    projectPaths.filter((path) => !missingPaths.has(workspacePathKey(path))), listings,
-  ), [projectPaths, listings, missingPaths])
+    projectPaths.filter((path) => !missingPaths.has(workspacePathKey(path))),
+    archivedWorkspaceKeys ? listings : [], archivedWorkspaceKeys,
+  ), [projectPaths, listings, missingPaths, archivedWorkspaceKeys])
   const diskPaths = useMemo(() => projectGroups.flatMap((group) => group.projects.map((project) => project.path)), [projectGroups])
   const activeRepository = projectGroups.find((group) => group.repositoryPath && group.projects.some((project) => workspacePathsEqual(project.path, currentWorkspace)))?.key
 
@@ -216,10 +274,11 @@ export function ProjectSidebar({
           return next === state.sessions ? {} : { sessions: next }
         })
       }
-      updatePinnedSessionSnapshot(sessionFile, { title, workspacePath })
     },
     [],
   )
+
+  useSessionRename(applySessionRenamed)
 
   /**
    * 删除确认后立即从侧栏移除条目：删除 IPC 要等 worker 重建 runtime，先给用户即时反馈，
@@ -253,25 +312,28 @@ export function ProjectSidebar({
   const activeInTempChats = !!ephemeralSandboxDraft || (!!currentWorkspace && isSandboxPath(currentWorkspace))
   // Auto-open is not remembered — only the user's own toggles are — and it folds back once the
   // active conversation leaves temp chats (the app starts in a temp-chat draft).
-  const sectionOpenRef = useRef(sectionOpen)
-  sectionOpenRef.current = sectionOpen
+  const conversationsOpenRef = useRef(conversationsOpen)
+  conversationsOpenRef.current = conversationsOpen
   useEffect(() => {
     if (activeInTempChats) {
-      if (sectionOpenRef.current) return
+      if (conversationsOpenRef.current) return
       autoOpenedRef.current = true
-      setSectionOpenState(true)
+      setConversationsOpen(true)
     } else if (autoOpenedRef.current) {
       autoOpenedRef.current = false
-      setSectionOpenState(false)
+      setConversationsOpen(false)
     }
   }, [activeInTempChats])
 
   const sessionMenu = useSessionContextMenu(refreshSessionsAfterMutation)
   useEffect(() => {
+    let cancelled = false
+    const initialPins = useUIStore.getState().pinnedSessions
     void Promise.all([
       ipcClient.invoke('settings.get', { key: 'pinnedSessions' }).catch(() => null),
       ipcClient.invoke('settings.get', { key: 'pinnedSessionMeta' }).catch(() => null),
     ]).then(([sRes, mRes]) => {
+      if (cancelled) return
       const savedList = Array.isArray(sRes?.settings?.pinnedSessions)
         ? (sRes.settings.pinnedSessions as string[])
         : []
@@ -280,11 +342,17 @@ export function ProjectSidebar({
           ? (mRes.settings.pinnedSessionMeta as Record<string, import('@renderer/stores/ui-store-types').PinnedSessionRecord>)
           : {}
       const cur = useUIStore.getState()
-      const mergedList = cur.pinnedSessions.length > 0 ? cur.pinnedSessions : savedList
-      if (mergedList.length > 0 || Object.keys(savedMeta).length > 0) {
-        cur.setPinnedSessions(mergedList, savedMeta)
-      }
+      // Delayed startup reads must not re-pin archived or manually removed files.
+      const archived = new Set(cur.archivedSessions.map(normalizeSessionFileKey))
+      const pins = cur.pinnedSessions.length || initialPins.length ? cur.pinnedSessions : savedList
+      const mergedList = pins.filter((file) => !archived.has(normalizeSessionFileKey(file)))
+      if (!mergedList.length) return
+      const meta = Object.fromEntries(Object.entries(savedMeta).filter(([key, pin]) =>
+        !archived.has(normalizeSessionFileKey(key)) && !archived.has(normalizeSessionFileKey(pin?.sessionFile)),
+      ))
+      cur.setPinnedSessions(mergedList, { ...meta, ...cur.pinnedSessionMeta })
     })
+    return () => { cancelled = true }
   }, [])
 
   useEffect(() => {
@@ -299,56 +367,22 @@ export function ProjectSidebar({
     return () => window.clearInterval(timer)
   }, [])
 
-  // Backfill legacy pinnedSessions that lack metadata snapshots using session.prepare + display names
-  const backfilledPinsRef = useRef<Set<string>>(new Set())
-  useEffect(() => {
-    if (!pinnedSessions.length) return
-    let cancelled = false
-    const archivedKeys = new Set(archivedSessions.map((f) => workspacePathKey(f)))
-    for (const pinnedFile of pinnedSessions) {
-      if (archivedKeys.has(workspacePathKey(pinnedFile))) continue
-      const k = pinnedSessionKey(pinnedFile)
-      if (!k || backfilledPinsRef.current.has(k)) continue
-      const existing = pinnedSessionMeta[k]
-      if (existing?.workspacePath && existing?.title) continue
-      backfilledPinsRef.current.add(k)
-      void Promise.all([
-        ipcClient.invoke('session.prepare', { sessionFile: pinnedFile, bind: false }).catch(() => null),
-        ipcClient.invoke('settings.get', { key: 'sessionDisplayNames' }).catch(() => null),
-      ]).then(([prepared, namesRes]) => {
-        if (cancelled || !prepared?.workspaceId) return
-        const names = (namesRes?.settings?.sessionDisplayNames ?? {}) as Record<string, string>
-        const fallbackTitle =
-          names[k] ||
-          names[pinnedFile] ||
-          existing?.title ||
-          (prepared.sessionId ? String(prepared.sessionId).slice(0, 8) : pinnedFile.split(/[\\/]/).pop() || '')
-        updatePinnedSessionSnapshot(pinnedFile, {
-          sessionId: prepared.sessionId || existing?.sessionId || '',
-          workspacePath: prepared.workspaceId,
-          title: fallbackTitle,
-          kind: isSandboxPath(prepared.workspaceId) ? 'sandbox' : 'project',
-        })
-      })
-    }
-    return () => {
-      cancelled = true
-    }
-  }, [pinnedSessions, pinnedSessionMeta])
-
   useEffect(() => {
     const onChanged = () => refreshSandboxes()
     window.addEventListener('pi-desktop:sandboxes-changed', onChanged)
     return () => window.removeEventListener('pi-desktop:sandboxes-changed', onChanged)
   }, [refreshSandboxes])
 
-  const reloadSidebarSettings = useCallback(() => {
+  const reloadSidebarSettings = useCallback((refresh = false) => {
+    const request = ++recentRequest.current
     ipcClient
-      .invoke('settings.get', { key: 'recentProjects' })
+      .invoke('settings.get', { key: 'recentProjects', ...(refresh ? { refresh: true } : {}) })
       .then((res) => {
+        if (request !== recentRequest.current) return
         if (workspacePathKey(useUIStore.getState().currentWorkspace) !== workspacePathKey(currentWorkspace)) return
         const list = res?.settings?.recentProjects as string[] | undefined
         if (list) {
+          setArchivedWorkspaceKeys(new Set(res.allArchivedWorkspaceKeys || []))
           const diskOnly = list.filter((p) => !isSandboxPath(p))
           // Main filters out projects whose sessions are all archived. Do not re-add the
           // current workspace unconditionally, or an all-archived project would stay visible.
@@ -366,7 +400,6 @@ export function ProjectSidebar({
       .invoke('settings.get', { key: 'recentProjectsFixedOrder' })
       .then((res) => {
         const v = res?.settings?.recentProjectsFixedOrder === true
-        fixedOrderRef.current = v
         setRecentProjectsFixedOrder(v)
       })
       .catch(() => {})
@@ -396,9 +429,12 @@ export function ProjectSidebar({
   // Archive / restore / delete mutations dispatch this event; refresh archived state first so
   // archived sessions leave the conversation view and all-archived projects leave the list.
   useEffect(() => {
-    const onReload = () => {
+    const onReload = (event: Event) => {
+      const policySaved = (event as CustomEvent).detail?.archivePolicySaved === true
+      const workspace = useUIStore.getState().currentWorkspace
+      if (workspace) invalidateWorkspaceSessionList(workspace)
       void loadArchivedState().then(() => {
-        reloadSidebarSettings()
+        reloadSidebarSettings(policySaved)
         refreshSessionsAfterMutation()
       })
     }
@@ -426,7 +462,7 @@ export function ProjectSidebar({
   const refreshProjects = useRef<() => void>(() => {})
   refreshProjects.current = () => {
     refreshWorktrees()
-    reloadSidebarSettings()
+    reloadSidebarSettings(true)
     refreshSandboxes()
     const visible = diskPaths.filter((path) => expandedPaths.has(workspacePathKey(path)))
     void refreshWorkspaceSessionLists({ workspaceIds: visible })
@@ -467,35 +503,19 @@ export function ProjectSidebar({
         error?: string
       }
       const key = workspacePathKey(workspaceId)
-      setSessionErrors((previous) => ({ ...previous, [key]: error || '' }))
+      setSessionErrors((previous) => ({ ...previous, [key]: list ? '' : error || t('common:sidebar.sessionReadFailed') }))
       if (list) setSessionsByWorkspace((previous) => ({ ...previous, [key]: list }))
     }
     window.addEventListener('pi-desktop:workspace-sessions', onWorkspaceSessions)
     return () => window.removeEventListener('pi-desktop:workspace-sessions', onWorkspaceSessions)
-  }, [])
-
-  useEffect(() => {
-    if (sessionScope !== 'all' || !searchActive) return
-    let cancelled = false
-    void (async () => {
-      for (const path of diskPaths) {
-        if (cancelled) return
-        if (!workspacePathsEqual(path, currentWorkspace)) await loadWorkspaceSessions(path)
-      }
-    })()
-    return () => { cancelled = true }
-  }, [sessionScope, searchActive, diskPaths, currentWorkspace, loadWorkspaceSessions])
-
-  const switchDiskProject = async (path: string) => {
-    if (workspacePathsEqual(path, currentWorkspace) && !ephemeralSandboxDraft) return
-    try {
-      await activateWorkspace(path)
-    } catch (e) {
-      console.error('[ProjectSidebar] switch failed:', e)
-    }
-  }
+  }, [t])
 
   const handleNewSandboxDialog = () => {
+    // A second new chat can start while the previous draft is already active.
+    if (!conversationsOpen) {
+      autoOpenedRef.current = true
+      setConversationsOpen(true)
+    }
     enterBlankSession('ephemeral-sandbox')
     void import('@renderer/lib/composer-run-display').then((m) => m.refreshComposerRunDisplay())
   }
@@ -538,47 +558,80 @@ export function ProjectSidebar({
 
   useEffect(() => {
     if (!currentWorkspace || isSandboxPath(currentWorkspace)) return
-    if (sessions.length === 0 && !workspacePathsEqual(sessionsWorkspace, currentWorkspace)) return
+    if (!workspacePathsEqual(sessionsWorkspace, currentWorkspace)) return
     setSessionsByWorkspace((previous) => previous[currentKey] === sessions ? previous : { ...previous, [currentKey]: sessions })
   }, [currentWorkspace, currentKey, sessionsWorkspace, sessions])
 
   const mergedSessionsByWorkspace = useMemo(() => {
     const next = { ...sessionsByWorkspace }
-    if (currentWorkspace && !isSandboxPath(currentWorkspace)) {
-      if (sessions.length > 0 || workspacePathsEqual(sessionsWorkspace, currentWorkspace)) {
-        next[currentKey] = sessions
-      }
+    if (currentWorkspace && !isSandboxPath(currentWorkspace) && workspacePathsEqual(sessionsWorkspace, currentWorkspace)) {
+      next[currentKey] = sessions
     }
     return next
   }, [sessionsByWorkspace, currentWorkspace, currentKey, sessionsWorkspace, sessions])
 
-  // Hide projects whose loaded session rows are all archived (covers stale recentProjects
-  // before the main-process filter refreshes the list).
-  const allArchivedWorkspaceKeys = useMemo(() => {
-    const archived = new Set(archivedSessions.map((f) => normalizeSessionFileKey(f)).filter(Boolean))
-    const keys = new Set<string>()
-    if (archived.size === 0) return keys
-    for (const [key, rows] of Object.entries(mergedSessionsByWorkspace)) {
-      if (!Array.isArray(rows) || rows.length === 0) continue
-      if (rows.every((row) => !row.sessionFile || archived.has(normalizeSessionFileKey(row.sessionFile)))) {
-        keys.add(key)
+  // Settings applies the new archive list BEFORE sidebar-reload. Keep the old
+  // metadata to locate partial restores even after restoreSessionLocal drops it.
+  const previousArchive = useRef({ archivedSessions, archiveMeta, archivedWorkspaceKeys })
+  useEffect(() => {
+    const previous = previousArchive.current
+    previousArchive.current = { archivedSessions, archiveMeta, archivedWorkspaceKeys }
+    const restored = new Set<string>()
+    if (previous.archivedWorkspaceKeys && archivedWorkspaceKeys && previous.archivedWorkspaceKeys !== archivedWorkspaceKeys) {
+      for (const key of previous.archivedWorkspaceKeys) {
+        if (!archivedWorkspaceKeys.has(key)) restored.add(key)
       }
     }
-    return keys
-  }, [mergedSessionsByWorkspace, archivedSessions])
+    if (previous.archivedSessions !== archivedSessions && previous.archivedSessions.length) {
+      const remaining = new Set(archivedSessions.map(normalizeSessionFileKey))
+      const removed = new Set(previous.archivedSessions.map(normalizeSessionFileKey).filter((key) => !remaining.has(key)))
+      for (const [file, meta] of Object.entries(previous.archiveMeta)) {
+        if (!removed.has(normalizeSessionFileKey(meta?.sessionFile || file))) continue
+        const key = workspacePathKey(meta?.workspacePath)
+        // All-archived workspaces reopen via main's visibility result above.
+        if (key && !previous.archivedWorkspaceKeys?.has(key)) restored.add(key)
+      }
+    }
+    // sidebar-reload already refreshes the current workspace.
+    restored.delete(currentKey)
+    if (!restored.size) return
+    for (const key of restored) invalidateWorkspaceSessionList(key)
+    const discard = <T,>(cache: Record<string, T>) => {
+      const next = { ...cache }
+      for (const key of restored) delete next[key]
+      return next
+    }
+    setSessionsByWorkspace(discard)
+    setSessionErrors(discard)
+    const reopened = diskPaths.filter((path) => {
+      const key = workspacePathKey(path)
+      return restored.has(key) && (expandedPaths.has(key) || projectSearchActive)
+    })
+    if (reopened.length) void refreshWorkspaceSessionLists({ workspaceIds: reopened })
+  }, [archivedSessions, archiveMeta, archivedWorkspaceKeys, diskPaths, expandedPaths, currentKey, projectSearchActive])
+
+  // Read one uncached checkout at a time. A cleared query stops the queue, and failures
+  // stay on the explicit Retry path instead of being requested again on every keystroke.
+  const nextSearchPath = projectSearchActive ? diskPaths.find((path) => {
+    const key = workspacePathKey(path)
+    return !(key in mergedSessionsByWorkspace) && !sessionErrors[key]
+  }) : undefined
+  useEffect(() => {
+    if (nextSearchPath) void loadWorkspaceSessions(nextSearchPath)
+  }, [nextSearchPath, loadWorkspaceSessions])
 
   const visiblePaths = useMemo(() => {
-    if (!searchActive) return null
+    if (!activeProjectQuery) return null
+    const archived = new Set(archivedSessions.map(normalizeSessionFileKey).filter(Boolean))
     return new Set(diskPaths.filter((path) => {
-      if (sessionScope !== 'all' && !workspacePathsEqual(path, currentWorkspace)) return false
       const key = workspacePathKey(path)
-      return loadingSessionPaths.has(key) || sessionErrors[key]
-        || mergedSessionsByWorkspace[key]?.some((session) => matchesSessionQuery(session, sessionQuery))
+      return sessionErrors[key] || mergedSessionsByWorkspace[key]?.some((session) =>
+        !archived.has(normalizeSessionFileKey(session.sessionFile)) && matchesSessionQuery(session, activeProjectQuery),
+      )
     }))
-  }, [searchActive, diskPaths, sessionScope, currentWorkspace, loadingSessionPaths, sessionErrors, mergedSessionsByWorkspace, sessionQuery])
-  const visibleSandboxes = searchActive
-    ? sandboxes.filter((box) => (sessionScope === 'all' || box.path === currentWorkspace)
-      && box.label.toLowerCase().includes(sessionQuery.trim().toLowerCase()))
+  }, [activeProjectQuery, diskPaths, sessionErrors, mergedSessionsByWorkspace, archivedSessions])
+  const visibleSandboxes = activeConversationQuery
+    ? sandboxes.filter((box) => box.label.toLowerCase().includes(activeConversationQuery))
     : sandboxes
 
   /** Drop a top-level project or repository group next to another and save the stored order. */
@@ -600,7 +653,7 @@ export function ProjectSidebar({
     }
   }
 
-  const projectDragProps = (groupKey: string, label: string): SidebarDragProps | undefined => searchActive ? undefined : {
+  const projectDragProps = (groupKey: string, label: string): SidebarDragProps | undefined => projectSearchActive ? undefined : {
     draggable: true,
     'data-drop-edge': projectDrop?.key === groupKey ? projectDrop.edge : undefined,
     onDragStart: (e) => {
@@ -635,6 +688,7 @@ export function ProjectSidebar({
   }
 
   const toggleProjectExpanded = (key: string, path: string) => {
+    if (projectSearchActive) return
     const willExpand = !expandedPaths.has(key)
     setExpandedPaths((previous) => {
       const next = new Set(previous)
@@ -648,7 +702,7 @@ export function ProjectSidebar({
   const renderProject = (project: GitWorktree, grouped: boolean, repositoryPath?: string | null, siblingPaths?: string[], headerDragProps?: SidebarDragProps) => {
     const { path } = project
     const key = workspacePathKey(path)
-    const open = searchActive || expandedPaths.has(key)
+    const open = projectSearchActive || expandedPaths.has(key)
     const rows = mergedSessionsByWorkspace[key] || []
     const fallbackName = grouped && project.isMain ? t('common:sidebar.mainWorktree') : diskProjectName(path)
     const displayName = resolveProjectDisplayName(projectDisplayNames, path, fallbackName, { grouped })
@@ -680,7 +734,7 @@ export function ProjectSidebar({
       sessionTree={<ProjectSessionTree
         workspacePath={path}
         projectSessions={rows}
-        searchQuery={sessionQuery}
+        searchQuery={activeProjectQuery}
         loading={loadingSessionPaths.has(key) && rows.length === 0}
         error={sessionErrors[key]}
         onRetry={() => void loadWorkspaceSessions(path)}
@@ -706,9 +760,6 @@ export function ProjectSidebar({
   useLayoutEffect(() => {
     shiftGuardRef.current?.update()
   })
-
-  // Keep pinned conversations visible in place inside their own section too (never vanish from source list).
-  const sortedVisibleSandboxes = visibleSandboxes
 
   const isNewChatActive = !historySessionFile && timelineEmpty && !historyLoading
 
@@ -739,35 +790,6 @@ export function ProjectSidebar({
     )
   }
 
-  const handleQuickNewThread = () => {
-    void handleNewSandboxDialog()
-  }
-
-  const renderSearchTrigger = () => (
-    <button
-      type="button"
-      ref={searchTriggerRef}
-      data-pi-slot="sidebar-search-trigger"
-      title={t('common:sidebar.search')}
-      aria-label={t('common:sidebar.search')}
-      aria-pressed={searchOpen}
-      onMouseDown={(e) => { if (searchOpen && e.button === 0) e.preventDefault() }}
-      onClick={() => {
-        if (!searchOpen) setSearchExpanded(true)
-        else if (searchActive) searchInputRef.current?.focus()
-        else closeSearch()
-      }}
-      className={cn(
-        'flex h-7 w-7 items-center justify-center rounded-md transition-colors',
-        searchOpen
-          ? 'bg-foreground/[0.08] text-foreground'
-          : 'text-foreground-secondary/75 hover:bg-foreground/[0.05] hover:text-foreground',
-      )}
-    >
-      <Search className="h-[15px] w-[15px]" strokeWidth={1.6} />
-    </button>
-  )
-
   return (
     <div ref={sidebarContainerRef} className="flex h-full min-h-0 flex-col">
       {/* Fixed 48px column header aligned horizontally with Activity Rail, Main Header & Right Dock */}
@@ -779,77 +801,14 @@ export function ProjectSidebar({
           {/* Lowercase "pi" sits low in its line box (x-height + descender): lift it so its body
               lines up with the rail's pi mark and the search icon on the same 48px row. */}
           <span className="-translate-y-0.5 text-[16px] font-semibold leading-none tracking-[-0.025em] text-foreground">pi</span>
-          <div className="flex items-center gap-0.5">{renderSearchTrigger()}</div>
+          <div />
         </div>
       ) : (
         <div data-pi-slot="sidebar-header" className="h-2 shrink-0" aria-hidden />
       )}
 
       {/* Scrollable sidebar body with a single strong x=20px optical left axis (px-3 outer + px-2 row) */}
-      <OverlayScrollHost
-        className="sidebar-scroll-host min-h-0 flex-1"
-        scrollClassName="pb-4"
-        showRailOnHostHover
-      >
-        {/* Expandable inline search */}
-        {searchOpen ? (
-          <div className="sidebar-search-block px-3 pb-2">
-            <div
-              className="workbench-search sidebar-search"
-              onKeyDown={(e) => {
-                if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
-                e.preventDefault()
-                e.stopPropagation()
-                closeSearch()
-              }}
-              onBlur={(e) => {
-                if (!searchActive && !e.currentTarget.contains(e.relatedTarget)) setSearchExpanded(false)
-              }}
-            >
-              <Search className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <input
-                ref={searchInputRef}
-                type="search"
-                value={sessionQuery}
-                onChange={(e) => setSessionQuery(e.target.value)}
-                aria-label={t('common:sidebar.searchSessions')}
-                aria-description={`${t('common:sidebar.searchScope')}: ${scopeLabel}`}
-                placeholder={t('common:sidebar.searchSessions')}
-              />
-              <button
-                type="button"
-                className="workbench-icon"
-                aria-label={t('common:sidebar.clearSearch')}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  if (sessionQuery) {
-                    setSessionQuery('')
-                    searchInputRef.current?.focus()
-                  } else {
-                    closeSearch()
-                  }
-                }}
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                role="switch"
-                className="sidebar-search-scope"
-                aria-label={t('common:sidebar.allProjects')}
-                aria-checked={sessionScope === 'all'}
-                title={`${t('common:sidebar.searchScope')}: ${scopeLabel}`}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setSessionScope((scope) => (scope === 'project' ? 'all' : 'project'))}
-              >
-                <span className="sidebar-search-scope-label" aria-hidden={sessionScope !== 'project'}>{t('common:sidebar.scopeProject')}</span>
-                <span className="sidebar-search-scope-label" aria-hidden={sessionScope !== 'all'}>{t('common:sidebar.scopeAll')}</span>
-                <span className="sidebar-search-scope-track" aria-hidden />
-              </button>
-            </div>
-          </div>
-        ) : null}
-
+      <div className="sidebar-scroll-host flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* Primary top navigation matching Claude Code ("+ 新建" & "插件") */}
         {showNewChat ? (
           <div className="space-y-0.5 px-3">
@@ -858,7 +817,7 @@ export function ProjectSidebar({
                 type="button"
                 data-pi-slot="sidebar-new-chat"
                 aria-current={isNewChatActive ? 'page' : undefined}
-                onClick={handleQuickNewThread}
+                onClick={handleNewSandboxDialog}
                 className={cn(
                   // Same 15px icon + gap-2 as project rows, so every label starts on one column.
                   'nav-row flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors',
@@ -870,29 +829,78 @@ export function ProjectSidebar({
                 <Plus className="h-[15px] w-[15px] shrink-0 text-foreground-secondary/85" strokeWidth={1.7} />
                 <span className="truncate">{t('common:nav.new')}</span>
               </button>
-              {!showBrand ? renderSearchTrigger() : null}
+
             </div>
           </div>
         ) : null}
 
-        {visiblePaths?.size === 0 && !visibleSandboxes.length && (
-          <div className="px-5 py-6 text-center text-xs text-foreground-secondary">
-            <p>{t('common:sidebar.noResults')}</p>
+        {/* Size to content through the collapse grid and leave room for projects. */}
+        <div
+          className={cn(
+            'sidebar-conversation-section flex min-h-0 flex-initial flex-col',
+            showNewChat ? 'mt-5' : 'mt-1',
+            reserveProjectSpace && 'max-h-[50%]',
+          )}
+        >
+          <SidebarSectionHeader
+            kind="conversation"
+            title={t('common:sidebar.conversations')}
+            open={conversationsExpanded}
+            onToggle={() => rememberConversationsOpen(!conversationsExpanded)}
+            query={conversationQuery}
+            onQueryChange={setConversationQuery}
+          >
             <button
               type="button"
-              className="workbench-button mt-2"
-              onClick={closeSearch}
+              onClick={handleNewSandboxDialog}
+              title={t('sidebar.newTempChat')}
+              aria-label={t('sidebar.newTempChat')}
+              className="sidebar-section-action"
             >
-              {t('common:sidebar.clearSearch')}
+              <Plus className="h-3.5 w-3.5" strokeWidth={1.65} />
             </button>
-          </div>
-        )}
+          </SidebarSectionHeader>
+          <SidebarAnimatedCollapse open={conversationsExpanded} className={cn('min-h-0', conversationsExpanded && 'flex-auto')}>
+            <div
+              className="min-h-0 flex-auto"
+              // Keep the unfiltered row and gap height while filtering, still subject to the section cap.
+              style={activeConversationQuery && sandboxes.length ? {
+                height: `calc(${sandboxes.length} * 34px + ${sandboxes.length - 1} * 0.125rem)`,
+              } : undefined}
+            >
+              <OverlayScrollHost
+                className="sidebar-section-scroll h-full"
+                scrollClassName="sidebar-conversation-panel space-y-0.5 overscroll-contain px-3"
+              >
+                {activeConversationQuery && visibleSandboxes.length === 0 && (
+                  <div role="status" className="px-2 py-2 text-center text-xs text-foreground-secondary">{t('common:sidebar.noResults')}</div>
+                )}
+                {visibleSandboxes.map((box) => (
+                  <SandboxDialogRow
+                    key={box.path}
+                    box={box}
+                    active={box.path === currentWorkspace && !ephemeralSandboxDraft}
+                    onOpen={() => void openSandboxDialog(box)}
+                    onContextMenu={(e) => sandboxMenu.open(e, box)}
+                  />
+                ))}
+              </OverlayScrollHost>
+            </div>
+          </SidebarAnimatedCollapse>
+        </div>
 
-        {/* Primary Section: Projects & Sessions */}
-        <div className={cn(showNewChat ? 'mt-5' : 'mt-1', 'px-3')} hidden={visiblePaths?.size === 0}>
-          <div className="sidebar-section-head">
-            <span className="sidebar-section-title flex-1">{t('common:sidebar.projects')}</span>
-            {!showBrand && !showNewChat ? renderSearchTrigger() : null}
+        <div className={cn('sidebar-project-section mt-5 flex min-h-0 flex-col', reserveProjectSpace ? 'flex-1' : 'shrink-0')}>
+          <SidebarSectionHeader
+            kind="project"
+            title={t('common:sidebar.projects')}
+            open={projectsExpanded}
+            onToggle={() => {
+              setProjectsOpen(!projectsExpanded)
+              writeSectionOpen(PROJECTS_OPEN_KEY, !projectsExpanded)
+            }}
+            query={projectQuery}
+            onQueryChange={setProjectQuery}
+          >
             <button
               type="button"
               data-open-project=""
@@ -903,161 +911,124 @@ export function ProjectSidebar({
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.65} />
             </button>
-          </div>
-          {worktreesFailed && <div role="status" className="px-2 pb-2 text-xs text-foreground-secondary">{t('common:sidebar.worktreeReadFailed')}</div>}
-          {diskPaths.length === 0 ? (
-            <button
-              type="button"
-              onClick={onOpenProject}
-              className="flex w-full items-center gap-2 rounded-lg border border-dashed border-border/60 px-3 py-2.5 text-left text-[12.5px] text-foreground-secondary transition-colors hover:border-border hover:text-foreground"
-            >
-              <FolderOpen className="h-4 w-4 shrink-0 opacity-75" strokeWidth={1.6} />
-              <span>{t('common:sidebar.openFolderEmpty')}</span>
-            </button>
-          ) : (
-            <div className="space-y-2">
-              {projectGroups.map((group) => {
-                const projects = (visiblePaths ? group.projects.filter((project) => visiblePaths.has(project.path)) : group.projects)
-                  .filter((project) => !allArchivedWorkspaceKeys.has(workspacePathKey(project.path)))
-                if (!projects.length) return null
-                if (!group.repositoryPath) {
-                  return projects.map((project) =>
-                    renderProject(project, false, null, undefined,
-                      projectDragProps(group.key, resolveProjectDisplayName(projectDisplayNames, project.path, diskProjectName(project.path), { grouped: false }))),
-                  )
-                }
-                const name = resolveProjectDisplayName(
-                  projectDisplayNames,
-                  group.repositoryPath,
-                  diskProjectName(group.repositoryPath),
-                  { isRepositoryGroup: true },
-                )
-                const open = searchActive || (repositoryOpen[group.key] ?? group.key === activeRepository)
-                const groupPaths = group.projects.map((p) => p.path)
-                return (
-                  <div key={group.key} className="sidebar-repository-group" role="group" aria-label={name} data-repository={group.repositoryPath}>
-                    <div className="group/repo-head relative flex items-center">
-                      <button
-                        type="button"
-                        className="sidebar-repository-hit flex h-[34px] w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left hover:bg-[var(--sidebar-row-hover)]"
-                        aria-expanded={open}
-                        title={group.repositoryPath}
-                        {...projectDragProps(group.key, name)}
-                        aria-disabled={searchActive}
-                        onClick={() => { if (!searchActive) setRepositoryOpen((previous) => ({ ...previous, [group.key]: !open })) }}
-                        onContextMenu={(event) =>
-                          projectMenu.open(event, group.repositoryPath!, name, {
-                            isRepositoryGroup: true,
-                            repositoryPath: group.repositoryPath!,
-                            groupPaths,
-                          })
-                        }
-                      >
-                        {open ? (
-                          <FolderOpen className="h-[15px] w-[15px] shrink-0 text-foreground-secondary/75" strokeWidth={1.6} />
-                        ) : (
-                          <Folder className="h-[15px] w-[15px] shrink-0 text-foreground-secondary/75" strokeWidth={1.6} />
-                        )}
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground/90">{name}</span>
-                        <span
-                          className="mr-1 inline-flex shrink-0 items-center justify-center text-[11px] tabular-nums text-foreground-secondary/45 transition-opacity group-hover/repo-head:opacity-0"
-                          title={t('common:sidebar.worktreeCount', { count: group.projects.length })}
-                        >
-                          {group.projects.length}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        title={t('common:worktrees.newParallel')}
-                        aria-label={t('common:worktrees.newParallel')}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          if (group.repositoryPath && !workspacePathsEqual(currentWorkspace, group.repositoryPath)) {
-                            void activateWorkspace(group.repositoryPath).then(() => {
-                              usePanelIntentStore.getState().openWorktreesPanel({ expandCreate: true })
-                            })
-                          } else {
-                            usePanelIntentStore.getState().openWorktreesPanel({ expandCreate: true })
-                          }
-                        }}
-                        className="absolute right-1.5 flex h-6 w-6 items-center justify-center rounded-md text-foreground-secondary opacity-0 transition-opacity hover:bg-foreground/[0.08] hover:text-foreground focus-visible:opacity-100 group-hover/repo-head:opacity-100"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <SidebarAnimatedCollapse open={open}>
-                      <div className="pl-3 pt-0.5">
-                        {projects.map((project) =>
-                          renderProject(
-                            project,
-                            true,
-                            group.repositoryPath,
-                            groupPaths.filter((p) => !workspacePathsEqual(p, project.path)),
-                          ),
-                        )}
+          </SidebarSectionHeader>
+          <SidebarAnimatedCollapse
+            open={projectsExpanded}
+            onPresenceChange={setProjectsPresent}
+            className={cn('min-h-0', reserveProjectSpace && 'flex-1')}
+          >
+            <OverlayScrollHost className="sidebar-section-scroll flex-1" scrollClassName="sidebar-project-panel overscroll-contain px-3">
+              {worktreesFailed && <div role="status" className="px-2 pb-2 text-xs text-foreground-secondary">{t('common:sidebar.worktreeReadFailed')}</div>}
+              {nextSearchPath && <div role="status" className="px-2 py-3 text-center text-xs text-foreground-secondary">{t('common:loading')}</div>}
+              {!nextSearchPath && visiblePaths?.size === 0 ? (
+                <div role="status" className="px-2 py-3 text-center text-xs text-foreground-secondary">{t('common:sidebar.noResults')}</div>
+              ) : diskPaths.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={onOpenProject}
+                  className="flex w-full items-center gap-2 rounded-lg border border-dashed border-border/60 px-3 py-2.5 text-left text-[12.5px] text-foreground-secondary transition-colors hover:border-border hover:text-foreground"
+                >
+                  <FolderOpen className="h-4 w-4 shrink-0 opacity-75" strokeWidth={1.6} />
+                  <span>{t('common:sidebar.openFolderEmpty')}</span>
+                </button>
+              ) : (
+                <div className="space-y-2">
+                  {projectGroups.map((group) => {
+                    const projects = visiblePaths ? group.projects.filter((project) => visiblePaths.has(project.path)) : group.projects
+                    if (!projects.length) return null
+                    if (!group.repositoryPath) {
+                      return projects.map((project) =>
+                        renderProject(project, false, null, undefined,
+                          projectDragProps(group.key, resolveProjectDisplayName(projectDisplayNames, project.path, diskProjectName(project.path), { grouped: false }))),
+                      )
+                    }
+                    const name = resolveProjectDisplayName(
+                      projectDisplayNames,
+                      group.repositoryPath,
+                      diskProjectName(group.repositoryPath),
+                      { isRepositoryGroup: true },
+                    )
+                    const open = projectSearchActive || (repositoryOpen[group.key] ?? group.key === activeRepository)
+                    const groupPaths = group.projects.map((p) => p.path)
+                    return (
+                      <div key={group.key} className="sidebar-repository-group" role="group" aria-label={name} data-repository={group.repositoryPath}>
+                        <div className="group/repo-head relative flex items-center">
+                          <button
+                            type="button"
+                            className="sidebar-repository-hit flex h-[34px] w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left hover:bg-[var(--sidebar-row-hover)]"
+                            aria-expanded={open}
+                            title={group.repositoryPath}
+                            {...projectDragProps(group.key, name)}
+                            aria-disabled={projectSearchActive}
+                            onClick={() => { if (!projectSearchActive) setRepositoryOpen((previous) => ({ ...previous, [group.key]: !open })) }}
+                            onContextMenu={(event) =>
+                              projectMenu.open(event, group.repositoryPath!, name, {
+                                isRepositoryGroup: true,
+                                repositoryPath: group.repositoryPath!,
+                                groupPaths,
+                              })
+                            }
+                          >
+                            {open ? (
+                              <FolderOpen className="h-[15px] w-[15px] shrink-0 text-foreground-secondary/75" strokeWidth={1.6} />
+                            ) : (
+                              <Folder className="h-[15px] w-[15px] shrink-0 text-foreground-secondary/75" strokeWidth={1.6} />
+                            )}
+                            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground/90">{name}</span>
+                            <span
+                              className="mr-1 inline-flex shrink-0 items-center justify-center text-[11px] tabular-nums text-foreground-secondary/45 transition-opacity group-hover/repo-head:opacity-0"
+                              title={t('common:sidebar.worktreeCount', { count: group.projects.length })}
+                            >
+                              {group.projects.length}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            title={t('common:worktrees.newParallel')}
+                            aria-label={t('common:worktrees.newParallel')}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              if (group.repositoryPath && !workspacePathsEqual(currentWorkspace, group.repositoryPath)) {
+                                void activateWorkspace(group.repositoryPath).then(() => {
+                                  usePanelIntentStore.getState().openWorktreesPanel({ expandCreate: true })
+                                })
+                              } else {
+                                usePanelIntentStore.getState().openWorktreesPanel({ expandCreate: true })
+                              }
+                            }}
+                            className="absolute right-1.5 flex h-6 w-6 items-center justify-center rounded-md text-foreground-secondary opacity-0 transition-opacity hover:bg-foreground/[0.08] hover:text-foreground focus-visible:opacity-100 group-hover/repo-head:opacity-100"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <SidebarAnimatedCollapse open={open}>
+                          <div className="pl-3 pt-0.5">
+                            {projects.map((project) =>
+                              renderProject(
+                                project,
+                                true,
+                                group.repositoryPath,
+                                groupPaths.filter((p) => !workspacePathsEqual(p, project.path)),
+                              ),
+                            )}
+                          </div>
+                        </SidebarAnimatedCollapse>
                       </div>
-                    </SidebarAnimatedCollapse>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Standalone Chats */}
-        <div className="mt-5 px-3" hidden={searchActive && visibleSandboxes.length === 0}>
-          <div className="sidebar-section-head">
-            <button
-              type="button"
-              aria-disabled={searchActive}
-              onClick={() => { if (!searchActive) setSectionOpen(!sectionOpen) }}
-              className="sidebar-section-hit flex min-w-0 flex-1 items-center gap-1 py-0.5 text-left"
-              aria-expanded={sectionExpanded}
-            >
-              <span className="sidebar-section-title">
-                {t('common:sidebar.conversations')}
-              </span>
-              <ChevronRight
-                className="chevron-expand h-3 w-3 shrink-0 text-foreground-secondary/50"
-                data-open={sectionExpanded ? 'true' : 'false'}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleNewSandboxDialog()}
-              title={t('sidebar.newTempChat')}
-              aria-label={t('sidebar.newTempChat')}
-              className="sidebar-section-action"
-            >
-              <Plus className="h-3.5 w-3.5" strokeWidth={1.65} />
-            </button>
-          </div>
-          <SidebarAnimatedCollapse open={sectionExpanded}>
-            <div className="space-y-0.5">
-              {sortedVisibleSandboxes.length === 0 ? null : (
-                sortedVisibleSandboxes.map((box) => (
-                  <SandboxDialogRow
-                    key={box.path}
-                    box={box}
-                    active={box.path === currentWorkspace && !ephemeralSandboxDraft}
-                    onOpen={() => {
-                                        void openSandboxDialog(box)
-                    }}
-                    onContextMenu={(e) => sandboxMenu.open(e, box)}
-                  />
-                ))
+                    )
+                  })}
+                </div>
               )}
-            </div>
+            </OverlayScrollHost>
           </SidebarAnimatedCollapse>
         </div>
-      </OverlayScrollHost>
+      </div>
 
       <SandboxContextMenuPortal menu={sandboxMenu.menu} onClose={sandboxMenu.close} onListChange={refreshSandboxes} />
       <SessionContextMenuPortal
         menu={sessionMenu.menu}
         onClose={sessionMenu.close}
         onSessionsChange={refreshSessionsAfterMutation}
-        onSessionRenamed={applySessionRenamed}
+        onSessionRenamed={publishSessionRename}
         onSessionRemoved={applySessionRemoved}
       />
       <ProjectContextMenuPortal

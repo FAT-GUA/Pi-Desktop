@@ -29,14 +29,38 @@ export async function loadArchivedState(): Promise<void> {
     ipcClient.invoke('settings.get', { key: 'archivedSessions' }).catch(() => null),
     ipcClient.invoke('settings.get', { key: 'archivedSessionMeta' }).catch(() => null),
   ])
-  const list = Array.isArray(listRes?.settings?.archivedSessions)
-    ? (listRes.settings.archivedSessions as string[])
-    : []
+  if (!Array.isArray(listRes?.settings?.archivedSessions)) return
+  const list = listRes.settings.archivedSessions as string[]
   const meta = metaRes?.settings?.archivedSessionMeta && typeof metaRes.settings.archivedSessionMeta === 'object'
     ? (metaRes.settings.archivedSessionMeta as Record<string, ArchivedSessionMeta>)
     : {}
-  useUIStore.getState().setArchivedSessions(list, meta)
+  const { setArchivedSessions, pinnedSessions, pinnedSessionMeta } = useUIStore.getState()
+  setArchivedSessions(list, meta)
+  // Main removes pins during a batch archive. Don't let a later pin edit write them back.
+  if (list.length && pinnedSessions.length) {
+    const archived = new Set(list.map(normalizeSessionFileKey))
+    const remaining = pinnedSessions.filter((file) => !archived.has(normalizeSessionFileKey(file)))
+    if (remaining.length !== pinnedSessions.length) {
+      const remainingMeta = { ...pinnedSessionMeta }
+      for (const [key, pin] of Object.entries(remainingMeta)) {
+        if (archived.has(normalizeSessionFileKey(key)) || archived.has(normalizeSessionFileKey(pin?.sessionFile))) {
+          delete remainingMeta[key]
+        }
+      }
+      useUIStore.setState({ pinnedSessions: remaining, pinnedSessionMeta: remainingMeta })
+    }
+  }
   closeArchivedCurrentSession()
+}
+
+export async function refreshAfterArchivePolicySave(): Promise<void> {
+  // settings.set has already awaited the scan and invalidated cached reads.
+  try {
+    await loadArchivedState()
+  } catch (error) {
+    console.error('[archive] failed to refresh saved archive policy', error)
+  }
+  window.dispatchEvent(new CustomEvent('pi-desktop:sidebar-reload', { detail: { archivePolicySaved: true } }))
 }
 
 export async function archiveSession(sessionFile: string, meta: Omit<ArchivedSessionMeta, 'archivedAt'> & { archivedAt?: number }): Promise<boolean> {
@@ -61,12 +85,13 @@ export async function restoreSession(sessionFile: string): Promise<boolean> {
   return true
 }
 
-export async function scanAutoArchive(): Promise<number> {
+export async function scanAutoArchive(refresh = false): Promise<number> {
   const st = useUIStore.getState()
   const running = Object.entries(st.sessionRuntimeRunning || {})
     .filter(([, running]) => running)
     .map(([file]) => file)
   const res = await ipcClient.invoke('session.archived.scan', {
+    ...(refresh ? { refresh: true } : {}),
     ...(st.historySessionFile ? { activeSessionFile: st.historySessionFile } : {}),
     runningSessionFiles: running,
   }).catch(() => null)

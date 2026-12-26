@@ -1,3 +1,4 @@
+import { defaultShortcutBindings } from '@renderer/lib/shortcut-bindings'
 import { StrictMode } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { AppUpdateCheckResult } from '@shared/app-update'
@@ -14,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   translate: vi.fn((key: string, values?: Record<string, unknown>) =>
     values ? `${key}:${JSON.stringify(values)}` : key,
   ),
+  platform: 'Linux' as 'Linux' | 'MacIntel',
+  setCloseToTray: vi.fn(),
   showAppUpdateDialog: vi.fn(),
 }))
 
@@ -30,10 +33,29 @@ vi.mock('@renderer/lib/app-update-notify', () => ({
   showAppUpdateDialog: mocks.showAppUpdateDialog,
 }))
 
+vi.mock('@renderer/lib/platform', () => ({
+  get isLinux() {
+    return mocks.platform === 'Linux'
+  },
+  get isWindows() {
+    return false
+  },
+  get isMac() {
+    return mocks.platform === 'MacIntel'
+  },
+}))
+
 vi.mock('@renderer/features/settings/settings-draft-context', () => ({
   useSettingsDraft: () => ({
     draft: {
       autoOpenLastProject: false,
+      closeToTray: false,
+      sidebarActiveSessionsDrawer: true,
+      recentProjectsFixedOrder: false,
+      cacheWarming: 'streaming',
+      shortcutBindings: defaultShortcutBindings(),
+      sessionAutoArchiveDays: 0,
+      sessionAutoArchivePinned: false,
       autoCheckRegistryUpdates: true,
       includePrereleaseUpdates: false,
       alertSoundEnabled: false,
@@ -52,6 +74,7 @@ vi.mock('@renderer/features/settings/settings-draft-context', () => ({
       language: 'en',
     },
     setAutoOpenLastProject: vi.fn(),
+    setCloseToTray: mocks.setCloseToTray,
     setAutoCheckRegistryUpdates: vi.fn(),
     setIncludePrereleaseUpdates: vi.fn(),
     setLanguage: vi.fn(),
@@ -96,6 +119,8 @@ function clickCheckUpdate(): void {
 beforeEach(() => {
   mocks.invoke.mockReset()
   mocks.translate.mockClear()
+  mocks.platform = 'Linux'
+  mocks.setCloseToTray.mockReset()
   mocks.showAppUpdateDialog.mockReset()
   mocks.invoke.mockImplementation((method: string) => {
     if (method === 'settings.get') return Promise.resolve({ settings: {} })
@@ -105,6 +130,43 @@ beforeEach(() => {
 })
 
 describe('GeneralSettings manual update feedback', () => {
+  it('renders close behavior choices and drafts the selected value', () => {
+    render(<GeneralSettings />)
+    const tray = screen.getByRole('button', { name: 'settings:general.minimizeToTray' })
+    fireEvent.click(tray)
+    expect(mocks.translate).toHaveBeenCalledWith('settings:general.closeBehavior')
+    expect(mocks.translate).toHaveBeenCalledWith('settings:general.minimizeToTray')
+    expect(mocks.setCloseToTray).toHaveBeenCalledWith(true)
+  })
+
+  it('uses the cache warming control for close behavior, language and completion choices', async () => {
+    render(<GeneralSettings />)
+    await screen.findByTestId('app-version')
+    for (const name of [
+      'pi.cacheWarmingStreaming', 'general.minimizeToTray', 'general.langEn',
+      'general.alertPreview.response', 'general.alertDelivery.auto', 'general.alertDnd.off',
+    ]) {
+      const group = screen.getByText(`settings:${name}`).parentElement!
+      expect(group).toHaveClass('settings-seg')
+      expect(group.querySelectorAll('button[aria-pressed="true"]')).toHaveLength(1)
+      for (const option of group.querySelectorAll('button')) {
+        expect(option).toHaveAttribute('aria-pressed')
+        expect(option.className).not.toMatch(/\b(border|shadow|settings-chip)\b/)
+      }
+    }
+  })
+
+  it('does not draft minimize to tray when the option is disabled on macOS', () => {
+    mocks.platform = 'MacIntel'
+    render(<GeneralSettings />)
+    const tray = screen.getByRole('button', { name: 'settings:general.minimizeToTray' })
+
+    expect(tray).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'settings:general.closeApplication' })).toBeDisabled()
+    fireEvent.click(tray)
+    expect(mocks.setCloseToTray).not.toHaveBeenCalled()
+  })
+
   it('shows the running app version next to the update buttons', async () => {
     render(<GeneralSettings />)
     expect(await screen.findByTestId('app-version')).toHaveTextContent('v0.0.0')

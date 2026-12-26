@@ -80,9 +80,8 @@ describe('window-close-guard', () => {
     vi.useRealTimers()
   })
 
-  it.each([false, true])('hides to an available tray without destroying the window (active turn: %s)', (hasActiveTurns) => {
+  it('hides to an available tray when idle', () => {
     installWindowCloseGuard(winMock.instance as never, true)
-    workerState.hasActiveTurns = hasActiveTurns
     const event = makeEvent()
 
     closeHandler?.(event)
@@ -94,15 +93,53 @@ describe('window-close-guard', () => {
     expect(appMock.quit).not.toHaveBeenCalled()
   })
 
-  it('keeps running terminals alive when hiding to the tray', () => {
+  it('keeps the existing close decision flow ahead of tray hiding', () => {
+    installWindowCloseGuard(winMock.instance as never, true)
+    workerState.hasActiveTurns = true
+
+    closeHandler?.(makeEvent())
+
+    expect(winMock.instance.hide).not.toHaveBeenCalled()
+    expect(winMock.instance.close).not.toHaveBeenCalled()
+    expect(winMock.instance.webContents.send).toHaveBeenCalledWith('ipc:close-requested', {
+      isStreaming: true,
+      terminals: 0,
+    })
+  })
+
+  it('asks before ending running terminals even when close-to-tray is enabled', () => {
     installWindowCloseGuard(winMock.instance as never, true)
     setRunningTerminalsProbe(() => 2)
 
     closeHandler?.(makeEvent())
 
-    expect(winMock.instance.hide).toHaveBeenCalledOnce()
+    expect(winMock.instance.hide).not.toHaveBeenCalled()
     expect(winMock.instance.close).not.toHaveBeenCalled()
-    expect(winMock.instance.webContents.send).not.toHaveBeenCalled()
+    expect(winMock.instance.webContents.send).toHaveBeenCalledWith('ipc:close-requested', {
+      isStreaming: false,
+      terminals: 2,
+    })
+  })
+
+  it('reads a dynamic close-to-tray setting for each close', () => {
+    let closeToTray = true
+    installWindowCloseGuard(winMock.instance as never, () => closeToTray)
+
+    closeHandler?.(makeEvent())
+    expect(winMock.instance.hide).toHaveBeenCalledOnce()
+
+    closeToTray = false
+    closeHandler?.(makeEvent())
+    expect(winMock.instance.close).toHaveBeenCalledOnce()
+  })
+
+  it('closes normally when the tray is unavailable', () => {
+    installWindowCloseGuard(winMock.instance as never, () => false)
+
+    closeHandler?.(makeEvent())
+
+    expect(winMock.instance.close).toHaveBeenCalledOnce()
+    expect(winMock.instance.hide).not.toHaveBeenCalled()
   })
 
   it('closes immediately when no turn is running', () => {
@@ -280,8 +317,12 @@ describe('window-close-guard', () => {
 
       closeHandler?.(makeEvent())
 
-      expect(winMock.instance.hide).toHaveBeenCalledOnce()
+      expect(winMock.instance.hide).not.toHaveBeenCalled()
       expect(winMock.instance.close).not.toHaveBeenCalled()
+      expect(winMock.instance.webContents.send).toHaveBeenCalledWith('ipc:close-requested', {
+        isStreaming: true,
+        terminals: 0,
+      })
       expect(appMock.quit).not.toHaveBeenCalled()
     })
 

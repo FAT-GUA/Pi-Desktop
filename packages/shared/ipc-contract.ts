@@ -296,8 +296,8 @@ export interface RegistryRefreshRequest { force?: boolean }
 export interface RegistryRefreshResponse { refreshed: boolean; count: number; version?: string }
 
 // ── Settings ──
-export interface SettingsGetRequest { key?: string }
-export interface SettingsGetResponse { settings: Record<string, unknown> }
+export interface SettingsGetRequest { key?: string; refresh?: boolean }
+export interface SettingsGetResponse { settings: Record<string, unknown>; allArchivedWorkspaceKeys?: string[] }
 export interface SettingsSetRequest { key: string; value: unknown }
 export interface SettingsSetResponse { key: string; value: unknown }
 
@@ -418,14 +418,6 @@ export interface IpcMethodMap {
   'pi.models.set': { request: PiModelsSetRequest; response: PiModelsSetResponse }
   'pi.models.fetch': { request: PiModelsFetchRequest; response: PiModelsFetchResponse }
   'pi.models.catalog': { request: { force?: boolean }; response: UpstreamCatalogSnapshot }
-  'googleAiPlan.status': { request: Record<string, never>; response: GoogleAiPlanStatus }
-  'googleAiPlan.previewSync': { request: Record<string, never>; response: GoogleAiPlanSyncPreviewResponse }
-  'googleAiPlan.syncExtension': { request: { sha: string }; response: GoogleAiPlanActionResponse }
-  'googleAiPlan.removeExtension': { request: Record<string, never>; response: GoogleAiPlanActionResponse }
-  'googleAiPlan.loginStart': { request: Record<string, never>; response: GoogleAiPlanActionResponse }
-  'googleAiPlan.loginSubmitUrl': { request: { callbackUrl: string }; response: GoogleAiPlanActionResponse }
-  'googleAiPlan.loginCancel': { request: Record<string, never>; response: GoogleAiPlanActionResponse }
-  'googleAiPlan.logout': { request: Record<string, never>; response: GoogleAiPlanActionResponse }
   'thinkingLevel.set': { request: ThinkingLevelSetRequest; response: ThinkingLevelSetResponse }
   'commands.list': { request: CommandsListRequest; response: CommandsListResponse }
   'review.getDiff': { request: ReviewGetDiffRequest; response: ReviewGetDiffResponse }

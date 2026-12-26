@@ -495,6 +495,7 @@ describe('settings', () => {
     expect(list.capabilities.map((x) => [x.id, x.enabled, x.promptTokens])).toEqual([
       ['pi-ui', false, 2410],
       ['browser', false, 3100],
+      ['chrome', false, 3200],
     ])
     expect(await c.call('capability.set', { sessionKey: session, id: 'pi-ui', on: true })).toEqual({ enabled: ['pi-ui'] })
     await expect(c.call('capability.set', { sessionKey: session, id: 'rm-rf', on: true })).rejects.toMatchObject({ err: { code: 'bad_request' } })

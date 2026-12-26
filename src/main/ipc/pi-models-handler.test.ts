@@ -1,4 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (request: Record<string, unknown>) => Promise<unknown>>(),
@@ -8,6 +12,16 @@ const mocks = vi.hoisted(() => ({
   sendEvent: vi.fn(),
   getAllWindows: vi.fn(() => [] as Array<{ id: number }>),
   readSdkStatusCached: vi.fn(),
+  readWslSdkStatusCached: vi.fn(),
+  runtime: vi.fn(),
+  cleanup: vi.fn(),
+  stopWorker: vi.fn(),
+  startWorker: vi.fn(),
+  probe: vi.fn(),
+  commit: vi.fn(),
+  rollback: vi.fn(),
+  spawn: vi.fn(),
+  userData: '',
   listRegistryVersionsCached: vi.fn(),
   listRegistryVersions: vi.fn(),
   installVersion: vi.fn(),
@@ -19,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   confirmSdkSelection: vi.fn(),
   stopPreview: vi.fn(),
   workerRunning: true,
+  cwd: '',
 }))
 
 vi.mock('./registry', () => ({
@@ -48,42 +63,57 @@ vi.mock('../worker-manager', () => ({
     },
     reloadModels: mocks.reloadModels,
     hasActiveTurns: false,
-    cwd: '',
+    get cwd() { return mocks.cwd },
+    stop: mocks.stopWorker,
+    start: mocks.startWorker,
     lastSdkFallback: false,
   },
 }))
 
-vi.mock('../config-store', () => ({ configStore: { get: vi.fn(() => '') } }))
+vi.mock('../config-store', () => ({ configStore: { get: vi.fn(() => '/saved-project') } }))
 vi.mock('../pi-info', () => ({ readPiInfo: vi.fn(), readResourceList: vi.fn() }))
-vi.mock('../sdk-loader', () => ({
-  clearGlobalSdkPathCache: vi.fn(),
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>()
+  const simulated = { ...fs, rmSync: vi.fn(fs.rmSync) }
+  return { ...simulated, default: simulated }
+})
+vi.mock('child_process', () => {
+  const simulated = { spawn: mocks.spawn, spawnSync: vi.fn() }
+  return { ...simulated, default: simulated }
+})
+vi.mock('../sdk-manager-npm', () => ({ downloadLazyNpm: async () => 'fake-npm-cli.js' }))
+vi.mock('../operation-events', () => ({ emitOperationEvent: vi.fn() }))
+vi.mock('../sdk-loader', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../sdk-loader')>(),
   readSdkSelection: mocks.readSdkSelection,
 }))
 vi.mock('../sdk-manager', () => ({
   readSdkStatusCached: mocks.readSdkStatusCached,
+  readWslSdkStatusCached: mocks.readWslSdkStatusCached,
+  commitVersionInstall: mocks.commit,
   listRegistryVersionsCached: mocks.listRegistryVersionsCached,
   listRegistryVersions: mocks.listRegistryVersions,
   installVersion: mocks.installVersion,
   finalizeVersionInstall: mocks.finalizeVersionInstall,
   switchTo: mocks.switchTo,
   isAllowedSdkVersion: mocks.isAllowedSdkVersion,
-  invalidateSdkManagerCaches: vi.fn(),
+  rollbackVersionInstall: mocks.rollback,
 }))
-vi.mock('./sdk-session', () => ({ probeSelectedSdk: vi.fn() }))
+vi.mock('./sdk-session', () => ({ probeSelectedSdk: mocks.probe }))
 vi.mock('../sdk-selection-transaction', () => ({ confirmSdkSelection: mocks.confirmSdkSelection }))
 vi.mock('../session-preview-process', () => ({
   sessionPreviewProcess: { stop: mocks.stopPreview },
 }))
 vi.mock('../wsl/runtime-config', () => ({
-  getAgentRuntimeConfig: vi.fn(() => ({ mode: 'host', distro: null })),
+  getAgentRuntimeConfig: mocks.runtime,
 }))
-vi.mock('../wsl/sdk-resolve', () => ({ assertWslSdkAvailable: vi.fn() }))
+vi.mock('../wsl/sdk-resolve', () => ({ assertWslSdkAvailable: vi.fn(), invalidateWslSdkResolveCache: vi.fn() }))
 // The post-install cleanup touches the real agent dir; keep the test hermetic.
 vi.mock('../google-ai-plan/service', () => ({
-  cleanupObsoleteGoogleAiPlanExtension: vi.fn(() => ({ removed: false, builtinInSdk: false })),
+  cleanupObsoleteGoogleAiPlanExtension: mocks.cleanup,
 }))
 vi.mock('electron', () => ({
-  app: { getPath: vi.fn(() => '') },
+  app: { getPath: vi.fn(() => mocks.userData) },
   BrowserWindow: { getFocusedWindow: mocks.getFocusedWindow, getAllWindows: mocks.getAllWindows },
 }))
 
@@ -101,6 +131,16 @@ const config = {
 
 beforeEach(() => {
   mocks.handlers.clear()
+  mocks.runtime.mockReset().mockReturnValue({ mode: 'host', distro: null })
+  mocks.readWslSdkStatusCached.mockReset()
+  mocks.cleanup.mockReset().mockReturnValue({ removed: false })
+  mocks.stopWorker.mockReset()
+  mocks.startWorker.mockReset()
+  mocks.probe.mockReset()
+  mocks.commit.mockReset()
+  mocks.rollback.mockReset()
+  mocks.spawn.mockReset()
+  mocks.userData = ''
   mocks.readModelsConfig.mockReset()
   mocks.writeModelsConfig.mockReset()
   mocks.reloadModels.mockReset()
@@ -117,6 +157,7 @@ beforeEach(() => {
   mocks.isAllowedSdkVersion.mockReset().mockReturnValue(true)
   mocks.confirmSdkSelection.mockReset().mockResolvedValue({ kind: 'builtin', version: '0.83.0' })
   mocks.stopPreview.mockReset()
+  mocks.cwd = ''
   mocks.workerRunning = true
   registerPiSdkHandlers()
 })
@@ -185,6 +226,41 @@ describe('pi.models IPC handlers', () => {
     })
   })
 
+  it.each([['0.83.0', null], [null, '0.82.0']])('reports WSL %s independently of host %s', async (version, host) => {
+    mocks.runtime.mockReturnValue({ mode: 'wsl', distro: 'Debian' })
+    mocks.readSdkStatusCached.mockReturnValue({ runtimeVersion: host, userVersion: host })
+    const active = { kind: version ? 'global' : 'builtin', version: version || '' }
+    mocks.readWslSdkStatusCached.mockResolvedValue({ active, globalVersion: version })
+    await expect(mocks.handlers.get('ipc:sdk.status')!({ refresh: true })).resolves.toMatchObject({
+      active, runtimeVersion: version, globalVersion: version, userVersion: null,
+    })
+    expect(mocks.readSdkStatusCached).not.toHaveBeenCalled()
+    expect(mocks.readWslSdkStatusCached).toHaveBeenCalledWith('Debian', { refresh: true })
+  })
+
+  it('commits after a project-free probe and still reports success if cleanup throws', async () => {
+    const transaction = await vi.importActual<typeof import('../sdk-selection-transaction')>('../sdk-selection-transaction')
+    mocks.confirmSdkSelection.mockImplementationOnce(transaction.confirmSdkSelection)
+    const active = { kind: 'user', version: '0.83.0' }
+    mocks.probe.mockResolvedValue(active)
+    mocks.cleanup.mockImplementation(() => { throw new Error('cleanup denied') })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await expect(mocks.handlers.get('ipc:sdk.install')!({ version: active.version })).resolves.toEqual({ ok: true, active })
+      expect(mocks.startWorker).toHaveBeenCalledOnce()
+      const [verificationCwd] = mocks.startWorker.mock.calls[0] as [string]
+      expect(verificationCwd.startsWith(join(tmpdir(), 'pi-sdk-verify-'))).toBe(true)
+      expect(verificationCwd).not.toBe('/saved-project')
+      expect(mocks.stopWorker).toHaveBeenCalledTimes(2)
+      expect(mocks.probe).toHaveBeenCalledBefore(mocks.commit)
+      expect(mocks.commit).toHaveBeenCalledWith('user-new')
+      expect(mocks.commit).toHaveBeenCalledBefore(mocks.cleanup)
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('cleanup'), 'cleanup denied')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('notifies every renderer only after an SDK install succeeds', async () => {
     const windows = [{ id: 1 }, { id: 2 }]
     mocks.getAllWindows.mockReturnValue(windows)
@@ -195,7 +271,7 @@ describe('pi.models IPC handlers', () => {
     const response = await mocks.handlers.get('ipc:sdk.install')!({ version: '0.83.0' })
 
     expect(response).toEqual({ ok: true, active: { kind: 'user', version: '0.83.0' } })
-    expect(mocks.finalizeVersionInstall).toHaveBeenCalledWith('user-new', true)
+    expect(mocks.finalizeVersionInstall).toHaveBeenCalledWith('user-new')
     expect(mocks.sendEvent.mock.calls.slice(-2)).toEqual([
       [windows[0], { type: 'sdk-runtime-changed' }],
       [windows[1], { type: 'sdk-runtime-changed' }],
@@ -213,10 +289,41 @@ describe('pi.models IPC handlers', () => {
     expect(mocks.confirmSdkSelection).toHaveBeenCalledWith(
       expect.objectContaining({
         target: 'user',
+        targetVersion: '0.83.0',
         rollbackTarget: { kind: 'user', userDir: 'user-old' },
       }),
     )
-    expect(mocks.finalizeVersionInstall).toHaveBeenCalledWith('user-new', false)
+    expect(mocks.finalizeVersionInstall).toHaveBeenCalledWith('user-new')
+  })
+
+  it.each(['download failed', 'install busy', 'spawn failed'])('does not finalize a previous installation on %s', async (error) => {
+    mocks.readSdkSelection.mockReturnValue({ kind: 'user', userDir: 'user-old' })
+    mocks.installVersion.mockRejectedValueOnce(new Error(error))
+    const install = mocks.handlers.get('ipc:sdk.install')!
+    await expect(install({ version: '0.83.0' })).resolves.toEqual({ ok: false, error })
+    expect(mocks.finalizeVersionInstall).not.toHaveBeenCalled()
+    await expect(install({ version: '0.83.0' })).resolves.toMatchObject({ ok: true })
+  })
+
+  it('rejects concurrent installs and switches until confirmation finishes, then allows retry', async () => {
+    let release!: () => void
+    const blocked = new Promise<void>((resolve) => { release = resolve })
+    mocks.confirmSdkSelection.mockImplementationOnce(async () => {
+      await blocked
+      throw new Error('Worker rejected candidate')
+    })
+    const install = mocks.handlers.get('ipc:sdk.install')!
+    const first = install({ version: '0.83.0' })
+    await vi.waitFor(() => expect(mocks.confirmSdkSelection).toHaveBeenCalledOnce())
+    const busy = { ok: false, error: expect.stringContaining('正在安装') }
+    await expect(install({ version: '0.83.0' })).resolves.toEqual(busy)
+    await expect(mocks.handlers.get('ipc:sdk.switch')!({ target: 'user' })).resolves.toEqual(busy)
+    expect(mocks.listRegistryVersions).toHaveBeenCalledOnce()
+    expect(mocks.finalizeVersionInstall).not.toHaveBeenCalled()
+    release()
+    await expect(first).resolves.toEqual({ ok: false, error: 'Worker rejected candidate' })
+    expect(mocks.finalizeVersionInstall).toHaveBeenCalledWith('user-new')
+    await expect(install({ version: '0.83.0' })).resolves.toMatchObject({ ok: true })
   })
 
   it('notifies every renderer only after an SDK switch succeeds', async () => {
@@ -240,5 +347,185 @@ describe('pi.models IPC handlers', () => {
 
     expect(response).toEqual({ ok: false, error: 'switch failed' })
     expect(mocks.sendEvent).not.toHaveBeenCalled()
+  })
+})
+
+describe.each([
+  ['ipc:sdk.switch', { target: 'user' }],
+  ['ipc:sdk.install', { version: '0.83.0' }],
+] as const)('%s verification lifecycle', (channel, request) => {
+  const change = () => mocks.handlers.get(channel)!(request)
+  const install = channel === 'ipc:sdk.install'
+  const active = { kind: 'user', version: '0.83.0' }
+  const win = { id: 1 }
+  const done = { type: 'sdk-install-progress', version: active.version, done: true }
+  const changed = [win, { type: 'sdk-runtime-changed' }]
+  const warn = vi.fn()
+  const stopWarning = '[SDK] verification cleanup: failed to stop worker'
+  const removeWarning = '[SDK] verification cleanup: failed to remove temporary directory'
+  const finalizeWarning = '[SDK] install cleanup: failed to finalize installation'
+
+  beforeEach(async () => {
+    const transaction = await vi.importActual<typeof import('../sdk-selection-transaction')>('../sdk-selection-transaction')
+    vi.spyOn(console, 'warn').mockImplementation(warn.mockReset())
+    mocks.confirmSdkSelection.mockImplementation(transaction.confirmSdkSelection)
+    mocks.getAllWindows.mockReturnValue([win])
+    mocks.probe.mockImplementation(async (kind) => ({ kind, version: '0.83.0' }))
+    mocks.startWorker.mockImplementation(async (cwd: string) => {
+      expect(existsSync(cwd)).toBe(true)
+    })
+  })
+
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('keeps the confirmed pointer, invalidates stale status and notifies after a cleanup stop failure', async () => {
+    // Exercise the real pointer and TTL cache, but never run npm or load an installed SDK.
+    const manager = await vi.importActual<typeof import('../sdk-manager')>('../sdk-manager')
+    const loader = await vi.importActual<typeof import('../sdk-loader')>('../sdk-loader')
+    mocks.userData = mkdtempSync(join(tmpdir(), 'pi-sdk-pointer-'))
+    const writeSdk = (prefix: string) => {
+      const root = join(prefix, 'node_modules', '@earendil-works', 'pi-coding-agent')
+      mkdirSync(root, { recursive: true })
+      writeFileSync(join(root, 'package.json'), JSON.stringify({
+        name: '@earendil-works/pi-coding-agent', version: active.version, main: 'index.js',
+      }))
+      writeFileSync(join(root, 'index.js'), '')
+    }
+    mocks.spawn.mockImplementation((_cmd, args: string[]) => {
+      writeSdk(args[args.indexOf('--prefix') + 1])
+      const child = new EventEmitter()
+      queueMicrotask(() => child.emit('close', 0))
+      return child
+    })
+    mocks.probe.mockImplementation(async () => {
+      const { kind, version } = loader.resolveActiveSdk(mocks.userData)
+      return { kind, version }
+    })
+    mocks.readSdkSelection.mockImplementation(loader.readSdkSelection)
+    mocks.readSdkStatusCached.mockImplementation(manager.readSdkStatusCached)
+    mocks.switchTo.mockImplementation(manager.switchTo)
+    mocks.installVersion.mockImplementation(manager.installVersion)
+    mocks.commit.mockImplementation(manager.commitVersionInstall)
+    mocks.rollback.mockImplementation(manager.rollbackVersionInstall)
+    mocks.finalizeVersionInstall.mockImplementation(manager.finalizeVersionInstall)
+    mocks.stopWorker.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('private stop detail'))
+    const status = () => mocks.handlers.get('ipc:sdk.status')!({})
+    try {
+      manager.invalidateSdkManagerCaches()
+      await expect(status()).resolves.toMatchObject({ active: { kind: 'builtin' } })
+      if (!install) {
+        writeSdk(join(mocks.userData, 'sdk', 'user-existing'))
+        writeFileSync(join(mocks.userData, 'sdk', 'current.json'), JSON.stringify({ active: 'user', userDir: 'user-existing' }))
+      }
+      await expect(status()).resolves.toMatchObject({ active: { kind: 'builtin' } })
+      await expect(change()).resolves.toEqual({ ok: true, active })
+      const userDir = install ? mocks.commit.mock.calls[0][0] : 'user-existing'
+      expect(loader.readSdkPointer(mocks.userData).userDir).toBe(userDir)
+      expect(loader.readSdkSelection(mocks.userData)).toEqual({ kind: 'user', userDir })
+      await expect(status()).resolves.toMatchObject({ active })
+      expect(manager.isInstalling()).toBe(false)
+      expect(mocks.stopWorker).toHaveBeenCalledTimes(2)
+      expect(mocks.rollback).not.toHaveBeenCalled()
+      expect(mocks.switchTo.mock.calls).toEqual(install ? [] : [[{ kind: 'user' }]])
+      expect(mocks.cleanup).toHaveBeenCalledOnce()
+      expect(mocks.sendEvent.mock.calls).toEqual(install
+        ? [[win, { type: 'sdk-install-progress', version: active.version, line: expect.any(String) }], [win, done], changed]
+        : [changed])
+      expect(warn.mock.calls).toEqual([[stopWarning]])
+      const [cwd] = mocks.startWorker.mock.calls[0] as [string]
+      expect(cwd.startsWith(join(tmpdir(), 'pi-sdk-verify-'))).toBe(true)
+      expect(existsSync(cwd)).toBe(false)
+      await expect(change()).resolves.toEqual({ ok: true, active })
+      expect(existsSync(mocks.startWorker.mock.calls[1][0])).toBe(false)
+    } finally {
+      manager.invalidateSdkManagerCaches()
+      rmSync(mocks.userData, { recursive: true, force: true })
+    }
+  })
+
+  it.each(['restart', 'probe', 'rollback'])('preserves %s failure and rollback despite cleanup failures', async (stage) => {
+    const previous = { kind: 'user', userDir: 'user-old' }
+    mocks.readSdkSelection.mockReturnValue(previous)
+    if (stage === 'restart') {
+      mocks.stopWorker.mockRejectedValueOnce(new Error('restart failed'))
+    } else {
+      mocks.stopWorker.mockResolvedValueOnce(undefined)
+      mocks.probe.mockRejectedValueOnce(new Error('probe failed'))
+      if (stage === 'rollback') mocks.probe.mockRejectedValueOnce(new Error('rollback failed'))
+    }
+    mocks.stopWorker.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('private stop detail'))
+    if (install) mocks.finalizeVersionInstall.mockImplementationOnce(() => { throw new Error('private finalize detail') })
+    const error = stage === 'rollback'
+      ? '目标失败: probe failed；回滚失败: rollback failed'
+      : `目标失败: ${stage} failed；已回滚到 user`
+    await expect(change()).resolves.toEqual({ ok: false, error })
+    expect(mocks.commit).not.toHaveBeenCalled()
+    expect(mocks.switchTo.mock.calls).toEqual(install ? [] : [[{ kind: 'user' }], [previous]])
+    expect(mocks.rollback.mock.calls).toEqual(install ? [[previous]] : [])
+    expect(mocks.probe).toHaveBeenCalledTimes(stage === 'restart' ? 1 : 2)
+    expect(mocks.cleanup).not.toHaveBeenCalled()
+    expect(mocks.sendEvent.mock.calls).toEqual(install ? [[win, { ...done, error }]] : [])
+    expect(warn.mock.calls).toEqual(install ? [[finalizeWarning], [stopWarning]] : [[stopWarning]])
+    const [cwd] = mocks.startWorker.mock.calls[0] as [string]
+    expect(cwd.startsWith(join(tmpdir(), 'pi-sdk-verify-'))).toBe(true)
+    expect(existsSync(cwd)).toBe(false)
+    await expect(change()).resolves.toEqual({ ok: true, active })
+    expect(existsSync(mocks.startWorker.mock.calls.at(-1)![0])).toBe(false)
+  })
+
+  it('reports success and warns without paths when removing the verification directory fails', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'pi-rm-test-'))
+    for (const key of ['TMPDIR', 'TEMP', 'TMP']) vi.stubEnv(key, root)
+    vi.mocked(rmSync).mockImplementationOnce((path) => { throw new Error(`denied: ${path}`) })
+    try {
+      await expect(change()).resolves.toEqual({ ok: true, active })
+      expect(warn.mock.calls).toEqual([[removeWarning]])
+      expect(mocks.sendEvent.mock.calls).toEqual(install ? [[win, done], changed] : [changed])
+      expect(existsSync(mocks.startWorker.mock.calls[0][0])).toBe(true)
+      await expect(change()).resolves.toEqual({ ok: true, active })
+      expect(existsSync(mocks.startWorker.mock.calls[1][0])).toBe(false)
+    } finally {
+      vi.unstubAllEnvs()
+      vi.mocked(rmSync).mockReset()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  if (install) it('still removes the verification cwd and releases the guard if finalization throws after commit', async () => {
+    mocks.finalizeVersionInstall.mockImplementationOnce(() => { throw new Error('private finalize detail') })
+    await expect(change()).resolves.toEqual({ ok: true, active })
+    expect(mocks.commit).toHaveBeenCalledWith('user-new')
+    expect(warn.mock.calls).toEqual([[finalizeWarning]])
+    expect(mocks.sendEvent.mock.calls).toEqual([[win, done], changed])
+    expect(existsSync(mocks.startWorker.mock.calls[0][0])).toBe(false)
+    await expect(change()).resolves.toEqual({ ok: true, active })
+  })
+
+  it('releases the runtime and pending install when temp creation fails', async () => {
+    const missing = mkdtempSync(join(tmpdir(), 'pi-missing-tmp-'))
+    rmSync(missing, { recursive: true })
+    try {
+      for (const key of ['TMPDIR', 'TEMP', 'TMP']) vi.stubEnv(key, missing)
+      await expect(change()).resolves.toMatchObject({ ok: false, error: expect.stringContaining('ENOENT') })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    expect(mocks.switchTo).not.toHaveBeenCalled()
+    expect(mocks.confirmSdkSelection).not.toHaveBeenCalled()
+    expect(mocks.cleanup).not.toHaveBeenCalled()
+    expect(mocks.sendEvent.mock.calls).toEqual(install ? [[win, { ...done, error: expect.stringContaining('ENOENT') }]] : [])
+    if (install) expect(mocks.finalizeVersionInstall).toHaveBeenCalledWith('user-new')
+    await expect(change()).resolves.toMatchObject({ ok: true })
+  })
+
+  it('preserves a pre-existing workspace even with a verification-like name', async () => {
+    mocks.cwd = mkdtempSync(join(tmpdir(), 'pi-sdk-verify-'))
+    try {
+      await expect(change()).resolves.toMatchObject({ ok: true })
+      expect(mocks.startWorker).toHaveBeenCalledWith(mocks.cwd)
+      expect(existsSync(mocks.cwd)).toBe(true)
+    } finally {
+      rmSync(mocks.cwd, { recursive: true, force: true })
+    }
   })
 })

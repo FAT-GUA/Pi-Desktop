@@ -459,27 +459,27 @@ function ThemeLivePreviewCard({
   const r = configured.radius ?? 10
   const isDark = variant === 'dark'
 
-  const backdropCss = (() => {
+  const backdropImage = (() => {
     if (backdrop === 'aurora') {
       return isDark
-        ? 'radial-gradient(circle at 20% 20%, rgba(64,148,184,0.45), transparent 60%), radial-gradient(circle at 80% 75%, rgba(84,98,176,0.38), transparent 60%), ' + frame
-        : 'radial-gradient(circle at 20% 20%, rgba(125,196,228,0.45), transparent 60%), radial-gradient(circle at 80% 75%, rgba(180,192,235,0.38), transparent 60%), ' + frame
+        ? 'radial-gradient(circle at 20% 20%, rgba(64,148,184,0.45), transparent 60%), radial-gradient(circle at 80% 75%, rgba(84,98,176,0.38), transparent 60%)'
+        : 'radial-gradient(circle at 20% 20%, rgba(125,196,228,0.45), transparent 60%), radial-gradient(circle at 80% 75%, rgba(180,192,235,0.38), transparent 60%)'
     }
     if (backdrop === 'ambient') {
       return isDark
-        ? 'radial-gradient(circle at 22% 24%, rgba(44,98,112,0.42), transparent 65%), radial-gradient(circle at 75% 84%, rgba(56,74,118,0.35), transparent 65%), ' + frame
-        : 'radial-gradient(circle at 22% 24%, rgba(168,212,206,0.4), transparent 65%), radial-gradient(circle at 75% 84%, rgba(236,214,194,0.38), transparent 65%), ' + frame
+        ? 'radial-gradient(circle at 22% 24%, rgba(44,98,112,0.42), transparent 65%), radial-gradient(circle at 75% 84%, rgba(56,74,118,0.35), transparent 65%)'
+        : 'radial-gradient(circle at 22% 24%, rgba(168,212,206,0.4), transparent 65%), radial-gradient(circle at 75% 84%, rgba(236,214,194,0.38), transparent 65%)'
     }
     if (backdrop === 'mesh') {
-      return `radial-gradient(circle at 22% 22%, ${accent}38, transparent 62%), radial-gradient(circle at 82% 78%, ${accent}26, transparent 62%), ${frame}`
+      return `radial-gradient(circle at 22% 22%, ${accent}38, transparent 62%), radial-gradient(circle at 82% 78%, ${accent}26, transparent 62%)`
     }
     if (backdrop === 'dots') {
-      return `radial-gradient(${mutedInk}40 1px, transparent 1px), ${frame}`
+      return `radial-gradient(${mutedInk}40 1px, transparent 1px)`
     }
     if (backdrop === 'grid') {
-      return `linear-gradient(to right, ${mutedInk}22 1px, transparent 1px), linear-gradient(to bottom, ${mutedInk}22 1px, transparent 1px), ${frame}`
+      return `linear-gradient(to right, ${mutedInk}22 1px, transparent 1px), linear-gradient(to bottom, ${mutedInk}22 1px, transparent 1px)`
     }
-    return frame
+    return 'none'
   })()
 
   const composerBg =
@@ -512,7 +512,8 @@ function ThemeLivePreviewCard({
           aria-hidden
           className="relative flex h-[132px] w-full overflow-hidden rounded-xl border"
           style={{
-            background: backdropCss,
+            backgroundColor: frame,
+            backgroundImage: backdropImage,
             backgroundSize: backdrop === 'dots' ? '10px 10px' : backdrop === 'grid' ? '14px 14px' : undefined,
             borderColor: border,
             padding: frameStyle === 'island' ? '6px' : '0',

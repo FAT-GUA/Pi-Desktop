@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ArrowRight, Check, Plus } from '@renderer/components/icons'
+import { ArrowRight, Check, Plus, Search } from '@renderer/components/icons'
 import { ConfirmDialog } from '@renderer/features/settings/confirm-dialog'
 import { ShellPopover } from '@renderer/features/shell/shell-popover'
 import { activateWorkspace } from '@renderer/lib/activate-workspace'
@@ -121,23 +121,26 @@ function BranchList({
 
   return (
     <div className="branch-picker flex flex-col gap-0.5">
-      <input
-        ref={inputRef}
-        value={query}
-        placeholder={creating ? t('common:branches.newPlaceholder') : t('common:branches.search')}
-        aria-label={creating ? t('common:branches.new') : t('common:branches.search')}
-        className="mb-1 h-8 w-full rounded-md border border-border bg-transparent px-2.5 text-[12.5px] text-foreground outline-none placeholder:text-foreground-tertiary focus:border-[var(--focus-border)]"
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter') return
-          if (creating && query.trim()) onCreate(query.trim())
-          else if (!creating && first) {
-            const otherWt = Boolean(first.worktree && !workspacePathsEqual(first.worktree, cwd))
-            if (otherWt && first.worktree) onJumpWorktree(first.worktree)
-            else onPick(first)
-          }
-        }}
-      />
+      <div className="app-search-box mb-1">
+        <Search className="app-search-icon" aria-hidden />
+        <input
+          ref={inputRef}
+          value={query}
+          placeholder={creating ? t('common:branches.newPlaceholder') : t('common:branches.search')}
+          aria-label={creating ? t('common:branches.new') : t('common:branches.search')}
+          className="app-search-field"
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            if (creating && query.trim()) onCreate(query.trim())
+            else if (!creating && first) {
+              const otherWt = Boolean(first.worktree && !workspacePathsEqual(first.worktree, cwd))
+              if (otherWt && first.worktree) onJumpWorktree(first.worktree)
+              else onPick(first)
+            }
+          }}
+        />
+      </div>
       {creating ? (
         <p className="px-1 pb-1 text-[11.5px] text-foreground-tertiary">
           {t('common:branches.newHint', { from: activeHeadLabel })}

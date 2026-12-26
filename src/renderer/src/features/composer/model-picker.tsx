@@ -283,8 +283,8 @@ export function ModelPicker() {
       onClose={() => setOpen(false)}
     >
       <div className="border-b border-border/50 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50" />
+        <div className="app-search-box">
+          <Search className="app-search-icon" aria-hidden />
           <input
             autoFocus
             value={query}
@@ -292,7 +292,7 @@ export function ModelPicker() {
             onKeyDown={onSearchKeyDown}
             placeholder={t('composer:searchModelPlaceholder')}
             aria-label={t('composer:searchModelPlaceholder')}
-            className="flex-1 bg-transparent text-[12px] outline-none placeholder:text-muted-foreground/40"
+            className="app-search-field"
           />
         </div>
       </div>

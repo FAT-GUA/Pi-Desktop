@@ -132,6 +132,23 @@ describe('ProjectSidebar folder list stability', () => {
     expect(trees[1] || '').not.toContain('A的会话')
   })
 
+  it('does not cache a non-empty list under a new folder until its owner matches', async () => {
+    useUIStore.setState({
+      sessionsWorkspace: '/proj/A',
+      sessions: [{ sessionId: 'a1', title: 'Only in A', updatedAt: 1, modelId: 'm' }],
+    })
+    const { container } = render(<ProjectSidebar onOpenProject={() => {}} openProjectLabel="Open" />)
+    await waitFor(() => expect(projectOpen(container, '/proj/A')).toBe('true'))
+    // A workspace update can reach subscribers before the new list is published.
+    act(() => useUIStore.setState({ currentWorkspace: '/proj/B' }))
+    await waitFor(() => expect(projectOpen(container, '/proj/B')).toBe('true'))
+    const folder = container.querySelector('[data-workspace="/proj/B"]')
+    expect(folder).not.toHaveTextContent('Only in A')
+    expect(container.querySelector('[data-workspace="/proj/A"]')).toHaveTextContent('Only in A')
+    act(() => useUIStore.getState().setSessions([{ sessionId: 'b1', title: 'Only in B', updatedAt: 2, modelId: 'm' }], '/proj/B'))
+    expect(folder).toHaveTextContent('Only in B')
+  })
+
   it('shows the cached session list immediately on switch instead of 加载中 while re-fetching', async () => {
     const { container } = render(<ProjectSidebar onOpenProject={() => {}} openProjectLabel="打开" />)
     await act(async () => {

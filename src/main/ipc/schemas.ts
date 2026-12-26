@@ -14,7 +14,7 @@ import {
 import { ICON_THEMES } from '../../../packages/shared/icon-theme.ts'
 import { TIMELINE_USER_MESSAGE_STYLES } from '../../../packages/shared/timeline-settings.ts'
 import { normalizeUiCustomization } from '../../../packages/shared/ui-customization.ts'
-import { normalizeSessionAutoArchiveDays, SESSION_AUTO_ARCHIVE_DAYS } from '../../../packages/shared/session-archive.ts'
+import { normalizeSessionAutoArchiveDays } from '../../../packages/shared/session-archive.ts'
 
 export const shellOpenPathSchema = z.object({
   path: z.string(),
@@ -124,6 +124,7 @@ export const sessionArchivedDeleteSchema = z.object({
 })
 
 export const sessionArchivedScanSchema = z.object({
+  refresh: z.boolean().optional(),
   activeSessionFile: z.string().optional(),
   runningSessionFiles: z.array(z.string()).optional(),
 })
@@ -287,6 +288,8 @@ const backgroundImageSchema = z
   })
   .strict()
 
+const sessionAutoArchiveDaysSchema = z.number().refine((days) => normalizeSessionAutoArchiveDays(days) === days)
+
 const settingsValueSchemas: Record<string, z.ZodTypeAny> = {
   theme: z.enum(['light', 'dark', 'system']),
   iconTheme: z.enum(ICON_THEMES),
@@ -303,6 +306,7 @@ const settingsValueSchemas: Record<string, z.ZodTypeAny> = {
     })
     .strict(),
   language: z.enum(['zh', 'en', 'ru', 'ja']),
+  closeToTray: z.boolean(),
   currentProject: z.string().nullable(),
   recentProjects: z.array(z.string()),
   recentProjectsFixedOrder: z.boolean(),
@@ -321,6 +325,7 @@ const settingsValueSchemas: Record<string, z.ZodTypeAny> = {
   completionNotificationOnlyWhenUnfocused: z.boolean(),
   completionNotificationDndUntil: z.number().nullable(),
   completionNotificationDelivery: z.enum(['auto', 'custom', 'system']),
+  sessionAutoArchivePinned: z.boolean(),
   maxSessionWorkers: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   sessionWorkerIdleTimeoutMinutes: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   timelineMaxAutoExpandedTools: z.number().int().min(0).max(50),
@@ -361,12 +366,11 @@ const settingsValueSchemas: Record<string, z.ZodTypeAny> = {
   disabledProviders: z.array(z.string().max(256)).max(500),
   disabledModels: z.array(z.string().max(512)).max(5000),
   addedProviderModels: z.record(z.array(z.string().max(512)).max(2000)),
-  sessionAutoArchiveDays: z.union([
-    z.literal(0),
-    z.literal(7),
-    z.literal(14),
-    z.literal(30),
-  ]).transform((v) => normalizeSessionAutoArchiveDays(v)),
+  sessionAutoArchiveDays: sessionAutoArchiveDaysSchema,
+  sessionAutoArchivePolicy: z.object({
+    days: sessionAutoArchiveDaysSchema,
+    includePinned: z.boolean(),
+  }).strict(),
   hiddenWorktrees: z.array(z.string()),
   extensionOverrides: z.record(z.boolean()),
   skillOverrides: z.record(z.boolean()),

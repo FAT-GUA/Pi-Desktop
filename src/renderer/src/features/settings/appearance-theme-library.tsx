@@ -20,7 +20,6 @@ import {
   ChevronRight,
   CloudDownload,
   Plus,
-  Sparkles,
   Trash2,
   Upload,
 } from '@renderer/components/icons'

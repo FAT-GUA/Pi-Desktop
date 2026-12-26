@@ -1,49 +1,53 @@
-import { useCallback, useEffect, useState, type MutableRefObject, type RefObject } from 'react'
+import { memo, useEffect, useState, type MutableRefObject, type RefObject } from 'react'
 import { ChevronDown } from '@renderer/components/icons'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@renderer/lib/utils'
 import { isTimelineNearBottom } from './timeline-follow-scroll'
 import { requestTimelineBottomAnchor } from './timeline-bottom-anchor'
 
-export function TimelineBottomAnchorButton({
+export const TimelineBottomAnchorButton = memo(function TimelineBottomAnchorButton({
   scrollRef,
   followLiveRef,
-  deps,
+  contentRef,
 }: {
   scrollRef: RefObject<HTMLDivElement | null>
   followLiveRef: MutableRefObject<boolean>
-  deps: unknown[]
-  /** @deprecated kept for call-site compat; icon-only button */
-  streaming?: boolean
+  contentRef: RefObject<HTMLDivElement | null>
 }) {
   const { t } = useTranslation()
   const [show, setShow] = useState(false)
 
-  const sync = useCallback(() => {
-    const el = scrollRef.current
-    if (!el) {
-      setShow(false)
-      return
+  useEffect(() => {
+    // Timeline bridges native scroll, programmatic jumps and viewport resize.
+    // Content can grow without any of those (e.g. streaming while detached).
+    let frame: number | null = null
+    let confirming = false
+    const schedule = () => {
+      if (frame != null) return
+      frame = requestAnimationFrame(() => {
+        frame = null
+        const el = scrollRef.current
+        const away = !!el && !isTimelineNearBottom(el)
+        // Session entry and jump-to-bottom pin on the next frame. Don't flash
+        // the button before that write, but still handle a genuine resize.
+        if (away && followLiveRef.current && !confirming) {
+          confirming = true
+          schedule()
+          return
+        }
+        confirming = false
+        setShow(away)
+      })
     }
-    // Show whenever user is not near bottom (reading history / mid-scroll)
-    setShow(!isTimelineNearBottom(el))
-  }, [scrollRef])
-
-  useEffect(() => {
-    sync()
-  }, [sync, ...deps])
-
-  useEffect(() => {
-    const onScroll = () => sync()
-    window.addEventListener('timeline-scroll', onScroll)
-    // Also bind the real scrollport — more reliable than the bridged event alone
-    const el = scrollRef.current
-    el?.addEventListener('scroll', onScroll, { passive: true })
+    const observer = new ResizeObserver(schedule)
+    if (contentRef.current) observer.observe(contentRef.current)
+    window.addEventListener('timeline-scroll', schedule)
     return () => {
-      window.removeEventListener('timeline-scroll', onScroll)
-      el?.removeEventListener('scroll', onScroll)
+      window.removeEventListener('timeline-scroll', schedule)
+      observer.disconnect()
+      if (frame != null) cancelAnimationFrame(frame)
     }
-  }, [sync, scrollRef, ...deps])
+  }, [scrollRef, contentRef, followLiveRef])
 
   if (!show) return null
 
@@ -72,4 +76,4 @@ export function TimelineBottomAnchorButton({
       <ChevronDown className="h-4 w-4" />
     </button>
   )
-}
+})

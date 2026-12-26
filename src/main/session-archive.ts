@@ -2,6 +2,8 @@ import { rm, stat } from 'node:fs/promises'
 import { statSync } from 'node:fs'
 import { basename } from 'node:path'
 import { configStore } from './config-store'
+import { currentVisibleSessionFile } from './completion-notification-events'
+import { workerManager } from './worker-manager'
 import { normalizeSessionFileKey } from '@shared/session-file-key'
 import { uniqueWorkspacePaths } from '@shared/workspace-path'
 import { sessionPreviewText } from '@shared/session-preview-text'
@@ -15,8 +17,7 @@ import type {
 } from '@shared/session-archive'
 import { normalizeSessionAutoArchiveDays } from '@shared/session-archive'
 import type { SessionOnDiskRow } from './ipc/sdk-session'
-import { discoverSessionProjects } from './session-project-discovery'
-import { clearSessionProjectDiscoveryCache } from './session-project-discovery'
+import { clearSessionProjectDiscoveryCache, discoverSessionProjects } from './session-project-discovery'
 import { filterProjectsWithVisibleSessions } from './session-project-visibility'
 import { workspacePathsEqual } from '@shared/workspace-path'
 import { nextRecentProjects } from './recent-projects'
@@ -35,6 +36,7 @@ export interface ArchiveSessionInput {
 export interface ArchiveScanOptions {
   activeSessionFile?: string
   runningSessionFiles?: string[]
+  refresh?: boolean
 }
 
 function keyOf(file: string | null | undefined): string {
@@ -152,8 +154,6 @@ export function archiveSessionsBatch(inputs: ArchiveSessionInput[]): ArchivedSes
   }
   if (pinMetaChanged) configStore.set('pinnedSessionMeta', pinMeta)
 
-  clearSessionProjectDiscoveryCache()
-
   // One visibility pass for every touched project: remove all-archived projects from the list.
   if (touchedProjects.size > 0) {
     const all = [...touchedProjects]
@@ -194,42 +194,36 @@ export function restoreSessionsBatch(sessionFiles: string[]): RestoreSessionsRes
   const archived = configStore.get('archivedSessions') || []
   const metaMap = { ...(configStore.get('archivedSessionMeta') || {}) }
   const restoredAtMap = { ...(configStore.get('sessionArchiveRestoredAt') || {}) }
+  const archivedByKey = new Map<string, string>()
+  const nextArchived = archived.filter((file) => {
+    const key = keyOf(file)
+    if (!keys.has(key)) return true
+    if (!archivedByKey.has(key)) archivedByKey.set(key, file)
+    return false
+  })
   const metaByKey = new Map<string, ArchivedSessionMeta>()
   for (const [k, meta] of Object.entries(metaMap)) {
-    metaByKey.set(keyOf(k), meta)
-    if (meta?.sessionFile) metaByKey.set(keyOf(meta.sessionFile), meta)
+    // Metadata-only entries also appear in listArchivedSessions. Prefer the actual
+    // filename to a legacy lowercased index key on case-sensitive filesystems.
+    const key = keyOf(meta?.sessionFile || k)
+    if (!keys.has(key)) continue
+    metaByKey.set(key, meta)
+    delete metaMap[k]
   }
   const restoredFiles: string[] = []
   const workspacePaths = new Set<string>()
-  let changed = false
   const now = Date.now()
-
   for (const key of keys) {
     const meta = metaByKey.get(key)
-    const matchesFile = (file: string) => keys.has(keyOf(file))
-    const sample = archived.find((item) => matchesFile(item))
-    // Only sessions that were actually archived get the restore grace timestamp.
-    if (!meta && !sample) continue
+    const file = meta?.sessionFile || archivedByKey.get(key)
+    if (!file) continue
+    restoredFiles.push(file)
     if (meta?.workspacePath) workspacePaths.add(meta.workspacePath)
     restoredAtMap[key] = now
-    if (sample) restoredFiles.push(meta?.sessionFile || sample)
-    else if (meta?.sessionFile) restoredFiles.push(meta.sessionFile)
   }
-  // Remove matching entries from the meta map by either key or sessionFile.
-  for (const k of Object.keys(metaMap)) {
-    if (keys.has(keyOf(k)) || keys.has(keyOf(metaMap[k]?.sessionFile))) {
-      delete metaMap[k]
-      changed = true
-    }
-  }
-  const nextArchived = archived.filter((item) => !keys.has(keyOf(item)))
-  if (nextArchived.length !== archived.length) changed = true
-
-  if (changed) {
-    configStore.set('archivedSessions', nextArchived)
-    configStore.set('archivedSessionMeta', metaMap)
-    clearSessionProjectDiscoveryCache()
-  }
+  if (!restoredFiles.length) return { restored: [], changed: false }
+  if (archivedByKey.size) configStore.set('archivedSessions', nextArchived)
+  if (metaByKey.size) configStore.set('archivedSessionMeta', metaMap)
   configStore.set('sessionArchiveRestoredAt', restoredAtMap)
 
   // Bring projects back into the sidebar (single write) when any restored session belongs to them.
@@ -253,7 +247,7 @@ export function restoreSessionsBatch(sessionFiles: string[]): RestoreSessionsRes
     const prevHidden = configStore.get('hiddenWorktrees') || []
     if (hidden.length !== prevHidden.length) configStore.set('hiddenWorktrees', hidden)
   }
-  return { restored: restoredFiles, changed }
+  return { restored: restoredFiles, changed: true }
 }
 
 export function restoreSession(sessionFile: string): boolean {
@@ -389,32 +383,48 @@ function rowTitle(row: SessionOnDiskRow): string {
   )
 }
 
-let scanning = false
+function autoArchiveDays(): SessionAutoArchiveDays {
+  return normalizeSessionAutoArchiveDays(configStore.get('sessionAutoArchiveDays'))
+}
+
+function autoArchivePinned(): boolean {
+  return configStore.get('sessionAutoArchivePinned') === true
+}
+
+type ScanRequest = { skip: Set<string>; refresh: boolean }
+let scanning: { request: ScanRequest; result: Promise<ArchivedSessionEntry[]> } | null = null
 
 export async function scanAutoArchive(options: ArchiveScanOptions = {}): Promise<ArchivedSessionEntry[]> {
-  const days: SessionAutoArchiveDays = normalizeSessionAutoArchiveDays(configStore.get('sessionAutoArchiveDays'))
-  if (!days || scanning) return []
-  scanning = true
-  try {
+  const days = autoArchiveDays()
+  if (!days) return []
+  const request = scanning?.request ?? { skip: new Set<string>(), refresh: false }
+  for (const file of [options.activeSessionFile, ...(options.runningSessionFiles || [])]) {
+    if (file) request.skip.add(keyOf(file))
+  }
+  request.refresh ||= options.refresh === true
+  if (scanning) return scanning.result
+  // Only share the enumeration and commit. A new threshold may arrive while
+  // listArchivedSessions is still checking files for the previous response.
+  const result = runAutoArchiveScan(request, days)
+    .finally(() => { scanning = null })
+    .then((changed) => changed ? listArchivedSessions() : [])
+  scanning = { request, result }
+  return result
+}
+
+async function runAutoArchiveScan(request: ScanRequest, days: SessionAutoArchiveDays): Promise<boolean> {
+  while (days) {
+    const refresh = request.refresh
     // Scan every project the sidebar can show: registered recents, the current project,
     // and projects discovered from ~/.pi/agent/sessions (auto-loaded, never manually added).
-    const discovered = await discoverSessionProjects(true).catch(() => [] as string[])
+    const discovered = await discoverSessionProjects(refresh).catch(() => [] as string[])
     const projects = uniqueWorkspacePaths(
       [configStore.get('currentProject'), ...(configStore.get('recentProjects') || []), ...discovered].filter(
         (p): p is string => typeof p === 'string' && p.trim().length > 0,
       ),
     )
-    const pinned = new Set((configStore.get('pinnedSessions') || []).map(keyOf).filter(Boolean))
-    const archived = archivedKeySet()
-    const skip = new Set(
-      [options.activeSessionFile, ...(options.runningSessionFiles || [])]
-        .map(keyOf)
-        .filter(Boolean),
-    )
-    const cutoff = Date.now() - days * 86_400_000
-    const archivedNow: string[] = []
-    const pending: ArchiveSessionInput[] = []
-    const restoredAt = configStore.get('sessionArchiveRestoredAt') || {}
+    // Reuse only the folder names, never cached activity timestamps for archive decisions.
+    if (projects.length) await sessionPreviewProcess.invalidateListSessions()
     // Fetch project session lists with bounded concurrency (each is a round trip to the
     // session-preview process); sequential fetching over ~50 projects took ~700ms.
     const rowsByProject: SessionOnDiskRow[][] = projects.map(() => [])
@@ -429,13 +439,29 @@ export async function scanAutoArchive(options: ArchiveScanOptions = {}): Promise
       }
     }
     await Promise.all(Array.from({ length: Math.min(8, projects.length) }, () => fetchWorker()))
+    // A settings change or a manual refresh can supersede the in-flight enumeration.
+    const latestDays = autoArchiveDays()
+    if (days !== latestDays || refresh !== request.refresh) {
+      days = latestDays
+      continue
+    }
+    const cutoff = Date.now() - days * 86_400_000
+    const pending: ArchiveSessionInput[] = []
+    const skip = new Set(request.skip)
+    skip.add(keyOf(currentVisibleSessionFile()))
+    for (const slot of workerManager.listSessionRuntime()) {
+      if (slot.running) skip.add(keyOf(slot.sessionFile))
+    }
+    const pinned = new Set((configStore.get('pinnedSessions') || []).map(keyOf).filter(Boolean))
+    const archived = archivedKeySet()
+    const restoredAt = configStore.get('sessionArchiveRestoredAt') || {}
     for (let projectIndex = 0; projectIndex < projects.length; projectIndex++) {
       const project = projects[projectIndex]
       const rows = rowsByProject[projectIndex]
       for (const row of rows) {
         if (!row.path || !row.id) continue
         const key = keyOf(row.path)
-        if (!key || pinned.has(key) || archived.has(key) || skip.has(key)) continue
+        if (!key || (!autoArchivePinned() && pinned.has(key)) || archived.has(key) || skip.has(key)) continue
         if (!Number.isFinite(row.messageCount ?? NaN) || (row.messageCount ?? 0) <= 0) continue
         const modified = rowTime(row)
         if (!modified) continue
@@ -454,13 +480,20 @@ export async function scanAutoArchive(options: ArchiveScanOptions = {}): Promise
           messageCount: row.messageCount,
         })
         archived.add(key)
-        archivedNow.push(key)
       }
     }
-    if (pending.length > 0) archiveSessionsBatch(pending)
-    if (archivedNow.length === 0) return []
-    return listArchivedSessions()
-  } finally {
-    scanning = false
+    if (!pending.length) return false
+    // Re-read pin state immediately before the config write. A pin added while the
+    // session lists were loading must still protect the session unless the opt-in is on.
+    if (!autoArchivePinned()) {
+      const latestPinned = new Set((configStore.get('pinnedSessions') || []).map(keyOf).filter(Boolean))
+      for (let i = pending.length - 1; i >= 0; i--) {
+        if (latestPinned.has(keyOf(pending[i].sessionFile))) pending.splice(i, 1)
+      }
+    }
+    if (!pending.length) return false
+    archiveSessionsBatch(pending)
+    return true
   }
+  return false
 }

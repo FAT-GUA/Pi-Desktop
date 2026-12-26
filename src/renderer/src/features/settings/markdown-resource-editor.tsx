@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { History, Eye, FileCode } from '@renderer/components/icons'
@@ -6,7 +6,7 @@ import { cn } from '@renderer/lib/utils'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import MarkdownView from '@renderer/features/timeline/markdown-view'
 import { useSettingsDirtySlice } from '@renderer/features/settings/use-settings-dirty-slice'
-import { notifySettingsDirtyChanged } from '@renderer/features/settings/settings-dirty-registry'
+import { useSettingsPageActiveRef } from './settings-shell'
 import { useEscapeClose } from '@renderer/hooks/use-escape-close'
 
 type Revision = { id: string; at: number; label: string; hash: string }
@@ -63,89 +63,86 @@ export function MarkdownResourceEditor({
   title,
   onSaved,
   readOnly = false,
+  active = true,
 }: {
   path: string | null
   title: string
   onSaved?: () => void
   readOnly?: boolean
+  active?: boolean
 }) {
   const { t } = useTranslation()
   const [content, setContent] = useState('')
   const [loadedPath, setLoadedPath] = useState<string | null>(null)
   const [revisions, setRevisions] = useState<Revision[]>([])
-  const [tab, setTab] = useState<'edit' | 'preview' | 'split'>('split')
-  const [dirty, setDirty] = useState(false)
+  const [tab, setTab] = useState<'edit' | 'preview' | 'split'>(readOnly ? 'preview' : 'split')
+  const [saving, setSaving] = useState(false)
+  const [restoring, setRestoring] = useState(false)
   const [savedContent, setSavedContent] = useState('')
-
-  const markDirty = (v: boolean) => {
-    setDirty(v)
-    notifySettingsDirtyChanged()
-  }
+  const dirty = content !== savedContent
+  const activeRef = useSettingsPageActiveRef(active)
 
   useSettingsDirtySlice({
     id: 'prompts-editor',
+    retainWhileClean: saving || restoring,
+    setSaving,
     label: t('settings:prompts.title'),
-    isDirty: () => dirty && !readOnly && !!loadedPath,
+    isDirty: () => dirty && !restoring && !readOnly && !!loadedPath,
     commit: async () => {
       if (!loadedPath || readOnly || !dirty) return
       const res = await ipcClient.invoke('resource.write', { path: loadedPath, content })
       if (!res?.ok) throw new Error(res?.error || t('common:saveFailed'))
       setRevisions(res.revisions || [])
       setSavedContent(content)
-      markDirty(false)
-      onSaved?.()
+      if (activeRef.current) onSaved?.()
     },
     discard: () => {
       if (!loadedPath) return
       setContent(savedContent)
-      markDirty(false)
     },
   })
 
-  const load = useCallback(async (p: string) => {
-    const res = await ipcClient.invoke('resource.read', { path: p })
-    if (res?.error) {
-      toast.error(res.error)
-      return
-    }
-    const text = res.content || ''
-    setContent(text)
-    setSavedContent(text)
-    setLoadedPath(res.path || p)
-    setRevisions(res.revisions || [])
-    markDirty(false)
-  }, [])
-
   useEffect(() => {
-    if (readOnly) setTab('preview')
-  }, [readOnly, path])
-
-  useEffect(() => {
-    if (path) void load(path)
-    else {
-      setContent('')
-      setLoadedPath(null)
-      setRevisions([])
-      markDirty(false)
-      setSavedContent('')
-    }
-  }, [path, load])
+    if (!path || !activeRef.current) return
+    let cancelled = false
+    void ipcClient.invoke('resource.read', { path }).then((res) => {
+      if (cancelled || !activeRef.current) return
+      if (res?.error) {
+        toast.error(res.error)
+        return
+      }
+      const text = res.content || ''
+      setContent(text)
+      setSavedContent(text)
+      setLoadedPath(res.path || path)
+      setRevisions(res.revisions || [])
+    }).catch((error) => {
+      if (!cancelled && activeRef.current) toast.error(String(error))
+    })
+    return () => { cancelled = true }
+  }, [path])
 
   const restore = async (revisionId: string) => {
-    if (!loadedPath || readOnly) return
-    const res = await ipcClient.invoke('resource.restore', { path: loadedPath, revisionId })
-    if (!res?.ok) {
-      toast.error(res?.error || t('settings:prompts.restoreFailed'))
-      return
+    if (!loadedPath || readOnly || saving || restoring) return
+    setRestoring(true)
+    try {
+      const res = await ipcClient.invoke('resource.restore', { path: loadedPath, revisionId })
+      if (!res?.ok) throw new Error(res?.error || t('settings:prompts.restoreFailed'))
+      const restored = res.content || ''
+      setContent((latest) => latest === content ? restored : latest)
+      setRevisions(res.revisions || [])
+      setSavedContent(restored)
+      if (!activeRef.current) return
+      toast.success(t('settings:prompts.restored'))
+      onSaved?.()
+    } catch (error) {
+      if (activeRef.current) toast.error(error instanceof Error ? error.message : t('settings:prompts.restoreFailed'))
+    } finally {
+      setRestoring(false)
     }
-    setContent(res.content || '')
-    setRevisions(res.revisions || [])
-    setSavedContent(res.content || '')
-    markDirty(false)
-    toast.success(t('settings:prompts.restored'))
-    onSaved?.()
   }
 
+  if (!active) return null
   if (!path) {
     return (
       <div className="flex h-full min-h-[280px] items-center justify-center rounded-lg border border-dashed border-border/60 bg-muted/15 text-sm text-muted-foreground">
@@ -177,7 +174,7 @@ export function MarkdownResourceEditor({
               </button>
             ))}
           </div>
-          {!readOnly && revisions.length > 0 && (
+          {!readOnly && !saving && !restoring && revisions.length > 0 && (
             <RevisionMenu revisions={revisions} onRestore={(id) => void restore(id)} />
           )}
           {!readOnly && dirty && (
@@ -198,14 +195,13 @@ export function MarkdownResourceEditor({
               <FileCode className="h-3 w-3" strokeWidth={2} /> {t('settings:prompts.markdownSource')}
             </div>
             <textarea
-              readOnly={readOnly}
+              readOnly={readOnly || !loadedPath}
               className="min-h-0 flex-1 resize-none bg-transparent p-3 font-mono text-sm leading-relaxed text-foreground outline-none"
               value={content}
               spellCheck={false}
               onChange={(e) => {
                 if (readOnly) return
                 setContent(e.target.value)
-                markDirty(true)
               }}
             />
           </div>

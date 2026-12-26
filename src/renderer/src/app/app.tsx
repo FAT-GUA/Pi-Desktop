@@ -1,5 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { SHOW_CHAT_PAGE_EVENT } from '@renderer/lib/show-chat-page'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { hydrateBackgroundFromSettings } from '@renderer/lib/theme/background-layer'
 import { ErrorBoundary } from '@renderer/components/app/error-boundary'
@@ -83,21 +82,6 @@ import { TerminalDrawer, useTerminalShortcut } from '@renderer/features/terminal
 import { useTerminalStore } from '@renderer/features/terminal/terminal-store'
 import type { ForkSource } from '@renderer/lib/session-fork'
 
-function countUnifiedDiffLines(raw?: string, stagedRaw?: string): { additions: number; deletions: number } {
-  let additions = 0
-  let deletions = 0
-  for (const chunk of [raw, stagedRaw]) {
-    if (!chunk) continue
-    const lines = chunk.split('\n')
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]
-      if (line.startsWith('+') && !line.startsWith('+++')) additions++
-      else if (line.startsWith('-') && !line.startsWith('---')) deletions++
-    }
-  }
-  return { additions, deletions }
-}
-
 type View = 'main' | 'settings'
 
 const SettingsPage = lazy(() =>
@@ -144,11 +128,9 @@ export default function App() {
   const rightPanelHidden = useRightPanelHidden()
   const modelPickerOpen = useUIStore((s) => s.modelPickerOpen)
   const thinkingPickerOpen = useUIStore((s) => s.thinkingPickerOpen)
-  const rightPanelPrefs = useUIStore((s) => s.rightPanelPrefs)
   const rightPanelOrder = useUIStore((s) => s.rightPanelOrder)
   const applyRightPanelRuntime = useUIStore((s) => s.applyRightPanelRuntime)
   const rightPanelCatalog = useUIStore((s) => s.rightPanelCatalog)
-  const setWorkspace = useUIStore((s) => s.setWorkspace)
   const pendingExtensionConfig = useUIStore((s) => s.pendingExtensionConfig)
   const currentWorkspace = useUIStore((s) => s.currentWorkspace)
   const historySessionFile = useUIStore((s) => s.historySessionFile)
@@ -420,7 +402,7 @@ export default function App() {
       unsubExit()
       unsubNotify()
     }
-  }, [setWorkspace])
+  }, [])
 
   useEffect(() => {
     if (pendingExtensionConfig) {
@@ -472,16 +454,6 @@ export default function App() {
     const matched = sessions.find((s) => s.sessionId === currentSessionId)
     return matched?.title?.trim() || undefined
   }, [showHome, currentSessionId, sessions])
-
-  const gitDiffStat = useMemo(() => {
-    if (!gitData || gitData.isRepo === false) return null
-    const { additions, deletions } = countUnifiedDiffLines(gitData.raw, gitData.stagedRaw)
-    return {
-      files: gitData.files.length,
-      additions,
-      deletions,
-    }
-  }, [gitData])
 
   const handleReloadAll = async () => {
     if (sidebarReloading) return
@@ -549,7 +521,6 @@ export default function App() {
         style={{ background: 'var(--surface-frame)' }}
       >
         <ImmersiveChrome
-          projectName={projectName}
           onOpenSettings={() => setView('settings')}
           onReloadAll={() => void handleReloadAll()}
           reloading={sidebarReloading}
@@ -575,7 +546,6 @@ export default function App() {
                       projectName={projectName}
                       sessionTitle={activeSessionTitle}
                       gitBranch={gitData?.isRepo !== false ? gitData?.branch : undefined}
-                      gitDiffStat={gitDiffStat}
                       isHome={showHome}
                       onForkCurrent={
                         currentSessionId && historySessionFile && currentWorkspace

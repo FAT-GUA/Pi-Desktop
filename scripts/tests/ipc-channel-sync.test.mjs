@@ -55,7 +55,10 @@ describe('IPC channel sync', () => {
   })
 
   it('every registerHandler channel is in allowlist', () => {
-    const allow = new Set(extractAllowlist())
+    const channels = extractAllowlist()
+    const duplicates = channels.filter((ch, i) => channels.indexOf(ch) !== i)
+    assert.deepEqual(duplicates, [], `duplicate allowlist channels: ${duplicates.join(', ')}`)
+    const allow = new Set(channels)
     const reg = extractRegistered()
     const extra = reg.filter((ch) => !allow.has(ch))
     assert.deepEqual(

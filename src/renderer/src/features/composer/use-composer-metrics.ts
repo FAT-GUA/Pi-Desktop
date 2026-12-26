@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { lookupContextWindow } from '@renderer/lib/model-context-window'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { formatTokens, estTokensFromChars } from '@renderer/lib/format-tokens'
@@ -45,29 +45,65 @@ function estimateUpdatedTokens(previous: TokenEstimateCacheEntry | undefined, te
   return baseTokens + estimateTokens(text.slice(suffixStart))
 }
 
-// Per-block incremental cache for the streaming assistant message (text / thinking).
-const streamTokenCache: {
-  id: string | null
-  blocks: Map<string, TokenEstimateCacheEntry>
-} = { id: null, blocks: new Map() }
+function estimateBlock(previous: TokenEstimateCacheEntry | undefined, text = '') {
+  if (previous?.text === text) return previous
+  return { text, tokens: estimateUpdatedTokens(previous, text) }
+}
 
-function streamingMessageTokenEstimate(id: string, item: { text?: string; thinkingText?: string } | undefined): number {
-  if (streamTokenCache.id !== id) {
-    streamTokenCache.id = id
-    streamTokenCache.blocks = new Map()
-  }
-  if (!item) return 0
-  const next = new Map<string, TokenEstimateCacheEntry>()
-  let total = 0
-  for (const [key, value] of [['text', item.text], ['thinking', item.thinkingText]] as const) {
-    const text = typeof value === 'string' ? value : ''
-    if (!text) continue
-    const tokens = estimateUpdatedTokens(streamTokenCache.blocks.get(key), text)
-    next.set(key, { text, tokens })
-    total += tokens
-  }
-  streamTokenCache.blocks = next
-  return total
+function useStreamRate(enabled: boolean) {
+  const [tps, setTps] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!enabled) {
+      setTps(null)
+      return
+    }
+    let timer: number | undefined
+    const reset = () => {
+      window.clearInterval(timer)
+      setTps(null)
+      const { streamingAssistantId: id } = useUIStore.getState()
+      if (!id) return
+
+      // The first nonempty sample starts the clock. Count both blocks cumulatively,
+      // even when many deltas (or just one short reply) arrived between samples.
+      let start: number | undefined
+      let text: TokenEstimateCacheEntry | undefined
+      let thinking: TokenEstimateCacheEntry | undefined
+      timer = window.setInterval(() => {
+        const { timelineItems } = useUIStore.getState()
+        let index = timelineItems.length - 1
+        while (index >= 0 && timelineItems[index].id !== id) index--
+        const item = timelineItems[index]
+        text = estimateBlock(text, item?.text)
+        thinking = estimateBlock(thinking, item?.thinkingText)
+        const tokens = text.tokens + thinking.tokens
+        if (!tokens) {
+          start = undefined
+          setTps(null)
+          return
+        }
+        const now = Date.now()
+        start ??= now
+        const elapsed = (now - start) / 1000
+        if (elapsed > 0.5) setTps(tokens / elapsed)
+      }, 300)
+    }
+
+    // Watch identity only. React may batch a stop and restart with the same id.
+    const unsubscribe = useUIStore.subscribe((next, prev) => {
+      if (next.streamingAssistantId !== prev.streamingAssistantId || next.viewSessionKey !== prev.viewSessionKey) {
+        reset()
+      }
+    })
+    reset()
+    return () => {
+      unsubscribe()
+      window.clearInterval(timer)
+    }
+  }, [enabled])
+
+  return enabled ? tps : null
 }
 
 export function useComposerMetrics(options?: { enabled?: boolean }) {
@@ -75,20 +111,7 @@ export function useComposerMetrics(options?: { enabled?: boolean }) {
   const workspace = useUIStore((s) => s.currentWorkspace)
   const model = useUIStore((s) => s.runState.model)
   const usage = useUIStore((s) => s.runState.usage)
-  const isRunning = useUIStore((s) => s.runState.status === 'running')
-  const streamingId = useUIStore((s) => s.streamingAssistantId)
-  // Estimated tokens streamed so far (CJK-aware), so tps is tokens per second, not characters.
-  const streamTokens = useUIStore((s) => {
-    if (!s.streamingAssistantId) return 0
-    // Runs on every store update while streaming; the streaming row sits at the tail.
-    for (let index = s.timelineItems.length - 1; index >= 0; index--) {
-      const item = s.timelineItems[index]
-      if (item.id === s.streamingAssistantId) {
-        return streamingMessageTokenEstimate(item.id, item)
-      }
-    }
-    return 0
-  })
+  const tps = useStreamRate(metricsEnabled)
 
   const { preview: rawContextPreview } = useSessionContextPreview({ enabled: metricsEnabled })
   const contextPreview = rawContextPreview
@@ -100,11 +123,6 @@ export function useComposerMetrics(options?: { enabled?: boolean }) {
       }
     : null
   const [catalogContextWindow, setContextWindow] = useState<number | null>(null)
-  const [tps, setTps] = useState<number | null>(null)
-  const streamStartRef = useRef<number | null>(null)
-  const streamIdRef = useRef<string | null>(null)
-  const tokensRef = useRef(0)
-  tokensRef.current = streamTokens
 
   useEffect(() => {
     if (!metricsEnabled || !workspace || !model) {
@@ -124,39 +142,6 @@ export function useComposerMetrics(options?: { enabled?: boolean }) {
       cancelled = true
     }
   }, [metricsEnabled, workspace, model])
-
-  useEffect(() => {
-    if (!metricsEnabled) {
-      streamStartRef.current = null
-      streamIdRef.current = null
-      setTps(null)
-      return
-    }
-    if (!streamingId) {
-      streamStartRef.current = null
-      streamIdRef.current = null
-      // No text streaming (a tool is running, or the turn ended): a stale rate would mislead.
-      setTps(null)
-      return
-    }
-    if (streamIdRef.current !== streamingId) {
-      streamIdRef.current = streamingId
-      streamStartRef.current = null
-      setTps(null)
-    }
-    // Average output speed from the start of this streaming message, sampled every 300ms
-    // (abcwyc/pi-agent-desktop). Stable and does not jump with individual token bursts.
-    const tick = () => {
-      const tokens = tokensRef.current
-      if (tokens === 0) return
-      const now = Date.now()
-      if (streamStartRef.current === null) streamStartRef.current = now
-      const elapsed = (now - streamStartRef.current) / 1000
-      if (elapsed > 0.5) setTps(tokens / elapsed)
-    }
-    const timer = window.setInterval(tick, 300)
-    return () => window.clearInterval(timer)
-  }, [metricsEnabled, streamingId])
 
   const contextUsage = contextPreview?.contextUsage
   const contextWindow = contextUsage?.contextWindow ?? catalogContextWindow

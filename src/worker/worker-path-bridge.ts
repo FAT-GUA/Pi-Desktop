@@ -8,7 +8,6 @@
  */
 
 import {
-  isWslWindowsPath,
   wslPathToWindows,
   windowsPathToWsl,
 } from '@shared/wsl-path'

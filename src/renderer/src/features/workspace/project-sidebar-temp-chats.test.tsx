@@ -32,25 +32,66 @@ beforeEach(() => {
 })
 
 function tempChatsToggle(container: HTMLElement): HTMLElement {
-  return container.querySelector('.sidebar-section-hit[aria-expanded]') as HTMLElement
+  return container.querySelector('.sidebar-conversation-section .sidebar-section-hit[aria-expanded]') as HTMLElement
 }
 
 describe('temp chats section', () => {
+  it.each([0, 1])('sizes an auto-open draft to its contents with %i saved chats', async (count) => {
+    const invoke = mocks.invoke.getMockImplementation()!
+    mocks.invoke.mockImplementation(async (method, req) => method === 'workspace.sandbox.list'
+      ? { sandboxes: count ? [older] : [] }
+      : invoke(method, req))
+    const { container } = render(<ProjectSidebar onOpenProject={() => {}} openProjectLabel="Open folder" />)
+    await screen.findByText('project')
+    if (count) await screen.findByText('older chat')
+    const toggle = tempChatsToggle(container)
+    const section = toggle.closest('.sidebar-conversation-section')!
+    const panel = section.querySelector<HTMLElement>('.sidebar-conversation-panel')!
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(section).toContainElement(screen.getByRole('button', { name: 'New temp chat' }))
+    expect(section).toHaveClass('flex-initial')
+    expect(section).not.toHaveClass('flex-1')
+    expect(panel.childElementCount).toBe(count)
+    expect(panel).toHaveClass('overlay-scroll-pane')
+    expect(panel.closest<HTMLElement>('.sidebar-collapse-inner > div')!.style.height).toBe('')
+    expect(container.querySelector('.sidebar-project-section')).toHaveClass('flex-1')
+  })
+
   it('shows the effective open state in search without changing the folded preference', async () => {
     useUIStore.setState({ ephemeralSandboxDraft: false, currentWorkspace: '/project' })
     const { container } = render(<ProjectSidebar onOpenProject={() => {}} openProjectLabel="Open folder" />)
     const toggle = tempChatsToggle(container)
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-    fireEvent.click(screen.getByRole('switch'))
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'older' } })
+    fireEvent.click(document.querySelector('[data-pi-slot="sidebar-conversation-search-trigger"]')!)
+    const search = screen.getByRole('searchbox')
+    expect(search).toHaveClass('app-search-field')
+    expect(search.closest('.app-search-box')).toBeTruthy()
+    fireEvent.change(search, { target: { value: 'older' } })
     await screen.findByText('older chat')
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     expect(toggle.querySelector('.chevron-expand')).toHaveAttribute('data-open', 'true')
-    fireEvent.click(toggle)
     fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(screen.getByRole('button', { name: 'Search conversations' }))
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'older' } })
+    fireEvent.click(toggle)
+    expect(screen.queryByRole('searchbox')).toBeNull()
+    expect(container.querySelector('.sidebar-conversation-section > .sidebar-collapse')).toHaveAttribute('inert')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(localStorage.getItem('pi-desktop:sidebar-temp-chats-open')).toBe('0')
+  })
+
+  it('reopens for a new chat even when a previous draft is active without saving that expansion', async () => {
+    const { container } = render(<ProjectSidebar onOpenProject={() => {}} openProjectLabel="Open folder" />)
+    const toggle = tempChatsToggle(container)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(screen.getByRole('button', { name: 'New temp chat' }))
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(localStorage.getItem('pi-desktop:sidebar-temp-chats-open')).toBe('0')
+    act(() => useUIStore.setState({ ephemeralSandboxDraft: false, currentWorkspace: '/project' }))
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'))
   })
 
   it('should_stay_open_when_the_first_message_moves_a_draft_into_a_sandbox_not_listed_yet', async () => {

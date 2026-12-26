@@ -23,4 +23,8 @@ describe('sidebar project hierarchy', () => {
   it('does not keep a removed repository visible just because it was cached', () => {
     expect(groupSidebarProjects(['/notes'], [repo])).toHaveLength(1)
   })
+  it('keeps Git identity when the main checkout is hidden', () => {
+    const groups = groupSidebarProjects(['C:/copies/feature'], [repo], new Set(['d:/repo']))
+    expect(groups[0]).toMatchObject({ repositoryPath: 'D:/repo', projects: [repo.trees[1]] })
+  })
 })

@@ -41,7 +41,7 @@ export async function launchCleanApp(
     path.join(configDir, 'pi-desktop.json'),
     JSON.stringify({ language, windowBounds: { width: 1400, height: 900 }, ...opts.config }),
   )
-  const env = { ...process.env, PI_E2E: '1', ELECTRON_DISABLE_SECURITY_WARNINGS: '1', ...(opts.env ?? {}) }
+  const env: Record<string, string> = { ...process.env, PI_E2E: '1', ELECTRON_DISABLE_SECURITY_WARNINGS: '1', ...(opts.env ?? {}) }
   delete env.ELECTRON_RUN_AS_NODE
   return electron.launch({
     executablePath: electronExecutable,

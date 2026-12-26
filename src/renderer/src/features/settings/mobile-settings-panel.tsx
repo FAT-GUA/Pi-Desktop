@@ -5,7 +5,7 @@ import { SettingsPageHeader } from '@renderer/features/settings/settings-shell'
 import { SettingRow, SettingsSection, Toggle } from '@renderer/features/settings/settings-page-shared'
 import { btnCompact, numberInputCls, selectCls } from '@renderer/features/settings/settings-controls'
 import { cn } from '@renderer/lib/utils'
-import { ChevronRight } from '@renderer/components/icons'
+import { ChevronRight, Search } from '@renderer/components/icons'
 import { projectGroups } from '@renderer/features/settings/mobile-project-groups'
 
 type Device = {
@@ -39,7 +39,6 @@ type RemoteStatus = {
 }
 
 const POLL_MS = 6000
-const projectName = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p
 const sameProject = (a: string, b: string) => a.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase() === b.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
 
 function useNow(active: boolean): number {
@@ -258,12 +257,15 @@ export function MobileSettingsPanel() {
             {status.trustedProjects.length === 0 && <div className="settings-row text-[12.5px] text-foreground-secondary">{t('settings:mobile.noProjects')}</div>}
             {status.trustedProjects.length > 10 && (
               <div className="settings-row">
-                <input
-                  className={cn(numberInputCls, 'w-full text-left')}
-                  placeholder={t('settings:mobile.projectSearch')}
-                  value={projectQuery}
-                  onChange={(e) => setProjectQuery(e.target.value)}
-                />
+                <div className="app-search-box w-full">
+                  <Search className="app-search-icon" aria-hidden />
+                  <input
+                    className="app-search-field"
+                    placeholder={t('settings:mobile.projectSearch')}
+                    value={projectQuery}
+                    onChange={(e) => setProjectQuery(e.target.value)}
+                  />
+                </div>
               </div>
             )}
             {groups.map((g) => {

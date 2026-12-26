@@ -48,17 +48,6 @@ export function clearSessionProjectVisibilityCache(): void {
   fileCwdCache = null
 }
 
-/** Pre-build the per-file cwd cache in the background so the first sidebar load is instant. */
-export function warmSessionProjectVisibility(): void {
-  try {
-    const sessionsDir = join(resolveActiveAgentDir(), 'sessions')
-    if (!statSync(sessionsDir).isDirectory()) return
-    loadSessionCwds(sessionsDir)
-  } catch {
-    /* best effort */
-  }
-}
-
 function loadSessionCwds(sessionsDir: string): Map<string, string | null> {
   const previous = fileCwdCache && fileCwdCache.sessionsDir === sessionsDir ? fileCwdCache.entries : null
   const nextEntries = new Map<string, { mtimeMs: number; size: number; cwd: string | null }>()
@@ -107,46 +96,42 @@ function loadSessionCwds(sessionsDir: string): Map<string, string | null> {
  * files yet (newly added empty folders) stay visible. Restoring an archived session
  * makes the project visible again because the session file remains on disk.
  */
-export function filterProjectsWithVisibleSessions(projects: string[]): string[] {
-  if (projects.length === 0) return projects
+export function sessionProjectVisibility(projects: string[]): {
+  visible: string[]
+  allArchivedWorkspaceKeys: Set<string>
+} {
+  const allArchivedWorkspaceKeys = new Set<string>()
+  const unfiltered = { visible: projects, allArchivedWorkspaceKeys }
   const archivedRaw = configStore.get('archivedSessions') || []
   const archived = new Set(archivedRaw.map((file) => normalizeSessionFileKey(file)).filter(Boolean))
-  if (archived.size === 0) return projects
+  if (archived.size === 0) return unfiltered
 
   let sessionsDir: string
   try {
     sessionsDir = join(resolveActiveAgentDir(), 'sessions')
   } catch {
-    return projects
+    return unfiltered
   }
-  if (!statSyncSafeDir(sessionsDir)) return projects
+  if (!statSyncSafeDir(sessionsDir)) return unfiltered
 
-  const cwds = loadSessionCwds(sessionsDir)
-
-  // cwdKey -> { total, visible }
-  const stats = new Map<string, { total: number; visible: number }>()
-  for (const [file, cwd] of cwds) {
+  // Git can discover worktrees absent from recents. Report only positively known
+  // all-archived workspaces, not the complement of the visible project list.
+  const visibleKeys = new Set<string>()
+  for (const [file, cwd] of loadSessionCwds(sessionsDir)) {
     if (!cwd) continue
     const key = workspacePathKey(cwd)
-    const stat = stats.get(key) ?? { total: 0, visible: 0 }
-    stat.total += 1
-    const norm = normalizeSessionFileKey(file)
-    if (!norm || !archived.has(norm)) stat.visible += 1
-    stats.set(key, stat)
+    if (archived.has(normalizeSessionFileKey(file))) allArchivedWorkspaceKeys.add(key)
+    else visibleKeys.add(key)
   }
+  for (const key of visibleKeys) allArchivedWorkspaceKeys.delete(key)
+  const visible = projects.filter((project) =>
+    !allArchivedWorkspaceKeys.has(workspacePathKey(project)) && statSyncSafeDir(project),
+  )
+  return { visible, allArchivedWorkspaceKeys }
+}
 
-  return projects.filter((project) => {
-    // Project folder no longer exists: drop it from the sidebar.
-    try {
-      if (!statSync(project).isDirectory()) return false
-    } catch {
-      return false
-    }
-    const stat = stats.get(workspacePathKey(project))
-    // No session files yet (new empty project): keep visible.
-    if (!stat) return true
-    return stat.visible > 0
-  })
+export function filterProjectsWithVisibleSessions(projects: string[]): string[] {
+  return projects.length ? sessionProjectVisibility(projects).visible : projects
 }
 
 function statSyncSafeDir(path: string): boolean {

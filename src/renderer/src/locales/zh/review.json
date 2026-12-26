@@ -25,7 +25,7 @@
   "toggleInline": "切换到内联视图",
   "refresh": "刷新",
   "notGitRepo": "当前目录不是 Git 仓库",
-  "notGitHint": "临时对话或未初始化的文件夹通常没有 Git",
+  "notGitHint": "对话或未初始化的文件夹通常没有 Git",
   "sendComments": "发送行评",
   "conflicts": "冲突",
   "sendConflicts": "请 Pi 处理冲突",

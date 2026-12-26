@@ -5,6 +5,10 @@ export type SettingsDirtySlice = {
   /** 人类可读，底栏「未保存」旁可选展示 */
   label?: string
   isDirty: () => boolean
+  /** Keep an in-flight write or a separately saved field alive without adding it to Save All. */
+  readonly retainWhileClean?: boolean
+  /** Opt into committing the render captured on Save, including time queued behind other slices. */
+  setSaving?: (pending: boolean) => void
   commit: () => Promise<void>
   discard: () => void | Promise<void>
 }
@@ -43,6 +47,11 @@ export function getDirtySettingsSlices(): SettingsDirtySlice[] {
   return [...slices.values()].filter((s) => s.isDirty())
 }
 
+export function shouldRetainSettingsSlice(id: string): boolean {
+  const slice = slices.get(id)
+  return !!slice && (slice.retainWhileClean || slice.isDirty())
+}
+
 export function anySettingsSliceDirty(): boolean {
   for (const s of slices.values()) {
     if (s.isDirty()) return true
@@ -51,9 +60,12 @@ export function anySettingsSliceDirty(): boolean {
 }
 
 export async function commitAllSettingsSlices(): Promise<void> {
-  const dirty = getDirtySettingsSlices()
-  for (const s of dirty) {
-    await s.commit()
+  const queue = getDirtySettingsSlices().map((slice) => ({ slice, commit: slice.commit }))
+  for (const { slice } of queue) slice.setSaving?.(true)
+  try {
+    for (const { commit } of queue) await commit()
+  } finally {
+    for (const { slice } of queue) slice.setSaving?.(false)
   }
 }
 

@@ -66,6 +66,20 @@ describe('SkillsSettingsPanel', () => {
     expect(screen.getByLabelText('settings:skills.descriptionLabel')).toBeInTheDocument()
   })
 
+  it('uses the shared segmented style for skill icons and selects only one at a time', async () => {
+    render(<SkillsSettingsPanel />)
+    fireEvent.click(await screen.findByRole('button', { name: /review/i }))
+
+    const wrench = screen.getByRole('button', { name: 'settings:skills.icon.wrench', pressed: true })
+    const terminal = screen.getByRole('button', { name: 'settings:skills.icon.terminal', pressed: false })
+    expect(terminal.parentElement).toHaveClass('settings-seg')
+    expect(terminal).toHaveClass('h-11', 'w-11')
+    expect(terminal).toHaveAttribute('title', 'settings:skills.icon.terminal')
+    fireEvent.click(terminal)
+    expect(terminal).toHaveAttribute('aria-pressed', 'true')
+    expect(wrench).toHaveAttribute('aria-pressed', 'false')
+  })
+
   it('keeps unsaved toggles when the catalog is refreshed', async () => {
     render(<SkillsSettingsPanel />)
 

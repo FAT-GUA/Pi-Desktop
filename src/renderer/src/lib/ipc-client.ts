@@ -18,7 +18,6 @@ declare global {
       onAppUpdateAvailable: (callback: (info: AppUpdateAvailableInfo) => void) => () => void
       onAppUpdateDownloadProgress?: (callback: (info: AppUpdateDownloadProgress) => void) => () => void
       onGitWorkspaceChanged: (callback: (payload: { cwd: string }) => void) => () => void
-      bindWindowReview?: (id: string, ready: (ok: boolean, offscreen?: boolean) => void) => () => void
       onCloseRequested?: (callback: (info: { isStreaming: boolean; terminals?: number }) => void) => () => void
       onNotificationOpenSession?: (
         callback: (payload: {
@@ -53,10 +52,55 @@ const PREFETCHABLE_SETTINGS_METHODS = new Set([
 ])
 
 const PREFETCH_TTL_MS = 20_000
-const prefetchCache = new Map<string, { at: number; data: unknown }>()
+const prefetchCache = new Map<string, { at: number; data: unknown; archiveRevision?: number }>()
 const prefetchInflight = new Map<string, Promise<unknown>>()
 
+// skills.list has no request arguments: both entry points read the foreground workspace.
+const skillsKey = 'skills.list'
+let skillsWorkspace: string | undefined
+let latestSkillsRead: { startedAt: number } | undefined
+
+function invalidateSkills(): void {
+  latestSkillsRead = undefined
+  prefetchCache.delete(skillsKey)
+  prefetchInflight.delete(skillsKey)
+}
+
+function beginSkillsRead() {
+  // An ordinary read can supersede a pending prefetch even within the same millisecond.
+  prefetchInflight.delete(skillsKey)
+  latestSkillsRead = { startedAt: Date.now() }
+  return latestSkillsRead
+}
+
+function skillsReadIsFresh(): boolean {
+  return !!latestSkillsRead && Date.now() - latestSkillsRead.startedAt < PREFETCH_TTL_MS
+}
+
+function canCacheSkills(read: { startedAt: number }, data: unknown): boolean {
+  return read === latestSkillsRead && skillsReadIsFresh() &&
+    (data as { complete?: boolean } | null)?.complete === true
+}
+
+// Only reads that contain archive state depend on this revision. Older in-flight
+// reads (including the settings prefetch) must not republish stale data.
+let archiveRevision = 0
+let archiveListRevision = 0
+let projectRefresh = 0
+const archiveSettings = new Set([
+  'recentProjects', 'currentProject', 'hiddenWorktrees', 'archivedSessions', 'archivedSessionMeta',
+  'sessionArchiveRestoredAt', 'pinnedSessions', 'pinnedSessionMeta',
+])
+
+function archiveReadRevision(method: string, request?: { key?: string }): number | undefined {
+  if (method === 'session.archived.list') return archiveListRevision
+  if (method === 'settings.get' && (!request?.key || archiveSettings.has(request.key))) {
+    return archiveRevision
+  }
+}
+
 function ipcCacheKey(method: string, request: unknown): string {
+  if (method === skillsKey) return skillsKey
   try {
     return `${method}:${JSON.stringify(request ?? null)}`
   } catch {
@@ -87,6 +131,10 @@ async function invokeRaw(method: string, request?: unknown): Promise<unknown> {
 
 /** Warm read-only settings data off the click path so panels open without waiting on IPC. */
 export async function prefetchSettingsData(workspaceId?: string): Promise<void> {
+  if (workspaceId !== skillsWorkspace) {
+    skillsWorkspace = workspaceId
+    invalidateSkills()
+  }
   const tasks: Array<[string, unknown]> = [
     ['usage.summary', { days: 7 }],
     ['usage.summary', { days: 30 }],
@@ -103,17 +151,23 @@ export async function prefetchSettingsData(workspaceId?: string): Promise<void> 
   ]
   await Promise.all(tasks.map(async ([method, request]) => {
     if (!window.piDesktop) return
+    const revision = archiveReadRevision(method)
     const key = ipcCacheKey(method, request)
     const cached = prefetchCache.get(key)
-    if (cached && Date.now() - cached.at < PREFETCH_TTL_MS) return
-    if (prefetchInflight.has(key)) return prefetchInflight.get(key) as Promise<void>
+    if (cached && cached.archiveRevision === revision && Date.now() - cached.at < PREFETCH_TTL_MS) return
+    const pending = prefetchInflight.get(key)
+    if (pending && (method !== skillsKey || skillsReadIsFresh())) return pending
+    const skillsRead = method === skillsKey ? beginSkillsRead() : undefined
     const p = invokeRaw(method, request)
       .then((data) => {
-        prefetchCache.set(key, { at: Date.now(), data })
+        if (skillsRead !== undefined && !canCacheSkills(skillsRead, data)) return
+        if (revision === archiveReadRevision(method)) {
+          prefetchCache.set(key, { at: Date.now(), data, archiveRevision: revision })
+        }
       })
       .catch(() => undefined)
       .finally(() => {
-        prefetchInflight.delete(key)
+        if (prefetchInflight.get(key) === p) prefetchInflight.delete(key)
       })
     prefetchInflight.set(key, p)
     await p
@@ -122,6 +176,7 @@ export async function prefetchSettingsData(workspaceId?: string): Promise<void> 
 
 export function invalidateSettingsPrefetchCache(): void {
   prefetchCache.clear()
+  invalidateSkills()
 }
 
 class IpcClientImpl {
@@ -131,14 +186,33 @@ class IpcClientImpl {
       console.warn(`[IPC] piDesktop not available, stubbing ${method}`)
       return {}
     }
-    if (isWriteLikeMethod(method)) {
-      prefetchCache.clear()
+    if (method !== 'session.archived.delete' && isWriteLikeMethod(method)) {
+      invalidateSettingsPrefetchCache()
+    } else if (
+      method === 'workspace.open' || method === 'workspace.ensureWorker' ||
+      (method.startsWith('skills.') && method !== skillsKey)
+    ) {
+      invalidateSkills()
+    }
+    // Renderer-only refresh: replace the ordinary list cache, not a separate
+    // refresh:true entry, and ignore older in-flight list prefetches.
+    if (method === 'session.archived.list' && request?.refresh === true) {
+      archiveListRevision++
+      request = request.query === undefined ? {} : { query: request.query }
     }
     const cacheable = PREFETCHABLE_SETTINGS_METHODS.has(method)
-    const key = cacheable ? ipcCacheKey(method, request) : ''
+    const recent = method === 'settings.get' && request?.key === 'recentProjects'
+    const refresh = recent && request.refresh === true
+    const key = cacheable ? ipcCacheKey(method, recent ? { key: 'recentProjects' } : request) : ''
+    if (refresh) {
+      projectRefresh++
+      prefetchCache.delete(key)
+    }
+    const snapshot = projectRefresh
+    const revision = archiveReadRevision(method, request)
     if (cacheable) {
       const cached = prefetchCache.get(key)
-      if (cached && Date.now() - cached.at < PREFETCH_TTL_MS) {
+      if (cached && cached.archiveRevision === revision && Date.now() - cached.at < PREFETCH_TTL_MS) {
         try {
           return structuredClone(cached.data)
         } catch {
@@ -146,9 +220,25 @@ class IpcClientImpl {
         }
       }
     }
+    const skillsRead = method === skillsKey ? beginSkillsRead() : undefined
     const result = await ipcClient.invokeRawPublic(method, request)
+    if (
+      (method === 'settings.set' && result?.key === 'sessionAutoArchivePolicy') ||
+      (method === 'session.archive' && result?.ok) ||
+      (method === 'session.restore' && result?.restored) ||
+      (method === 'session.restoreBatch' && result?.changed) ||
+      (method === 'session.archived.scan' && result?.entries?.length) ||
+      (method === 'session.archived.delete' && result?.deleted?.length)
+    ) {
+      archiveRevision++
+      archiveListRevision++
+    }
     if (cacheable) {
-      prefetchCache.set(key, { at: Date.now(), data: result })
+      if (skillsRead !== undefined && !canCacheSkills(skillsRead, result)) return result
+      if (revision !== archiveReadRevision(method, request)) return this.invoke(method, request)
+      if (!recent || snapshot === projectRefresh) {
+        prefetchCache.set(key, { at: Date.now(), data: result, archiveRevision: revision })
+      }
     }
     return result
   }

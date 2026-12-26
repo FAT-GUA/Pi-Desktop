@@ -1,12 +1,7 @@
-// SDK Loader - 解析当前生效 pi SDK 入口（内置 / 全局 / 独立环境）
-
-import { existsSync, readFileSync, statSync } from 'fs'
-import { basename, dirname, join } from 'path'
-import {
-  discoverGlobalPiCodingAgentRoot,
-  resolvePackageEntryPath,
-  validatePiCodingAgentRoot,
-} from './global-sdk-resolve'
+// Host runtime selection. WSL resolves its SDK separately inside the distro.
+import { readFileSync, realpathSync, statSync } from 'fs'
+import { join, sep } from 'path'
+import { resolvePackageEntryPath } from './global-sdk-resolve'
 
 const PKG = '@earendil-works/pi-coding-agent'
 
@@ -19,163 +14,90 @@ export interface ActiveSdk {
   fallbackReason?: string
 }
 
-let globalSdkPathCache: { value: string | null; at: number } | null | undefined
-
-// Resolving the active SDK is expensive for 'global' (synchronous npm spawns,
-// up to a few seconds on Windows). Cache the full result keyed by the SDK config
-// file's mtime so session.getMessages etc. never re-run the discovery per call.
-// 失败结果（null / fallback）只短暂缓存：用户可能在进程运行中修复或新装全局 SDK，
-// 永久负缓存会让设置页重读永远命中 null。
 const FAILED_RESOLVE_TTL_MS = 30 * 1000
-
 let activeSdkCache: { key: string; value: ActiveSdk; at: number } | null = null
 
 export function clearGlobalSdkPathCache(): void {
-  globalSdkPathCache = undefined
   activeSdkCache = null
-}
-
-export function readBuiltinSdkVersion(): string {
-  // The bundler may place this code in out/main or out/main/chunks, so walk up to the first
-  // node_modules that holds the SDK instead of assuming a fixed depth (the fixed '../..' read
-  // out/node_modules from a chunk and the UI showed "–" for the built-in version).
-  let dir = __dirname
-  for (let depth = 0; depth < 5; depth++) {
-    const pkgPath = join(dir, 'node_modules', '@earendil-works', 'pi-coding-agent', 'package.json')
-    try {
-      if (existsSync(pkgPath)) {
-        const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'))
-        return pkg.version || ''
-      }
-    } catch (e) { void e }
-    const parent = join(dir, '..')
-    if (parent === dir) break
-    dir = parent
-  }
-  return ''
-}
-
-/** Package root of the active SDK (the directory holding its package.json), or null. */
-export function resolveActiveSdkRoot(userDataDir: string): string | null {
-  const active = resolveActiveSdk(userDataDir)
-  let dir = active.kind === 'builtin' ? __dirname : dirname(active.entryPath)
-  for (let depth = 0; depth < 8; depth++) {
-    const candidates = active.kind === 'builtin' ? [join(dir, 'node_modules', '@earendil-works', 'pi-coding-agent')] : [dir]
-    for (const root of candidates) {
-      try {
-        const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf-8')) as { name?: string }
-        if (pkg.name === PKG) return root
-      } catch (e) { void e }
-    }
-    const parent = join(dir, '..')
-    if (parent === dir) break
-    dir = parent
-  }
-  return null
-}
-
-function resolveEntryPath(pkgRoot: string): string | null {
-  return resolvePackageEntryPath(pkgRoot)
-}
-
-function validateEntry(pkgRoot: string): boolean {
-  return validatePiCodingAgentRoot(pkgRoot)
-}
-
-export function resolveGlobalSdkPath(opts?: { skipSpawn?: boolean }): string | null {
-  const cached = globalSdkPathCache
-  if (cached != null) {
-    const isFresh = cached.value !== null || Date.now() - cached.at < FAILED_RESOLVE_TTL_MS
-    if (isFresh) return cached.value
-  }
-  // 命中失败结果且 TTL 已过：重新探测（成功结果永久缓存，直到 clear）
-  const value = discoverGlobalPiCodingAgentRoot(opts)
-  globalSdkPathCache = { value, at: Date.now() }
-  return value
-}
-
-export function readGlobalSdkVersion(): string | null {
-  return readVersionAt(resolveGlobalSdkPath())
-}
-
-export function resolveUserSdkPath(userDataDir: string, userDir?: string): string | null {
-  // 独立运行时安装在应用数据目录的 runtime/ 下（npm --prefix 布局）。
-  const runtimeCandidates = [
-    join(userDataDir, 'runtime', 'lib', 'node_modules', '@earendil-works', 'pi-coding-agent'),
-    join(userDataDir, 'runtime', 'node_modules', '@earendil-works', 'pi-coding-agent'),
-  ]
-  for (const candidate of runtimeCandidates) {
-    if (validateEntry(candidate)) return candidate
-  }
-  const activeUserDir = userDir || readCurrentJson(userDataDir).userDir
-  const legacyRoot = join(
-    userDataDir,
-    'sdk',
-    activeUserDir || 'current',
-    'node_modules',
-    '@earendil-works',
-    'pi-coding-agent',
-  )
-  return validateEntry(legacyRoot) ? legacyRoot : null
-}
-
-export function readUserSdkVersion(userDataDir: string): string | null {
-  return readVersionAt(resolveUserSdkPath(userDataDir))
-}
-
-function readVersionAt(pkgRoot: string | null): string | null {
-  if (!pkgRoot) return null
-  try {
-    const pkg = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf-8'))
-    return pkg.version || null
-  } catch (e) {
-    return null
-  }
-}
-
-interface CurrentJson {
-  active: SdkKind
-  userDir?: string
 }
 
 export type SdkSelection =
   | { kind: 'builtin' | 'global' }
   | { kind: 'user'; userDir?: string }
 
-function readCurrentJson(userDataDir: string): CurrentJson {
+export function isRuntimeGeneration(name: string): boolean {
+  return /^runtime-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(name)
+}
+
+// Workers and preview processes receive the resolved entry path from the main process.
+// A fresh process must see only current.json, even if validation was interrupted.
+let candidate: { userDataDir: string; userDir: string } | null = null
+
+export function setSdkCandidate(userDataDir: string, userDir: string | null): void {
+  if (userDir !== null && !isRuntimeGeneration(userDir)) throw new Error('Invalid SDK generation')
+  candidate = userDir === null ? null : { userDataDir, userDir }
+  clearGlobalSdkPathCache()
+}
+
+export function readSdkPointer(userDataDir: string): { userDir?: string; previousUserDir?: string } {
   try {
-    const p = join(userDataDir, 'sdk', 'current.json')
-    if (!existsSync(p)) return { active: 'builtin' }
-    const data = JSON.parse(readFileSync(p, 'utf-8'))
-    if (data?.active === 'global') return { active: 'global' }
-    if (data?.active === 'user') {
-      const userDir = data.userDir
-      if (userDir === undefined) return { active: 'user' }
-      if (
-        typeof userDir !== 'string' ||
-        userDir === '.' ||
-        userDir === '..' ||
-        basename(userDir) !== userDir
-      ) {
-        return { active: 'builtin' }
-      }
-      return { active: 'user', userDir }
+    const data = JSON.parse(readFileSync(join(userDataDir, 'sdk', 'current.json'), 'utf8'))
+    const name = data?.userDir
+    if (data?.active === 'user' && typeof name === 'string' && /^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(name)) {
+      const previous = data.previousUserDir
+      return { userDir: name, previousUserDir: typeof previous === 'string' && isRuntimeGeneration(previous) ? previous : undefined }
     }
-    return { active: 'builtin' }
-  } catch (e) {
-    return { active: 'builtin' }
+  } catch { /* first install or unreadable selection */ }
+  return {}
+}
+
+function selectedDirectory(userDataDir: string): string | undefined {
+  return candidate?.userDataDir === userDataDir ? candidate.userDir : readSdkPointer(userDataDir).userDir
+}
+
+/** An explicit generation must never fall through to an older working runtime. */
+export function resolveUserSdkPath(userDataDir: string, userDir = selectedDirectory(userDataDir)): string | null {
+  const runtime = join(userDataDir, 'runtime')
+  const generation = userDir && isRuntimeGeneration(userDir)
+  const prefix = generation ? join(runtime, userDir) : runtime
+  const roots = [join(prefix, 'lib', 'node_modules', PKG), join(prefix, 'node_modules', PKG)]
+  if (!generation) {
+    // Legacy global-prefix runtime takes precedence over pre-runtime sdk/<userDir> installs.
+    if (userDir && !/^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(userDir)) return null
+    roots.push(join(userDataDir, 'sdk', userDir || 'current', 'node_modules', PKG))
+  }
+  for (const root of roots) {
+    const entry = resolvePackageEntryPath(root)
+    if (!entry) continue
+    if (generation) {
+      const realPrefix = join(realpathSync(runtime), userDir) + sep
+      if (!realpathSync(entry).startsWith(realPrefix) || !realpathSync(join(root, 'package.json')).startsWith(realPrefix)) continue
+    }
+    return root
+  }
+  return null
+}
+
+export function resolveActiveSdkRoot(userDataDir: string): string | null {
+  return resolveUserSdkPath(userDataDir)
+}
+
+export function readUserSdkVersion(userDataDir: string, userDir?: string): string | null {
+  const root = resolveUserSdkPath(userDataDir, userDir)
+  if (!root) return null
+  try {
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+    return pkg.name === PKG && typeof pkg.version === 'string' ? pkg.version : null
+  } catch {
+    return null
   }
 }
 
+/** Snapshot the effective selection, including legacy installations without a pointer. */
 export function readSdkSelection(userDataDir: string): SdkSelection {
-  const current = readCurrentJson(userDataDir)
-  return current.active === 'user'
-    ? { kind: 'user', ...(current.userDir ? { userDir: current.userDir } : {}) }
-    : { kind: current.active }
-}
-
-export function resolveUserSdkInstallDir(userDataDir: string): string | undefined {
-  return readCurrentJson(userDataDir).userDir
+  const userDir = selectedDirectory(userDataDir)
+  if (!resolveUserSdkPath(userDataDir, userDir)) return { kind: 'builtin' }
+  return userDir ? { kind: 'user', userDir } : { kind: 'user' }
 }
 
 function sdkConfigStamp(userDataDir: string): string {
@@ -187,7 +109,7 @@ function sdkConfigStamp(userDataDir: string): string {
   }
 }
 
-export function resolveActiveSdk(userDataDir: string, opts?: { skipSpawn?: boolean }): ActiveSdk {
+export function resolveActiveSdk(userDataDir: string): ActiveSdk {
   const key = sdkConfigStamp(userDataDir)
   const cached = activeSdkCache
   if (cached && cached.key === key) {
@@ -196,39 +118,12 @@ export function resolveActiveSdk(userDataDir: string, opts?: { skipSpawn?: boole
     const isFailure = cached.value.fallbackReason !== undefined
     if (!isFailure || Date.now() - cached.at < FAILED_RESOLVE_TTL_MS) return cached.value
   }
-  const value = computeActiveSdk(userDataDir, opts)
+  const root = resolveUserSdkPath(userDataDir)
+  const entryPath = root && resolvePackageEntryPath(root)
+  // Keep the protocol's builtin sentinel for an uninstalled host; never probe terminal Pi.
+  const value: ActiveSdk = entryPath
+    ? { kind: 'user', version: readUserSdkVersion(userDataDir) || '', entryPath }
+    : { kind: 'builtin', version: '', entryPath: '', fallbackReason: 'runtime-not-installed' }
   activeSdkCache = { key, value, at: Date.now() }
   return value
-}
-
-function computeActiveSdk(userDataDir: string, opts?: { skipSpawn?: boolean }): ActiveSdk {
-  const { active } = readCurrentJson(userDataDir)
-  // 运行时优先使用应用数据目录中的独立运行时（不再要求终端安装 Pi）。
-  if (active === 'builtin' || active === 'global') {
-    const userRoot = resolveUserSdkPath(userDataDir)
-    if (userRoot) {
-      const entry = resolveEntryPath(userRoot)
-      if (entry) return { kind: 'user', version: readUserSdkVersion(userDataDir) || '', entryPath: entry }
-    }
-    if (active === 'builtin') {
-      return { kind: 'builtin', version: readBuiltinSdkVersion(), entryPath: PKG }
-    }
-  }
-  if (active === 'global') {
-    const globalRoot = resolveGlobalSdkPath(opts)
-    if (globalRoot) {
-      const entry = resolveEntryPath(globalRoot)
-      if (entry) return { kind: 'global', version: readGlobalSdkVersion() || '', entryPath: entry }
-    }
-    return { kind: 'builtin', version: readBuiltinSdkVersion(), entryPath: PKG, fallbackReason: 'global-unavailable' }
-  }
-  if (active === 'user') {
-    const userRoot = resolveUserSdkPath(userDataDir)
-    if (userRoot) {
-      const entry = resolveEntryPath(userRoot)
-      if (entry) return { kind: 'user', version: readUserSdkVersion(userDataDir) || '', entryPath: entry }
-    }
-    return { kind: 'builtin', version: readBuiltinSdkVersion(), entryPath: PKG, fallbackReason: 'user-unavailable' }
-  }
-  return { kind: 'builtin', version: readBuiltinSdkVersion(), entryPath: PKG }
 }

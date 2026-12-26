@@ -21,14 +21,19 @@ describe('IPC capability boundaries', () => {
     assert.match(tw, /cwd_not_trusted/)
   })
 
-  it('sdk.install validates registry membership', () => {
+  it('sdk.install validates registry membership and invokes npm directly without a shell', () => {
     const sdk = readFileSync(join(root, 'src/main/ipc/handlers/pi-sdk.ts'), 'utf8')
     const mgr = readFileSync(join(root, 'src/main/sdk-manager.ts'), 'utf8')
     assert.match(sdk, /if \(!isAllowedSdkVersion\(version, registry\)\)/)
     assert.ok(sdk.indexOf('if (!isAllowedSdkVersion') < sdk.indexOf('await installVersion'))
-    assert.match(mgr, /process\.platform === 'win32' \? 'npm\.cmd' : 'npm'/)
-    assert.match(mgr, /shell: process\.platform === 'win32'/)
-    assert.match(mgr, /AbortSignal\.timeout/)
+    assert.match(mgr, /fetch\(REGISTRY_URL,\s*\{[^\n]*signal: AbortSignal\.timeout\(/)
+    const install = mgr.match(/export async function installVersion\([\s\S]*?\n\}/)?.[0]
+    assert.ok(install, 'installVersion must exist')
+    assert.match(install, /const npmCli = await downloadLazyNpm\(/)
+    assert.match(install, /'--ignore-scripts'/)
+    assert.match(install, /spawn\(process\.execPath, \[npmCli, \.\.\.npmArgs\], \{/)
+    assert.match(install, /ELECTRON_RUN_AS_NODE: '1'/)
+    assert.doesNotMatch(install, /\bshell\s*:/)
   })
 
   it('clipboard temp image uses schema and byte cap', () => {

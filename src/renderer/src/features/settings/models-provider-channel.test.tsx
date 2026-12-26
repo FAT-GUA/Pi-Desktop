@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ipcClient } from '@renderer/lib/ipc-client'
 import {
   PROVIDER_PRESETS,
   clonePresetConfig,
@@ -75,6 +76,40 @@ describe('Zero-pollution model channel presets, creation & rename', () => {
       baseUrl: 'https://my-relay.example/v1',
       models: [],
     })
+  })
+
+  it.each(['Subscription', 'API Key'])('scrolls the %s provider list independently of the dialog body', async (category) => {
+    const providers = Array.from({ length: 10 }, (_, i) => ({
+      id: `vendor-${i}`, name: `Vendor ${i}`, oauth: 'OAuth', apiKey: 'Key',
+    }))
+    vi.mocked(ipcClient.invoke).mockResolvedValueOnce({ providers })
+    render(<ProviderAddDialog open existingProviders={{}} onConfirm={vi.fn()} onClose={vi.fn()} />)
+
+    const body = screen.getByTestId('new-provider-key-input').closest('.overlay-scroll-pane')!
+    expect(body).toHaveClass('min-h-0', 'overflow-y-auto')
+    expect(body.parentElement).toHaveClass('flex', 'flex-col', 'min-h-0')
+    expect(body.querySelector('.overlay-scroll-host')).toBeNull()
+    const option = screen.getByRole('button', { name: category, pressed: false })
+    expect(option.parentElement).toHaveClass('settings-seg')
+    fireEvent.click(option)
+    expect(option).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Custom' })).toHaveAttribute('aria-pressed', 'false')
+    const list = (await screen.findByText('Vendor 9')).closest('.overlay-scroll-pane')!
+    expect(body).toContainElement(list.parentElement)
+    expect(list).toHaveClass('max-h-[260px]', 'overflow-y-auto')
+
+    // jsdom has no layout; provide the pane measurements used by the real overlay rail.
+    Object.defineProperties(list, { clientHeight: { value: 260 }, scrollHeight: { value: 520 } })
+    Object.defineProperties(body, { clientHeight: { value: 240 }, scrollHeight: { value: 320 } })
+    fireEvent.scroll(list, { target: { scrollTop: 260 } })
+    const bodyThumb = body.nextElementSibling?.querySelector('[data-thumb]')
+    expect(bodyThumb).toHaveClass('opacity-0')
+    fireEvent.scroll(body, { target: { scrollTop: 80 } })
+    expect(bodyThumb).toHaveStyle({ top: '25%', height: '75%' })
+    expect(list.nextElementSibling?.querySelector('[data-thumb]')).toHaveStyle({ top: '50%', height: '50%' })
+    fireEvent.click(screen.getByRole('button', { name: 'Custom' }))
+    expect(list).not.toBeInTheDocument()
+    expect(screen.getByTestId('new-provider-key-input')).toBeInTheDocument()
   })
 
   it('displays clean provider ID (never "自定义中转") when name is blank, and renames provider ID in-place', () => {

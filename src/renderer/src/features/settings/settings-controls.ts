@@ -1,16 +1,18 @@
 // 设置页控件类的唯一来源：pi / models / voice 各页共用，勿在页面内重新声明。
 
 export const inputCls =
-  'settings-field-focus w-full rounded-lg border border-border/80 bg-background px-2.5 py-1.5 text-[13px] font-mono transition-colors hover:border-border'
+  'settings-input w-full px-2.5 py-1.5 text-[13px] font-mono'
 
 export const selectCls =
-  'settings-field-focus max-w-full min-w-[10rem] rounded-lg border border-border/80 bg-background px-2.5 py-1.5 text-[13px] transition-colors hover:border-border'
+  'settings-input max-w-full min-w-[10rem] px-2.5 py-1.5 text-[13px]'
 
 export const numberInputCls =
-  'settings-field-focus w-[5.5rem] rounded-lg border border-border/80 bg-background px-2.5 py-1 text-right font-mono text-[13px] text-foreground'
+  'settings-input w-[5.5rem] px-2.5 py-1 text-right font-mono text-[13px]'
 
 export const textareaCls =
-  'settings-field-focus w-full resize-y rounded-lg border border-border/80 bg-background px-3 py-2 font-mono text-[12.5px] leading-relaxed text-foreground'
+  'settings-input w-full resize-y px-3 py-2 font-mono text-[12.5px] leading-relaxed'
+
+export const segCompact = '[&>button]:!min-h-6 [&>button]:!px-2 [&>button]:!text-xs'
 
 export const btnCompact =
   'settings-chip inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] text-foreground-secondary transition-colors hover:bg-foreground/[0.06] hover:text-foreground disabled:pointer-events-none disabled:opacity-40'

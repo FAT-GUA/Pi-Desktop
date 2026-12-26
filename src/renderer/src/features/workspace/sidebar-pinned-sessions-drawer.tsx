@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, X } from '@renderer/components/icons'
 import { SidebarAnimatedCollapse } from '@renderer/components/ui/sidebar-animated-collapse'
-import { SessionPinGlyph, isSessionPinned, pinnedSessionKey, toggleSessionPinned, updatePinnedSessionSnapshot } from '@renderer/lib/pinned-sessions'
+import { OverlayScrollHost } from '@renderer/components/ui/overlay-scrollbar'
+import { SessionPinGlyph, pinnedSessionKey, toggleSessionPinned, updatePinnedSessionSnapshot, type PinnedSessionRecord } from '@renderer/lib/pinned-sessions'
 import { selectSessionAttention } from '@renderer/lib/session-attention'
+import { isPlaceholderSessionTitle, pickSessionTitle } from '@renderer/lib/session-title'
 import { activateWorkspace } from '@renderer/lib/activate-workspace'
 import { showChatPage } from '@renderer/lib/show-chat-page'
-import { ipcClient } from '@renderer/lib/ipc-client'
-import { normalizeSessionFileKey, sessionFilesEqual } from '@renderer/lib/session-file-key'
-import { cn } from '@renderer/lib/utils'
+import { prepareDrawerSession, publishSessionRename, useDrawerSessions } from './sidebar-session-metadata'
+import { sessionFilesEqual } from '@renderer/lib/session-file-key'
 import { useUIStore } from '@renderer/stores/ui-store'
-import { resolveProjectDisplayName, workspacePathKey, workspacePathsEqual } from '@shared/workspace-path'
-import { diskProjectName } from './project-sidebar-types'
-import { SessionAttentionDot } from './session-attention-dot'
+import { resolveProjectDisplayName, workspacePathKey } from '@shared/workspace-path'
+import { diskProjectName, isSandboxPath } from './project-sidebar-types'
 import { SessionContextMenuPortal } from './session-context-menu'
+import { SidebarSectionToggle } from './sidebar-section-toggle'
+import { SIDEBAR_DRAWER_LIST_CLASS, SidebarDrawerRow } from './sidebar-drawer-row'
 import { useSessionContextMenu } from './use-session-context-menu'
 
 const PINNED_OPEN_KEY = 'pi-desktop:sidebar-pinned-open'
@@ -34,25 +35,21 @@ function writePinnedOpen(open: boolean): void {
   }
 }
 
-type PreparedSessionMeta = {
-  sessionId: string
-  sessionFile: string
-  workspaceId: string
-}
-
 export function SidebarPinnedSessionsDrawer() {
   const { t } = useTranslation()
   const collapsed = useUIStore((s) => s.sidebarCollapsed)
   const pinnedSessions = useUIStore((s) => s.pinnedSessions)
   const pinnedSessionMeta = useUIStore((s) => s.pinnedSessionMeta)
   const archivedSessions = useUIStore((s) => s.archivedSessions)
-  const sessions = useUIStore((s) => s.sessions)
+  const byFile = useDrawerSessions(pinnedSessions)
   const currentWorkspace = useUIStore((s) => s.currentWorkspace)
   const historySessionFile = useUIStore((s) => s.historySessionFile)
   const projectDisplayNames = useUIStore((s) => s.projectDisplayNames)
   const sessionAttention = useUIStore((s) => s.sessionAttention)
+  // A real name may coincide with a legacy filename fallback. Trust only the
+  // particular snapshot verified by a live row or prepare, not later replacements.
+  const [verified, setVerified] = useState(() => new Set<PinnedSessionRecord>())
   const [open, setOpenState] = useState(readPinnedOpen)
-  const [preparedByFile, setPreparedByFile] = useState<Record<string, PreparedSessionMeta>>({})
   const setOpen = (next: boolean) => {
     setOpenState(next)
     writePinnedOpen(next)
@@ -70,16 +67,19 @@ export function SidebarPinnedSessionsDrawer() {
       .map((pinnedFile) => {
         const k = pinnedSessionKey(pinnedFile)
         const snap = pinnedSessionMeta[k] ?? pinnedSessionMeta[k.toLowerCase()]
-        const live = sessions.find((s) => sessionFilesEqual(s.sessionFile, pinnedFile))
-        const prepared = preparedByFile[normalizeSessionFileKey(pinnedFile) || pinnedFile]
-        const workspacePath = live?.workspaceId || snap?.workspacePath || prepared?.workspaceId || currentWorkspace || ''
-        const sessionId = live?.sessionId || snap?.sessionId || prepared?.sessionId || ''
-        const title =
-          live?.title ||
-          snap?.title ||
-          (sessionId ? sessionId.slice(0, 8) : pinnedFile.split(/[\\/]/).pop()?.replace(/\.jsonl$/i, '') || t('common:sidebar.tempChat'))
+        const live = byFile.get(k)
+        const workspacePath = live?.workspaceId || snap?.workspacePath || (live && currentWorkspace) || ''
+        const sessionId = live?.sessionId || snap?.sessionId || ''
+        const snapshotTitle = verified.has(snap) || !isPlaceholderSessionTitle(snap?.title, snap?.sessionId || sessionId, pinnedFile)
+          ? snap?.title : ''
+        const title = pickSessionTitle(
+          [live?.title, snapshotTitle, live?.firstMessage],
+          { sessionId, sessionFile: pinnedFile, fallback: t('common:sidebar.untitledChat') },
+        )
         const sourceLabel = workspacePath
-          ? resolveProjectDisplayName(projectDisplayNames, workspacePath, diskProjectName(workspacePath))
+          ? isSandboxPath(workspacePath)
+            ? t('common:sidebar.tempChat')
+            : resolveProjectDisplayName(projectDisplayNames, workspacePath, diskProjectName(workspacePath))
           : ''
         return {
           sessionFile: live?.sessionFile || snap?.sessionFile || pinnedFile,
@@ -89,7 +89,7 @@ export function SidebarPinnedSessionsDrawer() {
           sourceLabel,
         }
       })
-  }, [pinnedSessions, pinnedSessionMeta, archivedKeys, sessions, currentWorkspace, projectDisplayNames, preparedByFile, t])
+  }, [pinnedSessions, pinnedSessionMeta, archivedKeys, byFile, currentWorkspace, projectDisplayNames, verified, t])
 
   // Resolve metadata for pinned sessions that aren't loaded yet.
   useEffect(() => {
@@ -97,36 +97,44 @@ export function SidebarPinnedSessionsDrawer() {
     let cancelled = false
     for (const pinnedFile of pinnedSessions) {
       if (archivedKeys.has(workspacePathKey(pinnedFile))) continue
-      const key = normalizeSessionFileKey(pinnedFile) || pinnedFile
-      const snap = pinnedSessionMeta[pinnedSessionKey(pinnedFile)] ?? pinnedSessionMeta[pinnedSessionKey(pinnedFile).toLowerCase()]
-      const live = sessions.find((s) => sessionFilesEqual(s.sessionFile, pinnedFile))
-      if (live?.sessionId && live?.workspaceId) continue
-      if (snap?.sessionId && snap?.workspacePath) continue
-      if (preparedByFile[key]) continue
-      void ipcClient
-        .invoke('session.prepare', { sessionFile: pinnedFile, bind: false })
-        .then((prepared) => {
-          if (cancelled || !prepared?.sessionId || !prepared?.workspaceId) return
-          const meta = {
-            sessionId: prepared.sessionId,
-            sessionFile: prepared.sessionFile || pinnedFile,
-            workspaceId: prepared.workspaceId,
-          }
-          setPreparedByFile((prev) => ({ ...prev, [key]: meta }))
+      const key = pinnedSessionKey(pinnedFile)
+      const snap = pinnedSessionMeta[key] ?? pinnedSessionMeta[key.toLowerCase()]
+      const live = byFile.get(key)
+      const badTitle = isPlaceholderSessionTitle(snap?.title, snap?.sessionId || live?.sessionId, pinnedFile)
+      if (snap?.sessionId && snap.workspacePath && (!badTitle || verified.has(snap))) continue
+      const liveTitle = pickSessionTitle([live?.title, live?.firstMessage], {
+        sessionId: live?.sessionId, sessionFile: pinnedFile, fallback: '',
+      })
+      const metadata = live?.sessionId && live.workspaceId && liveTitle
+        ? Promise.resolve({ ...live, title: liveTitle })
+        : prepareDrawerSession(pinnedFile)
+      void metadata.then((prepared) => {
+        if (cancelled || !prepared?.sessionId) return
+        const workspacePath = prepared.workspaceId || snap?.workspacePath
+        if (!workspacePath) return
+        const state = useUIStore.getState()
+        if ((state.pinnedSessionMeta[key] ?? state.pinnedSessionMeta[key.toLowerCase()]) !== snap) return
+        if (state.archivedSessions.some((file) => sessionFilesEqual(file, pinnedFile))) return
+        // A prepare can be an old first-message preview. Fill missing fields,
+        // but never overwrite a real name, even if the pin initially lacked an ID.
+        const keepName = !badTitle && !isPlaceholderSessionTitle(snap?.title, prepared.sessionId, pinnedFile)
+        const title = keepName ? snap.title : prepared.title?.trim() || ''
+        if (snap?.sessionId !== prepared.sessionId || snap.workspacePath !== workspacePath || snap.title !== title) {
           updatePinnedSessionSnapshot(pinnedFile, {
-            sessionId: meta.sessionId,
-            workspacePath: meta.workspaceId,
-            title: snap?.title || meta.sessionId.slice(0, 8),
-            kind: snap?.kind || 'project',
-            pinnedAt: snap?.pinnedAt || Date.now(),
+            sessionId: prepared.sessionId,
+            workspacePath,
+            title,
+            kind: snap?.kind || (isSandboxPath(workspacePath) ? 'sandbox' : 'project'),
           })
-        })
-        .catch(() => {})
+        }
+        const saved = useUIStore.getState().pinnedSessionMeta[key]
+        if (saved && isPlaceholderSessionTitle(title, prepared.sessionId, pinnedFile)) {
+          setVerified((previous) => new Set(previous).add(saved))
+        }
+      }).catch(() => {})
     }
-    return () => {
-      cancelled = true
-    }
-  }, [collapsed, pinnedSessions, archivedKeys, pinnedSessionMeta, sessions, preparedByFile])
+    return () => { cancelled = true }
+  }, [collapsed, pinnedSessions, archivedKeys, pinnedSessionMeta, byFile, verified])
 
   const openPinned = useCallback(
     async (entry: { sessionFile: string; sessionId: string; workspacePath: string }) => {
@@ -135,8 +143,7 @@ export function SidebarPinnedSessionsDrawer() {
       let targetWs = entry.workspacePath
       let targetId = entry.sessionId
       if (!targetWs || !targetId) {
-        const prepared = await ipcClient
-          .invoke('session.prepare', { sessionFile: entry.sessionFile, bind: false })
+        const prepared = await prepareDrawerSession(entry.sessionFile)
           .catch(() => null)
         if (prepared?.workspaceId) targetWs = prepared.workspaceId
         if (prepared?.sessionId) targetId = prepared.sessionId
@@ -155,21 +162,35 @@ export function SidebarPinnedSessionsDrawer() {
       data-pi-slot="sidebar-pinned-section"
       aria-label={t('common:sidebar.pinnedSection')}
       className="shrink-0 bg-[var(--surface-sidebar)]"
+      style={{ borderTop: '1px solid var(--shell-hairline)' }}
     >
+      <div className="px-3 pt-1.5">
+        <div className="sidebar-section-head shrink-0">
+          <SidebarSectionToggle
+            title={t('common:sidebar.pinnedSection')}
+            open={open}
+            onToggle={() => setOpen(!open)}
+            className="flex-1"
+          >
+            <span className="text-[10px] tabular-nums text-foreground-secondary/60">{entries.length}</span>
+          </SidebarSectionToggle>
+        </div>
+      </div>
+
       <SidebarAnimatedCollapse open={open}>
-        <div className="scrollbar-overlay max-h-[216px] space-y-0.5 overflow-y-auto px-1.5 pb-0.5 pt-1.5">
+        <OverlayScrollHost className="sidebar-section-scroll" scrollClassName={SIDEBAR_DRAWER_LIST_CLASS}>
           {entries.map((entry) => {
             const attention = selectSessionAttention(entry.sessionFile, sessionAttention)
             const active = sessionFilesEqual(historySessionFile, entry.sessionFile)
-            const pinned = isSessionPinned(pinnedSessions, entry.sessionFile)
             return (
-              <div
+              <SidebarDrawerRow
                 key={entry.sessionFile}
-                role="button"
-                tabIndex={0}
-                title={entry.sourceLabel ? `${entry.title} · ${entry.sourceLabel}` : entry.title}
+                attention={attention}
+                active={active}
+                title={entry.title}
+                titleAttr={entry.sourceLabel ? `${entry.title} · ${entry.sourceLabel}` : entry.title}
+                metaLabel={entry.sourceLabel || undefined}
                 onClick={() => void openPinned(entry)}
-                onKeyDown={(e) => e.key === 'Enter' && void openPinned(entry)}
                 onContextMenu={(e) => {
                   if (!entry.workspacePath) return
                   sessionMenu.open(e, {
@@ -179,55 +200,20 @@ export function SidebarPinnedSessionsDrawer() {
                     workspacePath: entry.workspacePath,
                   })
                 }}
-                className={cn(
-                  'nav-row group flex h-[32px] items-center gap-2 rounded-lg px-2 text-[12.5px]',
-                  active ? 'nav-row-active text-foreground' : 'text-foreground-secondary/90 hover:bg-[var(--bg-hover)] hover:text-foreground',
-                )}
-              >
-                <SessionPinGlyph className="h-3 w-3 shrink-0 text-foreground-secondary/70" filled={pinned} />
-                <span className={cn('min-w-0 flex-1 truncate', active && 'font-medium text-foreground')}>{entry.title}</span>
-                {entry.sourceLabel ? (
-                  <span className="max-w-[72px] shrink-0 truncate text-[10.5px] text-foreground-secondary/50 group-hover:hidden">{entry.sourceLabel}</span>
-                ) : null}
-                <SessionAttentionDot attention={attention} className="shrink-0 group-hover:hidden" />
-                <button
-                  type="button"
-                  title={t('common:sidebar.unpinSession')}
-                  aria-label={t('common:sidebar.unpinSession')}
-                  onClick={(ev) => {
-                    ev.stopPropagation()
-                    toggleSessionPinned(entry.sessionFile)
-                  }}
-                  className="hidden h-5 w-5 shrink-0 items-center justify-center rounded text-foreground-secondary/75 hover:bg-foreground/[0.08] hover:text-foreground group-hover:inline-flex"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
+                action={{
+                  label: t('common:sidebar.unpinSession'),
+                  icon: <SessionPinGlyph className="h-3 w-3" filled />,
+                  onActivate: () => toggleSessionPinned(entry.sessionFile),
+                }}
+              />
             )
           })}
-        </div>
+        </OverlayScrollHost>
       </SidebarAnimatedCollapse>
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        className="flex h-8 w-full cursor-pointer items-center gap-1.5 px-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
-        style={{ borderTop: '1px solid var(--shell-hairline)' }}
-      >
-        <ChevronRight
-          className={cn(
-            'chevron-expand h-3 w-3 shrink-0 text-foreground-secondary/80',
-            open ? '-rotate-90' : 'rotate-90',
-          )}
-        />
-        <span className="sidebar-section-title min-w-0 flex-1 truncate">{t('common:sidebar.pinnedSection')}</span>
-        <div className="flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums text-foreground-secondary">
-          <span className="text-[10px] text-foreground-secondary/60">{entries.length}</span>
-        </div>
-      </button>
       <SessionContextMenuPortal
         menu={sessionMenu.menu}
         onClose={sessionMenu.close}
+        onSessionRenamed={publishSessionRename}
         onSessionsChange={() => window.dispatchEvent(new CustomEvent('pi-desktop:sidebar-reload'))}
       />
     </section>

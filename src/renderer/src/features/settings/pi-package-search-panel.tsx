@@ -2,8 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, Loader2, Plus, Search } from '@renderer/components/icons'
 import { ipcClient } from '@renderer/lib/ipc-client'
-import { cn } from '@renderer/lib/utils'
-import { btnOutline, inputCls } from './settings-controls'
+import { btnOutline } from './settings-controls'
 import { packageErrorText } from './package-errors'
 
 export type PackageHit = {
@@ -74,10 +73,10 @@ export function PiPackageSearchPanel({
           void search()
         }}
       >
-        <div className="relative min-w-[12rem] flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <div className="app-search-box min-w-[12rem] flex-1">
+          <Search className="app-search-icon" aria-hidden />
           <input
-            className={cn(inputCls, 'pl-8 font-sans')}
+            className="app-search-field"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('settings:packages.search.placeholder')}

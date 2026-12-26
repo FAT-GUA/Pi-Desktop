@@ -1,13 +1,22 @@
+import { StrictMode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ModelInfo, PiModelsConfigPayload } from '@shared/ipc-contract'
 import { ipcClient } from '@renderer/lib/ipc-client'
-import {
-  commitAllSettingsSlices,
-  getDirtySettingsSlices,
-} from './settings-dirty-registry'
-import { ModelsSettingsPanel } from './models-settings-panel'
+import { clearAvailableModelsCacheForTests } from '@renderer/lib/available-models-cache'
+import { useModelVisibility } from '@renderer/lib/model-visibility'
 import { useCliDialogStore } from '@renderer/features/cli/cli-dialog-store'
 import { notifyProviderAuthChanged } from '@renderer/features/cli/cli-actions'
+import { SettingsDraftProvider } from './settings-draft-context'
+import { SettingsPage } from './settings-page'
+import { SettingsSaveBar } from './settings-save-bar'
+import { useUpstreamModelCatalogStore } from './upstream-model-catalog'
+import {
+  commitAllSettingsSlices,
+  discardAllSettingsSlices,
+  getDirtySettingsSlices,
+} from './settings-dirty-registry'
+import { invalidateModelsPanelCache, ModelsSettingsPanel, prewarmModelsPanelData } from './models-settings-panel'
 
 const appEventListeners = new Set<(event: { type: string }) => void>()
 
@@ -19,6 +28,8 @@ vi.mock('@renderer/lib/ipc-client', () => ({
   },
 }))
 
+vi.mock('./settings-general-appearance', () => ({ GeneralSettings: () => null }))
+
 vi.mock('sonner', () => ({
   toast: { error: vi.fn(), success: vi.fn(), message: vi.fn() },
 }))
@@ -26,499 +37,929 @@ vi.mock('sonner', () => ({
 // Defaults & thinking bindings have their own slice and test (model-defaults-section.test).
 vi.mock('./model-defaults-section', () => ({ ModelDefaultsSection: () => null }))
 
-vi.mock('./models-provider-card', () => ({
-  ModelsProviderCard: ({
-    onUpdateProvider,
-    remoteIds = [],
-    config,
-    pid = '',
-  }: {
-    onUpdateProvider: (patch: { name: string }) => void
-    remoteIds?: string[]
-    config?: { providers?: Record<string, { name?: string; models?: Array<{ id: string }> }> }
-    pid?: string
-  }) => (
-    <div data-testid={`editable-provider-${pid}`}>
-      <span>{config?.providers?.[pid]?.name || pid}</span>
-      <button type="button" onClick={() => onUpdateProvider({ name: 'Changed provider' })}>
-        edit provider
-      </button>
-      <div>{remoteIds.map((id) => <span key={`remote:${id}`}>{id}</span>)}</div>
-      <div>{(config?.providers?.[pid]?.models || []).map(({ id }) => <span key={`configured:${id}`}>{id}</span>)}</div>
-    </div>
-  ),
-}))
+const custom = {
+  name: 'Original provider',
+  baseUrl: 'https://example.invalid/v1',
+  models: [{ id: 'model-a' }],
+}
+const initialConfig = { providers: { custom } }
+const editedConfig = { providers: { custom: { ...custom, name: 'Changed provider' } } }
+const subscription: ModelInfo = {
+  provider: 'anthropic', id: 'store-only', name: 'Store only', contextWindow: 128000,
+  maxOutput: 4096, available: true, managedBy: 'active-sdk',
+  auth: { supported: true, configured: true, source: 'stored', type: 'oauth' },
+}
+const apiKeyModel: ModelInfo = {
+  ...subscription, provider: 'openai', id: 'key-model',
+  auth: { supported: true, configured: true, source: 'environment', type: 'api_key' },
+}
+const settingsRequest = ['model.list', { scope: 'settings' }]
+const availableRequest = ['model.list', { scope: 'available' }]
+const getConfig = vi.fn<() => Promise<PiModelsConfigPayload>>()
+const setConfig = vi.fn<() => Promise<{ ok: boolean; error?: string }>>()
+const listSettings = vi.fn<() => Promise<ModelInfo[]>>()
+const readAuth = vi.fn<() => Promise<unknown>>()
+const writeAuth = vi.fn<(raw: string) => Promise<{ ok: boolean }>>()
+const readVisibility = vi.fn<() => Promise<unknown>>()
+const writeVisibility = vi.fn<(snapshot: unknown) => Promise<unknown>>()
+let authRaw: string
 
-const initialConfig = {
-  providers: {
-    custom: {
-      name: 'Original provider',
-      baseUrl: 'https://example.invalid/v1',
-      models: [{ id: 'model-a' }],
-    },
-  },
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => { resolve = done })
+  return { promise, resolve }
 }
 
-const normalizedConfig = {
-  providers: {
-    custom: {
-      name: 'Changed provider',
-      baseUrl: 'https://example.invalid/v1',
-      models: [{ id: 'model-a' }],
-    },
-  },
+const credentials = (key: string) => ({
+  openai: { type: 'api_key', key, metadata: 'preserve' },
+  other: { type: 'oauth', access: 'fixture-other' },
+})
+
+async function openApiKey() {
+  fireEvent.click(await screen.findByText('openai'))
+  return screen.findByTestId('api-key-input-openai')
 }
 
-const availableModels = [
-  {
-    id: 'store-only',
-    name: 'Store only',
-    provider: 'custom',
-    contextWindow: 128000,
-    maxOutput: 4096,
-    available: true,
-  },
-]
+function renderWithSaveBar() {
+  render(<SettingsDraftProvider><ModelsSettingsPanel /><SettingsSaveBar /></SettingsDraftProvider>)
+}
+
+async function expectButtons(enabled: boolean) {
+  await waitFor(() => {
+    for (const name of ['Save', 'Discard']) {
+      const button = screen.getByRole('button', { name })
+      if (enabled) expect(button).toBeEnabled()
+      else expect(button).toBeDisabled()
+    }
+  })
+}
 
 function getRequest(method: string) {
   return vi.mocked(ipcClient.invoke).mock.calls.filter(([name]) => name === method)
 }
 
 beforeEach(() => {
-  vi.mocked(ipcClient.invoke).mockReset()
-  appEventListeners.clear()
+  invalidateModelsPanelCache()
+  clearAvailableModelsCacheForTests()
+  useModelVisibility.setState(useModelVisibility.getInitialState())
+  useUpstreamModelCatalogStore.setState(useUpstreamModelCatalogStore.getInitialState())
   useCliDialogStore.getState().close()
+  getConfig.mockReset().mockResolvedValue(initialConfig)
+  setConfig.mockReset().mockResolvedValue({ ok: true })
+  listSettings.mockReset().mockResolvedValue([])
+  authRaw = ''
+  readAuth.mockReset().mockImplementation(async () => ({ ok: true, exists: !!authRaw, raw: authRaw }))
+  writeAuth.mockReset().mockImplementation(async (raw) => { authRaw = raw; return { ok: true } })
+  readVisibility.mockReset().mockResolvedValue({ disabledProviders: [], disabledModels: [] })
+  writeVisibility.mockReset().mockImplementation(async (snapshot) => snapshot)
+  vi.mocked(ipcClient.invoke).mockReset().mockImplementation(async (method, req) => {
+    switch (method) {
+      case 'pi.models.get': return { path: 'models.json', config: await getConfig() }
+      case 'pi.models.set': return { path: 'models.json', ...await setConfig() }
+      case 'model.list': return { models: req.scope === 'settings' ? await listSettings() : [subscription] }
+      case 'adapters.json.catalog': return {}
+      case 'settings.get': return { settings: {} }
+      case 'rightPanels.catalog': return { catalog: [] }
+      case 'auth.snapshot': return readAuth()
+      case 'auth.restoreSnapshot': return writeAuth(req.raw)
+      case 'auth.providers': return { providers: [
+        { id: 'oauth-vendor', name: 'Subscription vendor', oauth: 'OAuth' },
+        { id: 'key-vendor', name: 'Key vendor', apiKey: 'Key' },
+        { id: 'already-added', oauth: 'OAuth', apiKey: 'Key', configured: true },
+        { id: 'custom', oauth: 'OAuth', apiKey: 'Key' },
+      ] }
+      case 'pi.models.catalog': return { models: [], modelCount: 0 }
+      case 'model.visibility.get': return readVisibility()
+      case 'model.visibility.set': return writeVisibility(req)
+      default: throw new Error(`Unexpected IPC method: ${method}`)
+    }
+  })
 })
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
+  expect(appEventListeners.size).toBe(0)
 })
 
-describe('ModelsSettingsPanel save', () => {
-  it('separates editable user providers from the active Pi SDK catalog', async () => {
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: initialConfig })
-      .mockResolvedValueOnce({
-        models: [{
-          ...availableModels[0],
-          managedBy: 'active-sdk',
-          auth: { supported: true, configured: true, source: 'stored', type: 'oauth' },
-        }],
-      })
+const dirtyIds = () => getDirtySettingsSlices().map((slice) => slice.id)
 
+async function editProvider() {
+  fireEvent.click(await screen.findByTestId('provider-header-custom'))
+  const input = screen.getByTestId('provider-name-input-custom')
+  fireEvent.change(input, { target: { value: 'Changed provider' } })
+  expect(dirtyIds()).toEqual(['pi-models'])
+  return input
+}
+
+async function openSubscription() {
+  const summary = await screen.findByText('anthropic')
+  fireEvent.click(summary)
+  await screen.findByTestId('oauth-provider-auth-btn-anthropic')
+  return summary.closest('details')!
+}
+
+async function changeRuntime() {
+  await act(async () => {
+    for (const listener of appEventListeners) listener({ type: 'sdk-runtime-changed' })
+  })
+}
+
+describe('ModelsSettingsPanel', () => {
+  it('loads the config and settings snapshot in parallel and shows local cards before the SDK responds', async () => {
+    let resolveModels!: (value: ModelInfo[]) => void
+    const pending = new Promise<ModelInfo[]>((resolve) => { resolveModels = resolve })
+    listSettings.mockReturnValue(pending)
     render(<ModelsSettingsPanel />)
-
-    const userSection = await screen.findByTestId('user-provider-section')
-    const sdkSection = screen.getByTestId('sdk-provider-section')
-    expect(userSection).toHaveTextContent(/Custom providers/i)
-    expect(userSection).toHaveTextContent(/Original provider/i)
-    expect(userSection).toContainElement(screen.getByRole('button', { name: /Add Provider/i }))
-    expect(sdkSection).toHaveTextContent(/Subscriptions/i)
-    expect(sdkSection).toHaveTextContent('store-only')
-    expect(sdkSection).not.toContainElement(screen.getByRole('button', { name: /Add Provider/i }))
+    expect(screen.getByText('Loading models.json…')).toBeInTheDocument()
+    expect(getRequest('pi.models.get')).toEqual([['pi.models.get', {}]])
+    expect(getRequest('model.list')).toEqual([settingsRequest])
+    expect(await screen.findByText('Original provider')).toBeInTheDocument()
+    expect(screen.queryByText('Loading models.json…')).toBeNull()
+    expect(dirtyIds()).toEqual([])
+    await act(async () => { resolveModels([subscription]) })
+    expect(screen.getByText('anthropic')).toBeInTheDocument()
   })
 
-  it('keeps overlapping provider ids in separate ownership sections', async () => {
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: initialConfig })
-      .mockResolvedValueOnce({ models: availableModels })
-
+  it('keeps local providers editable when the SDK snapshot fails', async () => {
+    listSettings.mockRejectedValue(new Error('worker unavailable'))
     render(<ModelsSettingsPanel />)
-
-    const userSection = await screen.findByTestId('user-provider-section')
-    const sdkSection = screen.getByTestId('sdk-provider-section')
-    expect(userSection).toHaveTextContent('Original provider')
-    expect(userSection).toHaveTextContent('model-a')
-    expect(sdkSection).not.toHaveTextContent('model-a')
-    expect(sdkSection).toHaveTextContent('store-only')
+    expect(await editProvider()).toHaveValue('Changed provider')
+    expect(screen.queryByTestId('added-sdk-provider-list')).toBeNull()
   })
 
-  it('writes the edited provider, reloads the normalized config, and clears dirty state', async () => {
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: initialConfig })
-      .mockResolvedValueOnce({ models: availableModels })
-      .mockResolvedValueOnce({ ok: true, path: 'models.json' })
-      .mockResolvedValueOnce({ path: 'models.json', config: normalizedConfig })
-      .mockResolvedValueOnce({ models: availableModels })
-
+  it('uses the warm cache immediately and preserves edits when revalidation finishes', async () => {
+    await prewarmModelsPanelData()
+    await prewarmModelsPanelData()
+    expect(getConfig).toHaveBeenCalledTimes(1)
+    let resolveConfig!: (value: PiModelsConfigPayload) => void
+    getConfig.mockReturnValueOnce(new Promise((resolve) => { resolveConfig = resolve }))
     render(<ModelsSettingsPanel />)
-    fireEvent.click(await screen.findByRole('button', { name: 'edit provider' }))
-    await waitFor(() => expect(getDirtySettingsSlices().map((slice) => slice.id)).toEqual(['pi-models']))
+    expect(screen.getByText('Original provider')).toBeInTheDocument()
+    const input = await editProvider()
+    await act(async () => { resolveConfig({ providers: {} }) })
+    expect(input).toHaveValue('Changed provider')
+    expect(dirtyIds()).toEqual(['pi-models'])
+    expect(getConfig).toHaveBeenCalledTimes(2)
+  })
 
-    await act(async () => {
-      await commitAllSettingsSlices()
-    })
-
-    expect(getRequest('pi.models.set')).toEqual([
-      ['pi.models.set', { config: normalizedConfig }],
+  it('shows configured SDK and custom cards in Added providers, omitting missing and unsupported auth', async () => {
+    listSettings.mockResolvedValue([
+      subscription, apiKeyModel,
+      { ...subscription, provider: 'unconfigured', auth: { supported: true, configured: false } },
+      { ...subscription, provider: 'legacy', auth: { supported: false } },
     ])
+    render(<ModelsSettingsPanel />)
+    const section = within(await screen.findByTestId('user-provider-section'))
+    expect(section.getByRole('heading', { name: 'Added providers' })).toBeInTheDocument()
+    expect(section.getByRole('button', { name: 'Add Provider' })).toBeInTheDocument()
+    expect(section.getByText('Original provider')).toBeInTheDocument()
+    const sdk = within(await section.findByTestId('added-sdk-provider-list'))
+    expect(sdk.getByText(/OAuth.*stored/)).toBeInTheDocument()
+    expect(sdk.getByText(/API key.*environment/)).toBeInTheDocument()
+    expect(sdk.queryByText('unconfigured')).toBeNull()
+    expect(sdk.queryByText('legacy')).toBeNull()
+    expect(sdk.queryByRole('button', { name: 'Add Provider' })).toBeNull()
+    expect(getRequest('model.list')).toEqual([settingsRequest])
+    expect(getRequest('pi.models.set')).toEqual([])
+  })
+
+  it('does not duplicate a locally declared provider or copy SDK-only models into its saved draft', async () => {
+    listSettings.mockResolvedValue([{ ...subscription, provider: 'custom' }, { ...subscription, provider: 'custom', id: 'model-a' }])
+    getConfig.mockResolvedValueOnce(initialConfig).mockResolvedValue(editedConfig)
+    render(<ModelsSettingsPanel />)
+    await editProvider()
+    expect(screen.getAllByText('model-a')).toHaveLength(1)
+    expect(screen.queryByText('store-only')).toBeNull()
+    expect(screen.queryByTestId('added-sdk-provider-list')).toBeNull()
+    await act(commitAllSettingsSlices)
+    expect(getRequest('pi.models.set')).toEqual([['pi.models.set', { config: editedConfig }]])
+  })
+
+  it('applies pure overrides to one SDK card and saves only the config draft', async () => {
+    const anthropic = { modelOverrides: { 'store-only': { name: 'Overridden name' } } }
+    getConfig.mockResolvedValue({ providers: { custom, anthropic } })
+    listSettings.mockResolvedValue([subscription, subscription])
+    render(<ModelsSettingsPanel />)
+    const card = await openSubscription()
+    expect(within(card).getAllByText('store-only')).toHaveLength(1)
+    expect(within(card).getByText('Overridden name')).toBeInTheDocument()
+    expect(screen.queryByTestId('provider-header-anthropic')).toBeNull()
+    await editProvider()
+    await act(commitAllSettingsSlices)
+    expect(getRequest('pi.models.set')).toEqual([
+      ['pi.models.set', { config: { providers: { ...editedConfig.providers, anthropic } } }],
+    ])
+    expect(getRequest('model.list')).toEqual([settingsRequest, settingsRequest, availableRequest])
+  })
+
+  it('does not promote overrides alone to an added provider when no credentials or models exist', async () => {
+    getConfig.mockResolvedValue({ providers: { anthropic: { modelOverrides: { missing: { contextWindow: 64000 } } } } })
+    render(<ModelsSettingsPanel />)
+    await screen.findByTestId('user-provider-section')
+    expect(screen.queryByTestId('provider-header-anthropic')).toBeNull()
+    expect(screen.queryByTestId('added-sdk-provider-list')).toBeNull()
+    expect(dirtyIds()).toEqual([])
+  })
+
+  it('keeps a configured SDK provider after deleting its last model and reloading an empty catalog', async () => {
+    authRaw = JSON.stringify({ anthropic: { type: 'oauth', access: 'fixture' } })
+    listSettings.mockResolvedValueOnce([subscription])
+    render(<ModelsSettingsPanel />)
+    const card = await openSubscription()
+    expect(within(card).getByText('store-only')).toBeInTheDocument()
+    fireEvent.click(within(card).getByRole('button', { name: 'Delete' }))
+    expect(within(card).queryByText('store-only')).toBeNull()
+    expect(dirtyIds()).toEqual(['pi-models'])
+    await act(commitAllSettingsSlices)
+    expect(getRequest('model.visibility.set').at(-1)?.[1]).toMatchObject({ removedProviderModels: { anthropic: ['store-only'] } })
+    await changeRuntime()
+    expect(listSettings).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('anthropic')).toBeInTheDocument()
+    expect(screen.getByText('Local (0)')).toBeInTheDocument()
+    expect(screen.queryByText('fixture')).toBeNull()
+    expect(getRequest('pi.models.set')).toEqual([])
+    expect(dirtyIds()).toEqual([])
+  })
+
+  it('keeps an empty custom card after deleting its last model and restores the model on discard', async () => {
+    render(<ModelsSettingsPanel />)
+    fireEvent.click(await screen.findByTestId('provider-header-custom'))
+    fireEvent.click(screen.getByLabelText('Delete'))
+    expect(screen.getByText('Original provider')).toBeInTheDocument()
+    expect(screen.queryByText('model-a')).toBeNull()
+    expect(dirtyIds()).toEqual(['pi-models'])
+    await act(discardAllSettingsSlices)
+    expect(screen.getByText('model-a')).toBeInTheDocument()
+    expect(dirtyIds()).toEqual([])
+    expect(getRequest('pi.models.set')).toEqual([])
+  })
+
+  it('clears dirty state on manual revert and discard without writing', async () => {
+    render(<ModelsSettingsPanel />)
+    const input = await editProvider()
+    fireEvent.change(input, { target: { value: custom.name } })
+    expect(dirtyIds()).toEqual([])
+    fireEvent.change(input, { target: { value: 'Another name' } })
+    expect(dirtyIds()).toEqual(['pi-models'])
+    await act(discardAllSettingsSlices)
+    expect(input).toHaveValue(custom.name)
+    expect(dirtyIds()).toEqual([])
+    expect(getRequest('pi.models.set')).toEqual([])
+  })
+
+  it('writes the edited provider, reloads normalized config and refreshes available models', async () => {
+    getConfig.mockResolvedValueOnce(initialConfig).mockResolvedValue({ providers: { custom: { ...custom, name: 'Normalized' } } })
+    render(<ModelsSettingsPanel />)
+    const input = await editProvider()
+    await act(commitAllSettingsSlices)
+    expect(input).toHaveValue('Normalized')
+    expect(getRequest('pi.models.set')).toEqual([['pi.models.set', { config: editedConfig }]])
     expect(getRequest('pi.models.get')).toHaveLength(2)
-    expect(getRequest('model.list')).toEqual([
-      ['model.list', { scope: 'settings' }],
-      ['model.list', { scope: 'settings' }],
-      ['model.list', { scope: 'available' }],
-    ])
-    await waitFor(() => expect(getDirtySettingsSlices()).toEqual([]))
+    expect(getRequest('model.list')).toEqual([settingsRequest, settingsRequest, availableRequest])
+    expect(getRequest('model.visibility.set')).toEqual([])
+    expect(dirtyIds()).toEqual([])
   })
 
-  it('keeps the edited provider dirty and displays the write error', async () => {
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: initialConfig })
-      .mockResolvedValueOnce({ models: [] })
-      .mockResolvedValueOnce({ ok: false, path: 'models.json', error: 'invalid provider config' })
-
+  it.each(['write', 'reload'])('keeps the edit dirty and displays a %s failure until discard', async (stage) => {
+    const message = `${stage} failed`
+    if (stage === 'write') setConfig.mockResolvedValue({ ok: false, error: message })
+    else getConfig.mockResolvedValueOnce(initialConfig).mockRejectedValue(new Error(message))
     render(<ModelsSettingsPanel />)
-    fireEvent.click(await screen.findByRole('button', { name: 'edit provider' }))
-
-    await act(async () => {
-      await expect(commitAllSettingsSlices()).rejects.toThrow('invalid provider config')
-    })
-
-    expect(getRequest('pi.models.get')).toHaveLength(1)
-    expect(getDirtySettingsSlices().map((slice) => slice.id)).toEqual(['pi-models'])
-    expect(screen.getByText('invalid provider config')).toBeTruthy()
+    const input = await editProvider()
+    await act(async () => { await expect(commitAllSettingsSlices()).rejects.toThrow(message) })
+    expect(getRequest('pi.models.get')).toHaveLength(stage === 'write' ? 1 : 2)
+    expect(getRequest('pi.models.set')).toEqual([['pi.models.set', { config: editedConfig }]])
+    expect(input).toHaveValue('Changed provider')
+    expect(dirtyIds()).toEqual(['pi-models'])
+    expect(screen.getByText(message)).toBeInTheDocument()
+    await act(discardAllSettingsSlices)
+    expect(screen.queryByText(message)).toBeNull()
+    expect(input).toHaveValue(stage === 'write' ? custom.name : editedConfig.providers.custom.name)
+    expect(dirtyIds()).toEqual([])
   })
 
-  it('keeps the edited provider dirty when post-save reload fails', async () => {
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: initialConfig })
-      .mockResolvedValueOnce({ models: [] })
-      .mockResolvedValueOnce({ ok: true, path: 'models.json' })
-      .mockRejectedValueOnce(new Error('reload failed'))
-
+  it('immediately reloads clean config and auth-only SDK changes on a runtime switch', async () => {
+    getConfig.mockResolvedValueOnce(initialConfig).mockResolvedValue(editedConfig)
+    listSettings.mockResolvedValueOnce([subscription]).mockResolvedValue([{ ...subscription, auth: apiKeyModel.auth }])
     render(<ModelsSettingsPanel />)
-    fireEvent.click(await screen.findByRole('button', { name: 'edit provider' }))
-
-    await act(async () => {
-      await expect(commitAllSettingsSlices()).rejects.toThrow('reload failed')
-    })
-
-    expect(getDirtySettingsSlices().map((slice) => slice.id)).toEqual(['pi-models'])
-    expect(screen.getByText('reload failed')).toBeTruthy()
+    await screen.findByText(/OAuth.*stored/)
+    await changeRuntime()
+    expect(screen.getByText('Changed provider')).toBeInTheDocument()
+    expect(screen.getByText(/API key.*environment/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(getRequest('model.list')).toEqual([settingsRequest, settingsRequest])
   })
 
-  it('shows configured models plus the non-network SDK settings snapshot', async () => {
-    const providerSettingsModels = [
-      ...availableModels,
-      {
-        id: 'model-a',
-        name: 'Configured duplicate',
-        provider: 'custom',
-        contextWindow: 128000,
-        maxOutput: 4096,
-        available: true,
-      },
-      {
-        id: 'logged-in',
-        name: 'Logged in',
-        provider: 'anthropic',
-        contextWindow: 200000,
-        maxOutput: 8192,
-        available: true,
-      },
-    ]
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: initialConfig })
-      .mockResolvedValueOnce({ models: providerSettingsModels })
-
-    render(<ModelsSettingsPanel />)
-
-    expect(await screen.findByText('store-only')).toBeTruthy()
-    expect(screen.getAllByText('logged-in').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('model-a')).toHaveLength(2)
-    expect(getRequest('model.list')).toEqual([
-      ['model.list', { scope: 'settings' }],
-    ])
-    expect(providerSettingsModels[0].available).toBe(true)
-    expect(getRequest('pi.models.set')).toEqual([])
-  })
-
-  it('keeps SDK runtime rows read-only when the provider also exists in models.json', async () => {
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: initialConfig })
-      .mockResolvedValueOnce({
-        models: [{
-          ...availableModels[0],
-          managedBy: 'active-sdk',
-          auth: { supported: true, configured: true, source: 'environment', type: 'api_key' },
-        }],
-      })
-      .mockResolvedValueOnce({ ok: true, path: 'models.json' })
-      .mockResolvedValueOnce({ path: 'models.json', config: normalizedConfig })
-      .mockResolvedValueOnce({ models: availableModels })
-
-    render(<ModelsSettingsPanel />)
-
-    expect(await screen.findByText('store-only')).toBeTruthy()
-    expect(screen.getByTestId('sdk-provider-section')).toHaveTextContent(/read-only/i)
-    expect(screen.getByText(/API key.*environment/i)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'edit provider' }))
-    await waitFor(() => expect(getDirtySettingsSlices().map((slice) => slice.id)).toEqual(['pi-models']))
-    await act(async () => {
-      await commitAllSettingsSlices()
-    })
-
-    expect(getRequest('pi.models.set')).toEqual([
-      ['pi.models.set', { config: normalizedConfig }],
-    ])
-  })
-
-  it('reloads the active-SDK projection after a runtime change event', async () => {
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: { providers: {} } })
-      .mockResolvedValueOnce({ models: availableModels })
-      .mockResolvedValueOnce({ path: 'models.json', config: { providers: {} } })
-      .mockResolvedValueOnce({ models: [{ ...availableModels[0], id: 'after-switch' }] })
-
-    render(<ModelsSettingsPanel />)
-    expect(await screen.findByText('store-only')).toBeTruthy()
-
-    act(() => {
-      for (const listener of appEventListeners) listener({ type: 'sdk-runtime-changed' })
-    })
-
-    expect(await screen.findByText('after-switch')).toBeTruthy()
-    expect(getRequest('model.list')).toEqual([
-      ['model.list', { scope: 'settings' }],
-      ['model.list', { scope: 'settings' }],
-    ])
-  })
-
-  it('shows SDK catalog providers as active-SDK managed read-only with redacted auth status', async () => {
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: { providers: {} } })
-      .mockResolvedValueOnce({
-        models: [{
-          ...availableModels[0],
-          managedBy: 'active-sdk',
-          auth: { supported: true, configured: true, source: 'stored', type: 'oauth' },
-        }],
-      })
-
-    render(<ModelsSettingsPanel />)
-
-    expect((await screen.findAllByText('custom')).length).toBeGreaterThan(0)
-    expect(screen.getAllByText('store-only').length).toBeGreaterThan(0)
-    expect(screen.getByTestId('sdk-provider-section')).toHaveTextContent(/read-only/i)
-    expect(screen.getAllByText(/OAuth.*stored/i).length).toBeGreaterThan(0)
-    expect(getRequest('pi.models.set')).toEqual([])
-  })
-
-  it('shows missing and unknown auth states without guessing from editable fields', async () => {
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: { providers: {} } })
-      .mockResolvedValueOnce({
-        models: [
-          {
-            ...availableModels[0],
-            available: false,
-            managedBy: 'active-sdk',
-            auth: { supported: true, configured: false },
-          },
-          {
-            ...availableModels[0],
-            id: 'unknown-auth',
-            provider: 'legacy',
-            managedBy: 'active-sdk',
-            auth: { supported: false },
-          },
-        ],
-      })
-
-    render(<ModelsSettingsPanel />)
-
-    expect((await screen.findAllByText(/auth not configured/i)).length).toBeGreaterThan(0)
-    expect(screen.getByText(/auth status unavailable/i)).toBeTruthy()
-  })
-
-  it('displays SDK catalog models when models.json only has overrides and saves only the config draft', async () => {
-    const overrideOnlyConfig = {
-      providers: {
-        custom: {
-          name: 'Custom provider',
-          models: [{ id: 'override-only' }],
-          modelOverrides: { 'store-only': { contextWindow: 64000 } },
-        },
-      },
-    }
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: overrideOnlyConfig })
-      .mockResolvedValueOnce({ models: availableModels })
-      .mockResolvedValueOnce({ ok: true, path: 'models.json' })
-      .mockResolvedValueOnce({ path: 'models.json', config: overrideOnlyConfig })
-      .mockResolvedValueOnce({ models: availableModels })
-
-    render(<ModelsSettingsPanel />)
-
-    expect(await screen.findByText('store-only')).toBeTruthy()
-
-    fireEvent.click(screen.getByRole('button', { name: 'edit provider' }))
-    await waitFor(() => expect(getDirtySettingsSlices().map((slice) => slice.id)).toEqual(['pi-models']))
-    await act(async () => {
-      await commitAllSettingsSlices()
-    })
-
-    expect(getRequest('pi.models.set')).toEqual([
-      ['pi.models.set', { config: expect.objectContaining({
-        providers: expect.objectContaining({
-          custom: expect.objectContaining({
-            models: [{ id: 'override-only' }],
-            modelOverrides: { 'store-only': { contextWindow: 64000 } },
-          }),
-        }),
-      }) }],
-    ])
-    expect(getRequest('model.list')).toEqual([
-      ['model.list', { scope: 'settings' }],
-      ['model.list', { scope: 'settings' }],
-      ['model.list', { scope: 'available' }],
-    ])
-  })
-
-  it('reloads straight away on an SDK runtime change when nothing is unsaved', async () => {
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: initialConfig })
-      .mockResolvedValueOnce({ models: [] })
-      .mockResolvedValueOnce({ path: 'models.json', config: normalizedConfig })
-      .mockResolvedValueOnce({ models: [] })
-
+  it('does not let a late SDK snapshot overwrite a newer runtime', async () => {
+    let resolveModels!: (value: ModelInfo[]) => void
+    listSettings.mockReturnValueOnce(new Promise((resolve) => { resolveModels = resolve })).mockResolvedValue([apiKeyModel])
     render(<ModelsSettingsPanel />)
     await screen.findByText('Original provider')
+    await changeRuntime()
+    await act(async () => { resolveModels([subscription]) })
+    expect(screen.getByText('openai')).toBeInTheDocument()
+    expect(screen.queryByText('anthropic')).toBeNull()
+  })
 
-    await act(async () => {
-      for (const listener of appEventListeners) listener({ type: 'sdk-runtime-changed' })
+  it('asks before a runtime change discards unsaved edits', async () => {
+    getConfig.mockResolvedValueOnce(initialConfig).mockResolvedValue({ providers: { custom: { ...custom, name: 'Disk provider' } } })
+    render(<ModelsSettingsPanel />)
+    const input = await editProvider()
+    await changeRuntime()
+    const dialog = screen.getByRole('dialog', { name: 'Model config changed elsewhere' })
+    expect(input).toHaveValue('Changed provider')
+    expect(getRequest('pi.models.get')).toHaveLength(1)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }))
+    await screen.findByText('Disk provider')
+    expect(getRequest('pi.models.get')).toHaveLength(2)
+    expect(dirtyIds()).toEqual([])
+  })
+
+  it('opens general sign-in and provider-specific OAuth without toggling the expanded card (#162)', async () => {
+    listSettings.mockResolvedValue([subscription])
+    render(<ModelsSettingsPanel />)
+    fireEvent.click(await screen.findByTestId('models-provider-auth-btn'))
+    expect(useCliDialogStore.getState().dialog).toEqual({ kind: 'auth', mode: 'login', providerId: undefined })
+    useCliDialogStore.getState().close()
+    const card = await openSubscription()
+    fireEvent.click(within(card).getByRole('button', { name: 'Sign in again' }))
+    expect(card.open).toBe(true)
+    expect(useCliDialogStore.getState().dialog).toEqual({
+      kind: 'auth', mode: 'login', providerId: 'anthropic', authType: 'oauth',
     })
+  })
 
-    await screen.findByText('Changed provider')
+  it.each([
+    ['Subscription', 'oauth-vendor', 'key-vendor', 'Sign in', 'oauth'],
+    ['API Key', 'key-vendor', 'oauth-vendor', 'Add', 'api_key'],
+  ])('offers only unconfigured %s providers alongside the custom form', async (category, id, other, action, authType) => {
+    render(<ModelsSettingsPanel />)
+    fireEvent.click(await screen.findByTestId('open-add-provider-btn'))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByRole('button', { name: 'Custom' })).toBeInTheDocument()
+    expect(dialog.getByTestId('new-provider-key-input')).toBeInTheDocument()
+    fireEvent.click(dialog.getByRole('button', { name: category }))
+    await dialog.findByText(id)
+    expect(dialog.queryByText(other)).toBeNull()
+    expect(dialog.queryByText('already-added')).toBeNull()
+    expect(dialog.queryByText('custom')).toBeNull()
+    fireEvent.click(dialog.getByRole('button', { name: action }))
+    expect(useCliDialogStore.getState().dialog).toEqual({ kind: 'auth', mode: 'login', providerId: id, authType })
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('asks before an SDK runtime change throws away unsaved edits', async () => {
-    const changedOnDisk = { providers: { custom: { ...initialConfig.providers.custom, name: 'Disk provider' } } }
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: initialConfig })
-      .mockResolvedValueOnce({ models: [] })
-      .mockResolvedValueOnce({ path: 'models.json', config: changedOnDisk })
-      .mockResolvedValueOnce({ models: [] })
-
-    render(<ModelsSettingsPanel />)
-    fireEvent.click(await screen.findByRole('button', { name: 'edit provider' }))
-    await screen.findByText('Changed provider')
-
-    await act(async () => {
-      for (const listener of appEventListeners) listener({ type: 'sdk-runtime-changed' })
-    })
-
-    // The edit survives until the user agrees to discard it.
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Model config changed elsewhere')
-    expect(screen.getByText('Changed provider')).toBeTruthy()
+  it('refreshes auth and settings after sign-in and cancels pending retries on unmount (#162)', async () => {
+    listSettings.mockResolvedValueOnce([{ ...apiKeyModel, auth: { supported: true, configured: false } }]).mockResolvedValue([apiKeyModel])
+    const panel = render(<ModelsSettingsPanel />)
+    await screen.findByText('Original provider')
+    expect(screen.queryByText('openai')).toBeNull()
+    vi.useFakeTimers()
+    await act(async () => { notifyProviderAuthChanged() })
+    expect(screen.getByText(/API key.*environment/)).toBeInTheDocument()
+    expect(getRequest('model.list')).toEqual([settingsRequest, availableRequest, settingsRequest])
+    expect(getRequest('auth.snapshot')).toHaveLength(2)
+    panel.unmount()
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(getRequest('model.list')).toHaveLength(3)
     expect(getRequest('pi.models.get')).toHaveLength(1)
+  })
+})
 
-    const dialogButtons = within(screen.getByRole('dialog')).getAllByRole('button')
-    fireEvent.click(dialogButtons[dialogButtons.length - 1])
-    await screen.findByText('Disk provider')
-    expect(getRequest('pi.models.get')).toHaveLength(2)
+describe('ModelsSettingsPanel model ID edits', () => {
+  const baseUrl = 'https://example.invalid/v1'
+  const overrides = { middle: { name: 'Edited' }, reserved: { name: 'Independent' } }
+  const catalog = ['first', 'middle', 'third'].map((id) => ({ ...subscription, id, baseUrl }))
+
+  async function openIdEditor(config: PiModelsConfigPayload) {
+    getConfig.mockResolvedValue(config)
+    listSettings.mockResolvedValue(catalog)
+    render(<StrictMode><SettingsDraftProvider><ModelsSettingsPanel /><SettingsSaveBar /></SettingsDraftProvider></StrictMode>)
+    const card = await openSubscription()
+    fireEvent.click(within(card).getByTitle('middle'))
+    const input = within(card).getAllByLabelText('Model ID')[1]
+    input.focus()
+    return { card, input }
+  }
+
+  it.each([true, false])('keeps the same focused SDK row and reverts exactly (overrides: %s)', async (withOverrides) => {
+    const { card, input } = await openIdEditor({ providers: withOverrides ? { anthropic: { modelOverrides: overrides } } : {} })
+    for (const id of ['middlex', 'middlexy', 'middlex', 'middle']) {
+      fireEvent.change(input, { target: { value: id } })
+      expect(input).toHaveFocus()
+      expect(input).toHaveValue(id)
+      expect(within(card).getAllByLabelText('Model ID')[1]).toBe(input)
+      expect(input.closest('.settings-model-entry')).toHaveAttribute('data-open', 'true')
+      expect(card.open).toBe(true)
+      expect(screen.queryByTestId('provider-header-anthropic')).toBeNull()
+      expect(within(card).getAllByTitle(/^(first|middle.*|third)$/).map((el) => el.title)).toEqual(['first', id, 'third'])
+      await expectButtons(id !== 'middle')
+    }
+    expect(dirtyIds()).toEqual([])
+    expect(getRequest('pi.models.set')).toEqual([])
   })
 
-  it('opens provider sign-in dialog from Models header and built-in SDK provider rows without toggling details (#162)', async () => {
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: { providers: {} } })
-      .mockResolvedValueOnce({
-        models: [
-          {
-            ...availableModels[0],
-            provider: 'anthropic',
-            id: 'claude-sonnet-4',
-            managedBy: 'active-sdk',
-            auth: { supported: true, configured: false },
-          },
-          {
-            ...availableModels[0],
-            provider: 'openai',
-            id: 'gpt-5',
-            managedBy: 'active-sdk',
-            auth: { supported: true, configured: true, source: 'stored', type: 'oauth' },
-          },
-          {
-            ...availableModels[0],
-            provider: 'legacy',
-            id: 'legacy-1',
-            managedBy: 'active-sdk',
-            auth: { supported: false },
-          },
-        ],
-      })
-
-    render(<ModelsSettingsPanel />)
-
-    // Header CTA opens the general provider auth dialog
-    fireEvent.click(await screen.findByTestId('models-provider-auth-btn'))
-    expect(useCliDialogStore.getState().dialog).toEqual({
-      kind: 'auth',
-      mode: 'login',
-      providerId: undefined,
-    })
-
-    // Built-in SDK section button opens the same dialog
-    useCliDialogStore.getState().close()
-    fireEvent.click(screen.getByTestId('sdk-provider-manage-auth-btn'))
-    expect(useCliDialogStore.getState().dialog).toEqual({
-      kind: 'auth',
-      mode: 'login',
-      providerId: undefined,
-    })
-
-    // Show all providers to verify unconfigured + unsupported rows
-    fireEvent.click(screen.getByRole('button', { name: /All 3/i }))
-    fireEvent.click(screen.getByTestId('oauth-provider-auth-btn-anthropic'))
-    expect(useCliDialogStore.getState().dialog).toEqual({
-      kind: 'auth',
-      mode: 'login',
-      providerId: 'anthropic',
-      authType: 'oauth',
-    })
-    // Clicking the sign-in button inside <summary> must not expand the <details> row
-    const anthropicDetails = screen.getByTestId('oauth-provider-auth-btn-anthropic').closest('details')
-    expect(anthropicDetails?.open).toBe(false)
-
-    // Providers with auth.supported === false do not show a broken sign-in button
-    expect(screen.queryByTestId('oauth-provider-auth-btn-legacy')).toBeNull()
-    expect(screen.queryByTestId('api_key-provider-auth-btn-legacy')).toBeNull()
+  it('rejects SDK, draft and independent override collisions and saves only current renames after discard', async () => {
+    const { card, input } = await openIdEditor({ providers: { anthropic: { modelOverrides: overrides } } })
+    fireEvent.change(input, { target: { value: 'discarded' } })
+    await act(discardAllSettingsSlices)
+    expect(input).toHaveValue('middle')
+    await expectButtons(false)
+    fireEvent.click(within(card).getByTitle('first'))
+    const first = within(card).getByDisplayValue('first')
+    fireEvent.change(first, { target: { value: 'discarded' } })
+    fireEvent.change(input, { target: { value: 'changed' } })
+    for (const value of ['third', 'discarded', 'reserved']) {
+      fireEvent.change(input, { target: { value } })
+      expect(input).toHaveValue('changed')
+    }
+    const saved = { providers: { anthropic: {
+      models: [
+        { id: 'discarded', name: subscription.name, baseUrl, contextWindow: 128000, maxTokens: 4096 },
+        { id: 'changed', name: 'Edited', baseUrl, contextWindow: 128000, maxTokens: 4096 },
+      ],
+      modelOverrides: { changed: overrides.middle, reserved: overrides.reserved },
+    } } }
+    getConfig.mockResolvedValue(saved)
+    await act(commitAllSettingsSlices)
+    expect(getRequest('pi.models.set')).toEqual([['pi.models.set', { config: saved }]])
+    expect(screen.queryByTestId('added-sdk-provider-list')).toBeNull()
+    expect(screen.getByTestId('provider-header-anthropic')).toBeInTheDocument()
+    await expectButtons(false)
   })
 
-  it('refreshes SDK provider auth status in Models page after provider auth changes (#162)', async () => {
-    vi.mocked(ipcClient.invoke)
-      .mockResolvedValueOnce({ path: 'models.json', config: { providers: {} } })
-      .mockResolvedValueOnce({
-        models: [{
-          ...availableModels[0],
-          provider: 'anthropic',
-          managedBy: 'active-sdk',
-          auth: { supported: true, configured: false },
-        }],
-      })
-      // prefetchAvailableModels() + refreshModelsOnly()
-      .mockImplementation(async (method) => {
-        if (method === 'model.list') {
-          return {
-            models: [{
-              ...availableModels[0],
-              provider: 'anthropic',
-              managedBy: 'active-sdk',
-              auth: { supported: true, configured: true, source: 'stored', type: 'api_key' },
-            }],
-          }
-        }
-        return {}
-      })
+  it('edits the selected duplicate by index on an explicit custom provider also in the SDK snapshot', async () => {
+    const models = [{ id: 'same', name: 'A' }, { id: 'same', name: 'B' }]
+    getConfig.mockResolvedValue({ providers: { anthropic: { baseUrl, models } } })
+    listSettings.mockResolvedValue(catalog)
+    render(<StrictMode><ModelsSettingsPanel /></StrictMode>)
+    fireEvent.click(await screen.findByTestId('provider-header-anthropic'))
+    fireEvent.click(screen.getAllByTitle('same')[1])
+    fireEvent.change(screen.getAllByLabelText('Model ID')[1], { target: { value: 'second' } })
+    await act(commitAllSettingsSlices)
+    expect(getRequest('pi.models.set')).toEqual([['pi.models.set', { config: { providers: { anthropic: {
+      baseUrl, models: [models[0], { id: 'second', name: 'B' }],
+    } } } }]])
+  })
+})
 
-    render(<ModelsSettingsPanel />)
-    expect((await screen.findAllByText(/auth not configured/i)).length).toBeGreaterThan(0)
-
+describe('ModelsSettingsPanel save boundaries', () => {
+  it.each(['write', 'reload'])('keeps newer edits during %s and coalesces simultaneous saves', async (stage) => {
+    const write = deferred<{ ok: boolean }>()
+    const reload = deferred<PiModelsConfigPayload>()
+    if (stage === 'write') setConfig.mockReturnValueOnce(write.promise)
+    getConfig.mockResolvedValueOnce(initialConfig).mockReturnValueOnce(reload.promise)
+    renderWithSaveBar()
+    const input = await editProvider()
+    let saving!: Promise<void[]>
+    await act(async () => { saving = Promise.all([commitAllSettingsSlices(), commitAllSettingsSlices()]) })
+    expect(setConfig).toHaveBeenCalledTimes(1)
+    expect(getConfig).toHaveBeenCalledTimes(stage === 'write' ? 1 : 2)
+    fireEvent.change(input, { target: { value: 'Newer edit' } })
     await act(async () => {
-      notifyProviderAuthChanged()
+      write.resolve({ ok: true })
+      reload.resolve(editedConfig)
+      await saving
     })
+    expect(getRequest('pi.models.set')).toEqual([['pi.models.set', { config: editedConfig }]])
+    expect(input).toHaveValue('Newer edit')
+    await expectButtons(true)
+    await act(discardAllSettingsSlices)
+    expect(input).toHaveValue('Changed provider')
+    await expectButtons(false)
+  })
 
-    expect((await screen.findAllByText(/API key.*stored/i)).length).toBeGreaterThan(0)
+  it('keeps edits made after accepting a reload but before its response', async () => {
+    const reload = deferred<PiModelsConfigPayload>()
+    getConfig.mockResolvedValueOnce(initialConfig).mockReturnValueOnce(reload.promise)
+    render(<ModelsSettingsPanel />)
+    const input = await editProvider()
+    await changeRuntime()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'OK' }))
+    fireEvent.change(input, { target: { value: 'Newer edit' } })
+    await act(async () => { reload.resolve(initialConfig) })
+    expect(input).toHaveValue('Newer edit')
+    expect(dirtyIds()).toEqual(['pi-models'])
+  })
+
+  it('captures all three drafts before the first write, including a key reverted during the save', async () => {
+    authRaw = JSON.stringify(credentials('fixture-a'))
+    const write = deferred<{ ok: boolean }>()
+    setConfig.mockReturnValueOnce(write.promise)
+    getConfig.mockResolvedValueOnce(initialConfig).mockResolvedValue(editedConfig)
+    render(<ModelsSettingsPanel />)
+    await editProvider()
+    const input = await openApiKey()
+    const toggle = screen.getByTestId('provider-enabled-custom')
+    fireEvent.change(input, { target: { value: 'fixture-b' } })
+    fireEvent.click(toggle)
+    const saving = commitAllSettingsSlices()
+    fireEvent.change(input, { target: { value: 'fixture-a' } })
+    fireEvent.click(toggle)
+    await act(async () => { write.resolve({ ok: true }); await saving })
+    expect(JSON.parse(authRaw)).toEqual(credentials('fixture-b'))
+    expect(input).toHaveValue('fixture-a')
+    expect(writeVisibility).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ disabledProviders: ['custom'] }))
+    expect(toggle).toBeChecked()
+    expect(dirtyIds()).toEqual(['pi-models'])
+    await act(discardAllSettingsSlices)
+    expect(input).toHaveValue('fixture-b')
+    expect(toggle).not.toBeChecked()
+    expect(writeVisibility).toHaveBeenCalledTimes(1)
+    expect(writeAuth).toHaveBeenCalledTimes(1)
+    expect(dirtyIds()).toEqual([])
+  })
+})
+
+describe('ModelsSettingsPanel credentials', () => {
+  beforeEach(() => { authRaw = JSON.stringify(credentials('fixture-a')) })
+
+  it.each(['read', 'read reject', 'malformed', 'null', 'array', 'empty', 'write', 'write reject'])(
+    'fails closed on %s, hides sensitive errors and permits retry', async (failure) => {
+      render(<ModelsSettingsPanel />)
+      const input = await openApiKey()
+      fireEvent.change(input, { target: { value: 'fixture-b' } })
+      const error = new Error('fixture-sensitive')
+      if (failure === 'read') readAuth.mockResolvedValueOnce({ ok: false, raw: '', error: error.message })
+      else if (failure === 'read reject') readAuth.mockRejectedValueOnce(error)
+      else if (failure === 'write') writeAuth.mockResolvedValueOnce({ ok: false })
+      else if (failure === 'write reject') writeAuth.mockRejectedValueOnce(error)
+      else {
+        const raw = { malformed: 'fixture-sensitive {', null: 'null', array: '[]', empty: '' }[failure]
+        readAuth.mockResolvedValueOnce({ ok: true, exists: true, raw })
+      }
+      await act(async () => { await expect(commitAllSettingsSlices()).rejects.toThrow(/^Save failed$/) })
+      expect(writeAuth).toHaveBeenCalledTimes(failure.startsWith('write') ? 1 : 0)
+      expect(screen.queryByText(/fixture-sensitive/)).toBeNull()
+      expect(JSON.parse(authRaw)).toEqual(credentials('fixture-a'))
+      expect(input).toHaveValue('fixture-b')
+      expect(dirtyIds()).toEqual(['pi-models'])
+      const latest = { ...credentials('fixture-a'), newProvider: { type: 'api_key', key: 'fixture-c' } }
+      authRaw = JSON.stringify(latest)
+      await act(commitAllSettingsSlices)
+      expect(JSON.parse(authRaw)).toEqual({ ...latest, openai: credentials('fixture-b').openai })
+      expect(input).toHaveValue('fixture-b')
+      expect(dirtyIds()).toEqual([])
+    },
+  )
+
+  it('retains unsubmitted keys while awaiting a confirmed write and uses them on the next save', async () => {
+    const write = deferred<{ ok: boolean }>()
+    writeAuth.mockReturnValueOnce(write.promise)
+    render(<ModelsSettingsPanel />)
+    const input = await openApiKey()
+    fireEvent.change(input, { target: { value: 'fixture-b' } })
+    let saving!: Promise<void>
+    await act(async () => { saving = commitAllSettingsSlices() })
+    expect(JSON.parse(writeAuth.mock.calls[0][0])).toEqual(credentials('fixture-b'))
+    fireEvent.change(input, { target: { value: 'fixture-c' } })
+    await act(async () => { write.resolve({ ok: true }); await saving })
+    expect(input).toHaveValue('fixture-c')
+    expect(dirtyIds()).toEqual(['pi-models'])
+    await act(commitAllSettingsSlices)
+    expect(JSON.parse(authRaw)).toEqual(credentials('fixture-c'))
+    expect(dirtyIds()).toEqual([])
+  })
+
+  it('removes reverted drafts before sign-in; accepts login without rewriting and can discard a later logout', async () => {
+    listSettings.mockResolvedValue([apiKeyModel])
+    render(<ModelsSettingsPanel />)
+    const input = await openApiKey()
+    fireEvent.change(input, { target: { value: 'fixture-b' } })
+    fireEvent.change(input, { target: { value: 'fixture-a' } })
+    expect(dirtyIds()).toEqual([])
+    authRaw = JSON.stringify(credentials('fixture-login'))
+    await act(async () => { notifyProviderAuthChanged() })
+    expect(input).toHaveValue('fixture-login')
+    expect(dirtyIds()).toEqual(['pi-models'])
+    await act(commitAllSettingsSlices)
+    expect(writeAuth).not.toHaveBeenCalled()
+    expect(dirtyIds()).toEqual([])
+    authRaw = JSON.stringify({ other: credentials('fixture-login').other })
+    await act(async () => { notifyProviderAuthChanged() })
+    expect(input).toHaveValue('')
+    expect(dirtyIds()).toEqual(['pi-models'])
+    writeAuth.mockResolvedValueOnce({ ok: false })
+    await act(discardAllSettingsSlices)
+    expect(dirtyIds()).toEqual(['pi-models'])
+    await act(discardAllSettingsSlices)
+    expect(JSON.parse(authRaw)).toEqual(credentials('fixture-login'))
+    expect(input).toHaveValue('fixture-login')
+    expect(dirtyIds()).toEqual([])
+  })
+
+  it('never uses a failed initial read as an empty discard snapshot or lets a late read replace a confirmed edit', async () => {
+    readAuth.mockResolvedValueOnce({ ok: false, raw: '' })
+    listSettings.mockResolvedValue([apiKeyModel])
+    render(<ModelsSettingsPanel />)
+    const input = await openApiKey()
+    await act(async () => { notifyProviderAuthChanged() })
+    await act(discardAllSettingsSlices)
+    expect(writeAuth).not.toHaveBeenCalled()
+    expect(input).toHaveValue('fixture-a')
+    const late = deferred<unknown>()
+    readAuth.mockReturnValueOnce(late.promise)
+    await act(async () => { notifyProviderAuthChanged() })
+    fireEvent.change(input, { target: { value: '' } })
+    await act(commitAllSettingsSlices)
+    await act(async () => { late.resolve({ ok: true, raw: JSON.stringify(credentials('fixture-a')) }) })
+    expect(input).toHaveValue('')
+    expect(JSON.parse(authRaw)).toEqual({ other: credentials('fixture-a').other })
+    expect(dirtyIds()).toEqual([])
+  })
+})
+
+describe('ModelsSettingsPanel visibility', () => {
+  it('keeps both buttons disabled while loading and after reordering the same disabled set', async () => {
+    const visibility = deferred<unknown>()
+    readVisibility.mockReturnValueOnce(visibility.promise)
+    renderWithSaveBar()
+    const toggle = await screen.findByTestId('provider-enabled-custom')
+    await expectButtons(false)
+    await act(async () => { visibility.resolve({ disabledProviders: ['custom', 'other'], disabledModels: [] }) })
+    expect(toggle).not.toBeChecked()
+    await expectButtons(false)
+    fireEvent.click(toggle)
+    await expectButtons(true)
+    fireEvent.click(toggle)
+    await expectButtons(false)
+    expect(writeVisibility).not.toHaveBeenCalled()
+  })
+
+  it.each(['reject', 'failure'])('preserves the draft on write %s, writes once on retry and never on discard', async (failure) => {
+    render(<ModelsSettingsPanel />)
+    const toggle = await screen.findByTestId('provider-enabled-custom')
+    fireEvent.click(toggle)
+    expect(writeVisibility).not.toHaveBeenCalled()
+    if (failure === 'reject') writeVisibility.mockRejectedValueOnce(new Error('failed'))
+    else writeVisibility.mockResolvedValueOnce({ ok: false })
+    await act(async () => { await expect(commitAllSettingsSlices()).rejects.toThrow('Save failed') })
+    expect(writeVisibility).toHaveBeenCalledTimes(1)
+    expect(dirtyIds()).toEqual(['pi-models'])
+    await act(commitAllSettingsSlices)
+    expect(writeVisibility).toHaveBeenCalledTimes(2)
+    expect(dirtyIds()).toEqual([])
+    fireEvent.click(toggle)
+    await act(discardAllSettingsSlices)
+    expect(toggle).not.toBeChecked()
+    expect(writeVisibility).toHaveBeenCalledTimes(2)
+    expect(dirtyIds()).toEqual([])
+  })
+})
+
+describe('ModelsSettingsPanel number drafts', () => {
+  it.each(['contextWindow', 'maxTokens'])('updates %s before blur, preserving focus, invalid text and revert', async (label) => {
+    getConfig.mockResolvedValue({ providers: { custom: { ...custom, models: [{ id: 'model-a', [label]: 42, reasoning: true }] } } })
+    renderWithSaveBar()
+    fireEvent.click(await screen.findByTestId('provider-header-custom'))
+    fireEvent.click(screen.getByTitle('model-a'))
+    const input = screen.getByLabelText(label)
+    input.focus()
+    for (const value of ['-', '', '4', '42', '42.5', '420']) {
+      fireEvent.change(input, { target: { value } })
+      expect(screen.getByLabelText(label)).toBe(input)
+      expect(input).toHaveFocus()
+      expect(input).toHaveValue(value)
+      await expectButtons(['', '4', '420'].includes(value))
+    }
+    fireEvent.change(input, { target: { value: 'bad' } })
+    expect(input).toHaveValue('bad')
+    await expectButtons(false)
+    act(() => input.blur())
+    expect(input).toHaveValue('42')
+    await expectButtons(false)
+
+    act(() => input.focus())
+    fireEvent.change(input, { target: { value: '420' } })
+    act(() => input.blur())
+    expect(input).toHaveValue('420')
+    await expectButtons(true)
+    act(() => input.focus())
+    fireEvent.change(input, { target: { value: 'bad' } })
+    act(() => input.blur())
+    expect(input).toHaveValue('420')
+    await expectButtons(true)
+    await act(discardAllSettingsSlices)
+    expect(input).toHaveValue('42')
+    await expectButtons(false)
+  })
+
+  it.each(['custom', 'SDK'])('uses the saved %s limit after an equal readback without blur', async (source) => {
+    const isSdk = source === 'SDK'
+    const local = (maxTokens: number) => ({ custom: { ...custom, models: [{ id: 'model-a', maxTokens }] } })
+    const saved = {
+      providers: isSdk ? { anthropic: { modelOverrides: { 'store-only': { maxTokens: 420 } } } } : local(420),
+    }
+    getConfig.mockResolvedValueOnce({ providers: isSdk ? {} : local(42) }).mockResolvedValue(saved)
+    if (isSdk) listSettings.mockResolvedValue([subscription])
+    renderWithSaveBar()
+    if (isSdk) {
+      const card = await openSubscription()
+      fireEvent.click(within(card).getByTitle('store-only'))
+    } else {
+      fireEvent.click(await screen.findByTestId('provider-header-custom'))
+      fireEvent.click(screen.getByTitle('model-a'))
+    }
+    const input = screen.getByLabelText('maxTokens')
+    expect(input).toHaveValue(isSdk ? '4096' : '42')
+    act(() => input.focus())
+    fireEvent.change(input, { target: { value: '420' } })
+    await expectButtons(true)
+    await act(commitAllSettingsSlices)
+    expect(getRequest('pi.models.set')).toEqual([['pi.models.set', { config: saved }]])
+    expect(getConfig).toHaveBeenCalledTimes(2)
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue('420')
+    await expectButtons(false)
+    fireEvent.change(input, { target: { value: 'bad' } })
+    expect(input).toHaveValue('bad')
+    act(() => input.blur())
+    expect(input).toHaveValue('420')
+    await expectButtons(false)
+  })
+
+  it('allows clearing an inherited SDK limit and reverting to it without adding an override', async () => {
+    listSettings.mockResolvedValue([subscription])
+    renderWithSaveBar()
+    const card = await openSubscription()
+    fireEvent.click(within(card).getByTitle('store-only'))
+    const input = within(card).getByLabelText('maxTokens')
+    input.focus()
+    for (const value of ['', '4', '4096']) {
+      fireEvent.change(input, { target: { value } })
+      expect(input).toHaveFocus()
+      expect(input).toHaveValue(value)
+      await expectButtons(value === '4')
+    }
+  })
+
+  it('preserves partial decimal text while committing prices and blank token limits immediately', async () => {
+    getConfig.mockResolvedValue({ providers: { custom: { ...custom, models: [{ id: 'model-a', maxTokens: 42 }] } } })
+    render(<ModelsSettingsPanel />)
+    fireEvent.click(await screen.findByTestId('provider-header-custom'))
+    fireEvent.click(screen.getByTitle('model-a'))
+    fireEvent.change(screen.getByLabelText('maxTokens'), { target: { value: '' } })
+    expect(dirtyIds()).toEqual(['pi-models'])
+    fireEvent.click(screen.getByTestId('model-advanced-toggle-model-a'))
+    const input = screen.getByLabelText('cost.input')
+    input.focus()
+    for (const value of ['.', '0.', '0.50']) {
+      fireEvent.change(input, { target: { value } })
+      expect(input).toHaveFocus()
+      expect(input).toHaveValue(value)
+    }
+    await act(commitAllSettingsSlices)
+    const model = getRequest('pi.models.set')[0][1].config.providers.custom.models[0]
+    expect(model.maxTokens).toBeUndefined()
+    expect(model.cost.input).toBe(0.5)
+  })
+})
+
+describe('ModelsSettingsPanel readback', () => {
+  it.each([custom.name, 'Third name'])('writes a new edit %s after a confirmed write with failed reload', async (name) => {
+    getConfig.mockResolvedValueOnce(initialConfig).mockRejectedValueOnce(new Error('reload failed'))
+    renderWithSaveBar()
+    const input = await editProvider()
+    await act(async () => { await expect(commitAllSettingsSlices()).rejects.toThrow('reload failed') })
+    fireEvent.change(input, { target: { value: name } })
+    expect(dirtyIds()).toEqual(['pi-models'])
+    const latest = { providers: { custom: { ...custom, name } } }
+    getConfig.mockResolvedValue(latest)
+    await act(commitAllSettingsSlices)
+    expect(getRequest('pi.models.set')).toEqual([
+      ['pi.models.set', { config: editedConfig }], ['pi.models.set', { config: latest }],
+    ])
+    expect(input).toHaveValue(name)
+    await expectButtons(false)
+  })
+
+  it.each([null, custom.name, 'Third name'])('retries only the read and protects concurrent edits (%s)', async (name) => {
+    const reload = deferred<PiModelsConfigPayload>()
+    getConfig.mockResolvedValueOnce(initialConfig).mockRejectedValueOnce(new Error('reload failed')).mockReturnValueOnce(reload.promise)
+    renderWithSaveBar()
+    const input = await editProvider()
+    await act(async () => { await expect(commitAllSettingsSlices()).rejects.toThrow('reload failed') })
+    await expectButtons(true)
+    let saving!: Promise<void>
+    await act(async () => { saving = commitAllSettingsSlices() })
+    if (name) fireEvent.change(input, { target: { value: name } })
+    await act(async () => { reload.resolve(editedConfig); await saving })
+    expect(setConfig).toHaveBeenCalledTimes(1)
+    expect(getConfig).toHaveBeenCalledTimes(3)
+    expect(input).toHaveValue(name ?? 'Changed provider')
+    expect(screen.queryByText('reload failed')).toBeNull()
+    await expectButtons(!!name)
+    await act(discardAllSettingsSlices)
+    expect(input).toHaveValue('Changed provider')
+  })
+
+  it('still advances to B if the user reverts to A before the first reload fails', async () => {
+    const write = deferred<{ ok: boolean }>()
+    setConfig.mockReturnValueOnce(write.promise)
+    getConfig.mockResolvedValueOnce(initialConfig).mockRejectedValueOnce(new Error('reload failed'))
+    renderWithSaveBar()
+    const input = await editProvider()
+    let saving!: Promise<void>
+    await act(async () => { saving = commitAllSettingsSlices() })
+    fireEvent.change(input, { target: { value: custom.name } })
+    await act(async () => {
+      write.resolve({ ok: true })
+      await expect(saving).rejects.toThrow('reload failed')
+    })
+    expect(input).toHaveValue(custom.name)
+    await expectButtons(true)
+    await act(discardAllSettingsSlices)
+    expect(input).toHaveValue('Changed provider')
+    await expectButtons(false)
+  })
+
+  it('keeps cached SDK rows across prewarm and active refresh failures but accepts an empty list', async () => {
+    listSettings.mockResolvedValueOnce([subscription]).mockRejectedValue(new Error('offline'))
+    await prewarmModelsPanelData()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31000)
+    try { await prewarmModelsPanelData() } finally { clock.mockRestore() }
+    expect(listSettings).toHaveBeenCalledTimes(2)
+    const first = render(<ModelsSettingsPanel />)
+    expect(screen.getByText('anthropic')).toBeInTheDocument()
+    await act(async () => { await Promise.resolve() })
+    expect(listSettings).toHaveBeenCalledTimes(3)
+    expect(screen.getByText('anthropic')).toBeInTheDocument()
+    first.unmount()
+    listSettings.mockResolvedValue([])
+    render(<ModelsSettingsPanel />)
+    expect(screen.getByText('anthropic')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('anthropic')).toBeNull())
+  })
+})
+
+describe('SettingsPage model draft lifetime', () => {
+  it('finishes a save readback across navigation and unregisters drafts when settings closes', async () => {
+    const reload = deferred<PiModelsConfigPayload>()
+    getConfig.mockResolvedValueOnce(initialConfig).mockReturnValueOnce(reload.promise)
+    getConfig.mockResolvedValue(editedConfig)
+    const view = render(<SettingsPage />)
+    const nav = within(await screen.findByRole('navigation'))
+    fireEvent.click(nav.getByText('Models'))
+    await editProvider()
+    await expectButtons(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(getConfig).toHaveBeenCalledTimes(2))
+    fireEvent.click(nav.getByText('General'))
+    await act(async () => { reload.resolve(editedConfig) })
+    await expectButtons(false)
+    expect(dirtyIds()).toEqual([])
+    expect(setConfig).toHaveBeenCalledTimes(1)
+    fireEvent.click(nav.getByText('Models'))
+    const input = await screen.findByTestId('provider-name-input-custom')
+    fireEvent.change(input, { target: { value: 'Transient edit' } })
+    fireEvent.click(nav.getByText('General'))
+    expect(dirtyIds()).toEqual(['pi-models'])
+    view.unmount()
+    expect(dirtyIds()).toEqual([])
+    expect(setConfig).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['Save', 'Discard'])('can %s config, visibility and credentials after search and navigation', async (action) => {
+    authRaw = JSON.stringify(credentials('fixture-a'))
+    render(<SettingsPage />)
+    await screen.findByRole('navigation')
+    const navigate = (name: string) => fireEvent.click(within(screen.getByRole('navigation')).getByText(name))
+    expect(getConfig).not.toHaveBeenCalled()
+    navigate('Models')
+    await editProvider()
+    fireEvent.click(screen.getByTestId('provider-enabled-custom'))
+    fireEvent.change(await openApiKey(), { target: { value: 'fixture-b' } })
+    fireEvent.click(screen.getByTestId('open-add-provider-btn'))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    const search = screen.getByRole('searchbox')
+    fireEvent.change(search, { target: { value: 'zz-no-such-setting' } })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByTestId('user-provider-section')).toBeNull()
+    expect(dirtyIds()).toEqual(['pi-models'])
+    await expectButtons(true)
+    fireEvent.change(search, { target: { value: '' } })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByTestId('provider-name-input-custom')).toHaveValue('Changed provider')
+    expect(screen.getByTestId('provider-enabled-custom')).not.toBeChecked()
+    expect(await openApiKey()).toHaveValue('fixture-b')
+    navigate('General')
+    expect(screen.queryByTestId('user-provider-section')).toBeNull()
+    await expectButtons(true)
+    const requests = [getConfig, listSettings, readAuth].map((fn) => fn.mock.calls.length)
+    await changeRuntime()
+    await act(async () => { notifyProviderAuthChanged() })
+    expect([getConfig, listSettings, readAuth].map((fn) => fn.mock.calls.length)).toEqual(requests)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    if (action === 'Save') getConfig.mockResolvedValue(editedConfig)
+    fireEvent.click(screen.getByRole('button', { name: action }))
+    await waitFor(() => expect(dirtyIds()).toEqual([]))
+    await expectButtons(false)
+    const saved = action === 'Save'
+    expect(getRequest('pi.models.set')).toEqual(saved ? [['pi.models.set', { config: editedConfig }]] : [])
+    expect(writeVisibility).toHaveBeenCalledTimes(saved ? 1 : 0)
+    if (saved) expect(writeVisibility).toHaveBeenCalledWith(expect.objectContaining({ disabledProviders: ['custom'] }))
+    expect(listSettings).toHaveBeenCalledTimes(requests[1])
+    expect(writeAuth).toHaveBeenCalledTimes(saved ? 1 : 0)
+    expect(JSON.parse(authRaw)).toEqual(credentials(saved ? 'fixture-b' : 'fixture-a'))
   })
 })

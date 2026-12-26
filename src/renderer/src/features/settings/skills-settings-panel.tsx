@@ -21,7 +21,7 @@ import {
 import { cn } from '@renderer/lib/utils'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { Switch } from '@renderer/components/ui/switch'
-import { SettingsPageHeader } from '@renderer/features/settings/settings-shell'
+import { SettingsPageHeader, useSettingsPageActiveRef } from '@renderer/features/settings/settings-shell'
 import { SettingsEmpty } from '@renderer/features/settings/settings-page-shared'
 import { useSettingsDirtySlice } from '@renderer/features/settings/use-settings-dirty-slice'
 import { notifySettingsDirtyChanged } from '@renderer/features/settings/settings-dirty-registry'
@@ -84,7 +84,7 @@ function presentationEqual(a: SkillPresentation, b: SkillPresentation): boolean 
   const keys = new Set([...Object.keys(a), ...Object.keys(b)])
   for (const key of keys) {
     if ((a[key]?.alias || '') !== (b[key]?.alias || '')) return false
-    if ((a[key]?.icon || '') !== (b[key]?.icon || '')) return false
+    if ((a[key]?.icon || 'wrench') !== (b[key]?.icon || 'wrench')) return false
   }
   return true
 }
@@ -110,7 +110,9 @@ function sortConfirmed(rows: SkillRow[]): SkillRow[] {
   })
 }
 
-export function SkillsSettingsPanel() {
+export function SkillsSettingsPanel({ active = true }: { active?: boolean }) {
+  const [saving, setSaving] = useState(false)
+  const activeRef = useSettingsPageActiveRef(active)
   const { t } = useTranslation()
   const [skills, setSkills] = useState<SkillRow[]>([])
   const [baseline, setBaseline] = useState<Record<string, boolean>>({})
@@ -142,6 +144,7 @@ export function SkillsSettingsPanel() {
   baselinePresentationRef.current = baselinePresentation
 
   const load = useCallback(async (silent = false, preserveDraft = false) => {
+    if (!activeRef.current) return
     const seq = ++loadSeq.current
     if (!silent) setLoading(true)
     setLoadError('')
@@ -158,6 +161,8 @@ export function SkillsSettingsPanel() {
       const previousBaseline = baselineRef.current
       const previousBaselinePresentation = baselinePresentationRef.current
       setComplete(response?.complete !== false)
+      // A partial catalog cannot tell us that an edited row has disappeared.
+      if (preserveDraft && response?.complete === false && skillsRef.current.length) return
       setSkills(confirmed)
       setBaseline(overrides)
       setBaselinePresentation(presentation)
@@ -229,36 +234,45 @@ export function SkillsSettingsPanel() {
   ).length
   const presentationChanged = !presentationEqual(presentationDraft, baselinePresentation)
 
+  const openSkill = skills.find((row) => row.key === openKey)
+  const descriptionDirty = !!openSkill?.editable && !!openSkill.path && descDraft.trim() !== openSkill.description.trim()
+  const savingDescription = !!pendingAction?.startsWith('description:')
+  const discardDescription = () => {
+    if (!openSkill || savingDescription) return
+    setDescDraft(openSkill.description)
+    setDescError('')
+    setFeedback(null)
+  }
   useSettingsDirtySlice({
+    retainWhileClean: saving || descriptionDirty || savingDescription,
     id: 'skills',
+    setSaving,
     label: t('settings:skills.title'),
     isDirty: () =>
       !overridesEqual(draftRef.current, baselineRef.current) ||
       !presentationEqual(presentationDraftRef.current, baselinePresentationRef.current),
     commit: async () => {
-      const changes: Array<{ key: string; enabled: boolean }> = []
-      for (const skill of skillsRef.current) {
-        const wanted = draftRef.current[skill.key] ?? skill.enabled
-        const previous = baselineRef.current[skill.key] ?? skill.enabled
-        if (wanted !== previous) changes.push({ key: skill.key, enabled: wanted })
-      }
+      const changes = skills
+        .filter(({ key }) => draft[key] !== baseline[key])
+        .map(({ key }) => ({ key, enabled: draft[key] }))
+      // Acknowledge each submitted snapshot separately. Retry only the failed write.
       if (changes.length > 0) {
         const response = await ipcClient.invoke('skills.applyOverrides', { changes })
         if (response?.ok === false) throw new Error(String(response.error || t('settings:skills.saveFailed')))
+        baselineRef.current = draft
+        setBaseline(draft)
       }
-      if (!presentationEqual(presentationDraftRef.current, baselinePresentationRef.current)) {
-        const response = await ipcClient.invoke('settings.set', {
-          key: 'skillPresentation',
-          value: presentationDraftRef.current,
-        })
-        if (response?.ok === false) {
-          throw new Error(String(response.error || t('settings:skills.saveFailed')))
-        }
+      if (presentationChanged) {
+        const response = await ipcClient.invoke('settings.set', { key: 'skillPresentation', value: presentationDraft })
+        if (response?.ok === false) throw new Error(String(response.error || t('settings:skills.saveFailed')))
+        baselinePresentationRef.current = presentationDraft
+        setBaselinePresentation(presentationDraft)
       }
-      await load(true)
+      await load(true, true)
       notifySettingsDirtyChanged()
     },
     discard: () => {
+      discardDescription()
       const previous = baselineRef.current
       setDraft({ ...previous })
       draftRef.current = { ...previous }
@@ -269,6 +283,8 @@ export function SkillsSettingsPanel() {
       notifySettingsDirtyChanged()
     },
   })
+
+  if (!active) return null
 
   const toggle = (row: SkillRow) => {
     if (row.shadowed) return
@@ -381,7 +397,7 @@ export function SkillsSettingsPanel() {
   const filters: SkillFilter[] = ['all', 'enabled', 'disabled', 'user', 'project', 'readonly']
 
   return (
-    <div className="w-full">
+    <div className="settings-page-enter w-full">
       <SettingsPageHeader
         title={t('settings:skills.title')}
         description={t('settings:skills.description')}
@@ -390,7 +406,7 @@ export function SkillsSettingsPanel() {
             type="button"
             className={cn(btnOutline, 'inline-flex items-center gap-1.5')}
             title={t('common:refresh')}
-            disabled={loading}
+            disabled={loading || saving}
             onClick={() => void load(false, true)}
           >
             <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} strokeWidth={1.8} />
@@ -407,11 +423,11 @@ export function SkillsSettingsPanel() {
       ) : null}
 
       <div className="mb-4 space-y-2.5">
-        <label className="relative block">
+        <label className="app-search-box block">
           <span className="sr-only">{t('settings:skills.search')}</span>
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/65" />
+          <Search className="app-search-icon" aria-hidden />
           <input
-            className={cn(inputCls, 'h-9 pl-9 font-sans')}
+            className="app-search-field"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('settings:skills.search')}
@@ -480,6 +496,7 @@ export function SkillsSettingsPanel() {
                     type="button"
                     className="interactive-row flex min-h-[68px] min-w-0 flex-1 items-center gap-3 rounded-md text-left"
                     aria-expanded={open}
+                    disabled={descriptionDirty || savingDescription}
                     aria-controls={detailsId}
                     onClick={() => openRow(skill, open)}
                   >
@@ -559,7 +576,7 @@ export function SkillsSettingsPanel() {
                         </label>
                         <fieldset>
                           <legend className="mb-1.5 text-xs font-medium text-foreground">{t('settings:skills.iconLabel')}</legend>
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="settings-seg !justify-start !gap-1.5">
                             {SKILL_ICON_KEYS.map((iconKey) => {
                               const ChoiceIcon = skillIcon(iconKey)
                               const selected = (meta.icon || skill.icon || 'wrench') === iconKey
@@ -570,12 +587,7 @@ export function SkillsSettingsPanel() {
                                   aria-pressed={selected}
                                   aria-label={t(`settings:skills.icon.${iconKey}`)}
                                   title={t(`settings:skills.icon.${iconKey}`)}
-                                  className={cn(
-                                    'settings-chip flex h-11 w-11 items-center justify-center rounded-md border',
-                                    selected
-                                      ? 'border-primary/45 bg-primary/8 text-foreground'
-                                      : 'border-border/70 text-muted-foreground',
-                                  )}
+                                  className="h-11 w-11 shrink-0 justify-center"
                                   onClick={() => updatePresentation(skill, { icon: iconKey })}
                                 >
                                   <ChoiceIcon className="h-4 w-4" strokeWidth={1.7} />
@@ -679,6 +691,11 @@ export function SkillsSettingsPanel() {
                                 <p className="text-xs text-muted-foreground/65">{t('settings:skills.descriptionHint')}</p>
                               )}
                             </div>
+                            {descriptionDirty && !busyDescription && (
+                              <button type="button" className={btnOutline} onClick={discardDescription}>
+                                {t('common:discard')}
+                              </button>
+                            )}
                             <button
                               type="button"
                               className={cn(btnPrimary, 'min-h-11 shrink-0')}

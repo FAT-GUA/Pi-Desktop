@@ -99,9 +99,9 @@ export function RightDockLaunchpad({ allAvailableTabs, onOpenPanel, onDismiss, o
     }}>
     <div ref={root} data-pi-slot="right-dock-launchpad" role="dialog" aria-label={t('common:panel.newTab')}
       className={cn('flex max-h-full w-full max-w-[520px] flex-col overflow-hidden bg-popover text-popover-foreground', overlay && 'rounded-xl border border-border/70 shadow-lg')}>
-      {showSearch && <label className="flex h-11 shrink-0 items-center gap-2 border-b border-border/60 px-3">
-        <Search className="size-4 shrink-0 text-muted-foreground" />
-        <input className="min-w-0 flex-1 bg-transparent text-[13px] outline-none" value={query}
+      {showSearch && <label className="app-search-box mx-3 my-2.5 block shrink-0">
+        <Search className="app-search-icon" aria-hidden />
+        <input className="app-search-field" value={query}
           onChange={e => { setQuery(e.target.value); setSubmitted(''); setCursor(0) }}
           aria-label={t('common:panel.launchpadSearchPlaceholder')} placeholder={t('common:panel.launchpadSearchPlaceholder')} />
       </label>}

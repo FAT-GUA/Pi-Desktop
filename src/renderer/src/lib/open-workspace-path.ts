@@ -67,7 +67,7 @@ export function resolveWorkspaceFilePath(input: string, workspaceRoot?: string |
   const rootDistro = wslWindowsPathDistro(root)
   const pathDistro = wslWindowsPathDistro(raw)
   if (pathDistro && pathDistro.toLowerCase() !== rootDistro?.toLowerCase()) return null
-  if (rootDistro || /^[a-zA-Z]:\//.test(root)) {
+  if (rootDistro) {
     raw = windowsPathToWsl(null, normalizeWslWindowsPath(raw))
     root = windowsPathToWsl(null, normalizeWslWindowsPath(root))
   }
@@ -76,7 +76,7 @@ export function resolveWorkspaceFilePath(input: string, workspaceRoot?: string |
   const comparedPath = caseInsensitive ? raw.toLowerCase() : raw
   const comparedRoot = caseInsensitive ? root.toLowerCase() : root
   if (comparedPath.startsWith(comparedRoot + '/')) {
-    return normalizeFsPath(`${root}/${input.replace(/\\/g, '/').slice(root.length + 1)}`)
+    return normalizeFsPath(`${root}/${raw.slice(root.length + 1)}`)
   }
   if (comparedPath === comparedRoot) return null
   if (isAbsoluteFsPath(raw)) return normalizeFsPath(raw)

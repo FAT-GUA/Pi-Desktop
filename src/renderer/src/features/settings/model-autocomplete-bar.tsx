@@ -188,15 +188,16 @@ export function ModelAutocompleteBar({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        <div ref={containerRef} className="relative min-w-[220px] flex-1">
+        <div ref={containerRef} className="app-search-box min-w-[220px] flex-1">
           <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60"
+            className="app-search-icon"
             strokeWidth={2}
+            aria-hidden
           />
           <input
             ref={inputRef}
             data-testid={`model-autocomplete-input-${providerId}`}
-            className="settings-field h-[32px] w-full rounded-lg border border-border/75 bg-background pl-8 pr-7 text-[12.5px] outline-none transition-colors focus:border-primary/60"
+            className={`app-search-field${query ? ' app-search-field--clear' : ''}`}
             placeholder={t('models.autocompletePlaceholder')}
             value={query}
             onFocus={() => {
@@ -213,7 +214,7 @@ export function ModelAutocompleteBar({
             <button
               type="button"
               aria-label={t('models.close')}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+              className="app-search-clear"
               onClick={() => {
                 setQuery('')
                 inputRef.current?.focus()

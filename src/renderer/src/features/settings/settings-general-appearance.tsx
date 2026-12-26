@@ -3,12 +3,10 @@ import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@renderer/lib/utils'
 import { ipcClient } from '@renderer/lib/ipc-client'
-import { useUIStore } from '@renderer/stores/ui-store'
+import { isLinux, isWindows } from '@renderer/lib/platform'
 import { showAppUpdateDialog } from '@renderer/lib/app-update-notify'
 
 import { useSettingsDraft } from '@renderer/features/settings/settings-draft-context'
-import { useSettingsDirtySlice } from '@renderer/features/settings/use-settings-dirty-slice'
-import { notifySettingsDirtyChanged } from '@renderer/features/settings/settings-dirty-registry'
 import { isSandboxPath } from '@renderer/features/workspace/project-sidebar-types'
 import { PiSettingsPanel } from '@renderer/features/settings/pi-settings-panel'
 import { RuntimeSettingsPanel } from '@renderer/features/settings/runtime-settings-panel'
@@ -18,16 +16,11 @@ import { Seg, SettingRow, SettingsSection } from '@renderer/features/settings/se
 import { btnOutline, numberInputCls } from '@renderer/features/settings/settings-controls'
 import { Switch } from '@renderer/components/ui/switch'
 import { Folder, Sparkles } from '@renderer/components/icons'
-import {
-  formatShortcut,
-  readShortcutBindings,
-  writeShortcutBindings,
-  type ShortcutId,
-} from '@renderer/lib/shortcut-bindings'
+import { formatShortcut, type ShortcutId } from '@renderer/lib/shortcut-bindings'
 
 function ShortcutBindingsRow() {
   const { t } = useTranslation()
-  const [bindings, setBindings] = useState(readShortcutBindings)
+  const { draft: { shortcutBindings: bindings }, setShortcutBindings } = useSettingsDraft()
   const [listen, setListen] = useState<ShortcutId | null>(null)
   const ids: ShortcutId[] = ['commandPalette', 'shortcuts', 'completionNotification']
   return (
@@ -61,8 +54,7 @@ function ShortcutBindingsRow() {
                   alt: e.altKey,
                 },
               }
-              setBindings(next)
-              writeShortcutBindings(next)
+              setShortcutBindings(next)
               setListen(null)
             }}
           >
@@ -74,23 +66,15 @@ function ShortcutBindingsRow() {
   )
 }
 
-
-type CacheWarmingMode = 'off' | 'streaming' | 'idle'
-
-function CacheWarmingSetting({
-  mode,
-  onModeChange,
-}: {
-  mode: CacheWarmingMode
-  onModeChange: (next: CacheWarmingMode) => void
-}) {
+function CacheWarmingSetting() {
   const { t } = useTranslation()
+  const { draft, setCacheWarming } = useSettingsDraft()
   return (
     <SettingsSection title={t('settings:pi.cacheWarming')} description={t('settings:pi.cacheWarmingDesc')}>
       <SettingRow label={t('settings:pi.cacheWarming')}>
         <Seg
-          value={mode}
-          onChange={(v) => onModeChange(v as CacheWarmingMode)}
+          value={draft.cacheWarming}
+          onChange={setCacheWarming}
           options={[
             { id: 'streaming', label: t('settings:pi.cacheWarmingStreaming') },
             { id: 'idle', label: t('settings:pi.cacheWarmingIdle') },
@@ -102,11 +86,21 @@ function CacheWarmingSetting({
   )
 }
 
+const DND_PRESETS = [
+  { minutes: 3, key: '3m' },
+  { minutes: 30, key: '30m' },
+  { minutes: 60, key: '1h' },
+] as const
+
 export function GeneralSettings() {
   const { t } = useTranslation()
+  const traySupported = isLinux || isWindows
   const {
     draft,
     setAutoOpenLastProject,
+    setCloseToTray,
+    setSidebarActiveSessionsDrawer,
+    setRecentProjectsFixedOrder,
     setAutoCheckRegistryUpdates,
     setIncludePrereleaseUpdates,
     setLanguage,
@@ -122,13 +116,11 @@ export function GeneralSettings() {
     setCompletionNotificationDndMinutes,
     setCompletionNotificationDelivery,
   } = useSettingsDraft()
+  const dndUntil = draft.completionNotificationDndUntil
+  const dndPreset = dndUntil
+    ? DND_PRESETS.find(({ minutes }) => Math.abs(dndUntil - Date.now() - minutes * 60_000) < 5_000)
+    : null
   const [recentProjects, setRecentProjects] = useState<string[]>([])
-  const [fixedOrder, setFixedOrder] = useState(false)
-  const [cacheWarming, setCacheWarming] = useState<CacheWarmingMode>('streaming')
-  const fixedOrderBaselineRef = useRef(false)
-  const cacheWarmingBaselineRef = useRef<CacheWarmingMode>('streaming')
-  const activeSessionsDrawer = useUIStore((s) => s.sidebarActiveSessionsDrawer)
-  const setActiveSessionsDrawer = useUIStore((s) => s.setSidebarActiveSessionsDrawer)
   const [updateCheck, setUpdateCheck] = useState<string | null>(null)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [appVersion, setAppVersion] = useState('')
@@ -167,20 +159,6 @@ export function GeneralSettings() {
       })
     }
     loadRecentProjects()
-    ipcClient.invoke('settings.get', { key: 'recentProjectsFixedOrder' }).then((res) => {
-      if (!mountedRef.current) return
-      if (typeof res?.settings?.recentProjectsFixedOrder === 'boolean') {
-        fixedOrderBaselineRef.current = res.settings.recentProjectsFixedOrder
-        setFixedOrder(res.settings.recentProjectsFixedOrder)
-      }
-    })
-    ipcClient.invoke('pi.settings.get').then((res: { settings?: { cacheWarming?: string } | null }) => {
-      if (!mountedRef.current) return
-      const v = res?.settings?.cacheWarming
-      const mode: CacheWarmingMode = v === 'off' || v === 'idle' || v === 'streaming' ? v : 'streaming'
-      cacheWarmingBaselineRef.current = mode
-      setCacheWarming(mode)
-    }).catch(() => {})
     const onSettingsChanged = (event: Event) => {
       const detail = (event as CustomEvent).detail as { key?: string } | undefined
       if (!detail?.key || detail.key === 'recentProjects') {
@@ -190,43 +168,6 @@ export function GeneralSettings() {
     window.addEventListener('pi-desktop:settings-changed', onSettingsChanged)
     return () => window.removeEventListener('pi-desktop:settings-changed', onSettingsChanged)
   }, [])
-
-  const toggleFixedOrder = (next: boolean) => {
-    setFixedOrder(next)
-    notifySettingsDirtyChanged()
-    void ipcClient.invoke('settings.set', { key: 'recentProjectsFixedOrder', value: next }).then(() => {
-      // 通知侧栏立即按新顺序重排
-      window.dispatchEvent(new CustomEvent('pi-desktop:settings-changed', { detail: { key: 'recentProjectsFixedOrder' } }))
-    })
-  }
-
-  const changeCacheWarming = (next: CacheWarmingMode) => {
-    setCacheWarming(next)
-    notifySettingsDirtyChanged()
-    void ipcClient.invoke('pi.settings.set', { patch: { cacheWarming: next } }).catch(() => {})
-  }
-
-  useSettingsDirtySlice({
-    id: 'general-extra-settings',
-    label: t('settings:pi.cacheWarming'),
-    isDirty: () => fixedOrder !== fixedOrderBaselineRef.current || cacheWarming !== cacheWarmingBaselineRef.current,
-    commit: async () => {
-      fixedOrderBaselineRef.current = fixedOrder
-      cacheWarmingBaselineRef.current = cacheWarming
-      notifySettingsDirtyChanged()
-    },
-    discard: () => {
-      const prevFixed = fixedOrderBaselineRef.current
-      const prevCache = cacheWarmingBaselineRef.current
-      setFixedOrder(prevFixed)
-      setCacheWarming(prevCache)
-      void ipcClient.invoke('settings.set', { key: 'recentProjectsFixedOrder', value: prevFixed }).then(() => {
-        window.dispatchEvent(new CustomEvent('pi-desktop:settings-changed', { detail: { key: 'recentProjectsFixedOrder' } }))
-      }).catch(() => {})
-      void ipcClient.invoke('pi.settings.set', { patch: { cacheWarming: prevCache } }).catch(() => {})
-      notifySettingsDirtyChanged()
-    },
-  })
 
   const handleCheckUpdate = async () => {
     const attempt = ++updateCheckAttemptRef.current
@@ -278,6 +219,17 @@ export function GeneralSettings() {
       <SettingsSection title={t('settings:general.startup')}>
         <SettingRow label={t('settings:general.openLastProject')} description={t('settings:general.openLastProjectDesc')}>
           <Switch checked={draft.autoOpenLastProject} onCheckedChange={setAutoOpenLastProject} />
+        </SettingRow>
+        <SettingRow label={t('settings:general.closeBehavior')} description={!traySupported ? t('settings:general.closeBehaviorUnsupported') : undefined}>
+          <Seg
+            value={draft.closeToTray ? 'tray' : 'close'}
+            onChange={(id) => setCloseToTray(id === 'tray')}
+            disabled={!traySupported}
+            options={[
+              { id: 'close', label: t('settings:general.closeApplication') },
+              { id: 'tray', label: t('settings:general.minimizeToTray') },
+            ]}
+          />
         </SettingRow>
         <SettingRow
           label={t('settings:general.autoCheckUpdate')}
@@ -372,44 +324,22 @@ export function GeneralSettings() {
           />
         </SettingRow>
         <SettingRow label={t('settings:general.alertPreview.label')} description={t('settings:general.alertPreviewDesc')}>
-          <div className="flex gap-1.5">
-            {(['response', 'fixed'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={draft.completionNotificationPreview === mode}
-                onClick={() => setCompletionNotificationPreview(mode)}
-                className={cn(
-                  'settings-chip min-h-11 rounded-md border px-3 text-sm',
-                  draft.completionNotificationPreview === mode
-                    ? 'border-primary bg-primary/5 text-foreground'
-                    : 'border-border text-muted-foreground hover:bg-accent/50',
-                )}
-              >
-                {t(`settings:general.alertPreview.${mode}`)}
-              </button>
-            ))}
-          </div>
+          <Seg
+            value={draft.completionNotificationPreview}
+            onChange={setCompletionNotificationPreview}
+            options={(['response', 'fixed'] as const).map((id) => ({
+              id, label: t(`settings:general.alertPreview.${id}`),
+            }))}
+          />
         </SettingRow>
         <SettingRow label={t('settings:general.alertDelivery.label')} description={t('settings:general.alertDeliveryDesc')}>
-          <div className="flex flex-wrap gap-1.5">
-            {(['auto', 'custom', 'system'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={draft.completionNotificationDelivery === mode}
-                onClick={() => setCompletionNotificationDelivery(mode)}
-                className={cn(
-                  'settings-chip min-h-11 rounded-md border px-3 text-sm',
-                  draft.completionNotificationDelivery === mode
-                    ? 'border-primary bg-primary/5 text-foreground'
-                    : 'border-border text-muted-foreground hover:bg-accent/50',
-                )}
-              >
-                {t(`settings:general.alertDelivery.${mode}`)}
-              </button>
-            ))}
-          </div>
+          <Seg
+            value={draft.completionNotificationDelivery}
+            onChange={setCompletionNotificationDelivery}
+            options={(['auto', 'custom', 'system'] as const).map((id) => ({
+              id, label: t(`settings:general.alertDelivery.${id}`),
+            }))}
+          />
         </SettingRow>
         <SettingRow label={t('settings:general.alertTimeout')} description={t('settings:general.alertTimeoutDesc')}>
           <NumberInput
@@ -426,37 +356,16 @@ export function GeneralSettings() {
           />
         </SettingRow>
         <SettingRow label={t('settings:general.alertDnd.label')} description={t('settings:general.alertDndDesc')}>
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { minutes: null as number | null, key: 'off' },
-              { minutes: 3, key: '3m' },
-              { minutes: 30, key: '30m' },
-              { minutes: 60, key: '1h' },
-            ].map((opt) => {
-              const selected = opt.minutes == null
-                ? !draft.completionNotificationDndUntil
-                : draft.completionNotificationDndUntil != null &&
-                  Math.abs(
-                    draft.completionNotificationDndUntil - Date.now() - opt.minutes * 60_000,
-                  ) < 5_000
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setCompletionNotificationDndMinutes(opt.minutes)}
-                  className={cn(
-                    'settings-chip min-h-11 rounded-md border px-3 text-sm',
-                    selected
-                      ? 'border-primary bg-primary/5 text-foreground'
-                      : 'border-border text-muted-foreground hover:bg-accent/50',
-                  )}
-                >
-                  {t(`settings:general.alertDnd.${opt.key}`)}
-                </button>
-              )
-            })}
-          </div>
+          <Seg
+            value={dndUntil ? String(dndPreset?.minutes ?? '') : 'off'}
+            onChange={(id) => setCompletionNotificationDndMinutes(id === 'off' ? null : Number(id))}
+            options={[
+              { id: 'off', label: t('settings:general.alertDnd.off') },
+              ...DND_PRESETS.map(({ minutes, key }) => ({
+                id: String(minutes), label: t(`settings:general.alertDnd.${key}`),
+              })),
+            ]}
+          />
         </SettingRow>
         <SettingRow label={t('settings:general.alertTest')} description={t('settings:general.alertTestDesc')}>
           <div className="flex flex-col items-start gap-1.5 sm:items-end">
@@ -488,32 +397,20 @@ export function GeneralSettings() {
 
       <SessionWorkersSection />
 
-      <CacheWarmingSetting mode={cacheWarming} onModeChange={changeCacheWarming} />
+      <CacheWarmingSetting />
 
       <SettingsSection title={t('settings:general.language')}>
         <SettingRow label={t('settings:general.language')} description={t('settings:general.languageDesc')}>
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { key: 'zh' as const, label: t('settings:general.langZh') },
-              { key: 'en' as const, label: t('settings:general.langEn') },
-              { key: 'ru' as const, label: t('settings:general.langRu') },
-              { key: 'ja' as const, label: t('settings:general.langJa') },
-            ].map((l) => (
-              <button
-                key={l.key}
-                type="button"
-                onClick={() => setLanguage(l.key)}
-                className={cn(
-                  'settings-chip rounded-md border px-2.5 py-1.5 text-sm transition-all duration-motion-fast ease-motion-ease',
-                  draft.language === l.key
-                    ? 'border-primary bg-primary/5 text-foreground'
-                    : 'border-border text-muted-foreground hover:bg-accent/50',
-                )}
-              >
-                {l.label}
-              </button>
-            ))}
-          </div>
+          <Seg
+            value={draft.language}
+            onChange={setLanguage}
+            options={[
+              { id: 'zh', label: t('settings:general.langZh') },
+              { id: 'en', label: t('settings:general.langEn') },
+              { id: 'ru', label: t('settings:general.langRu') },
+              { id: 'ja', label: t('settings:general.langJa') },
+            ]}
+          />
         </SettingRow>
       </SettingsSection>
 
@@ -529,10 +426,10 @@ export function GeneralSettings() {
           label={t('settings:general.activeSessionsDrawer')}
           description={t('settings:general.activeSessionsDrawerDesc')}
         >
-          <Switch checked={activeSessionsDrawer} onCheckedChange={setActiveSessionsDrawer} />
+          <Switch checked={draft.sidebarActiveSessionsDrawer} onCheckedChange={setSidebarActiveSessionsDrawer} />
         </SettingRow>
         <SettingRow label={t('settings:general.fixedOrder')} description={t('settings:general.fixedOrderDesc')}>
-          <Switch checked={fixedOrder} onCheckedChange={toggleFixedOrder} />
+          <Switch checked={draft.recentProjectsFixedOrder} onCheckedChange={setRecentProjectsFixedOrder} />
         </SettingRow>
         {recentProjects.length > 0 ? (
           <div className="max-h-64 space-y-1 overflow-y-auto py-3">

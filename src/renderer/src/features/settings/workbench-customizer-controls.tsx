@@ -1,17 +1,11 @@
-import { useEffect, useState, type DragEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  ArrowDown,
-  ArrowUp,
-  Bot,
   Check,
   Columns2,
   Cpu,
-  GripVertical,
   Layers,
   Plus,
-  RotateCcw,
-  SlidersHorizontal,
   Sparkles,
 } from '@renderer/components/icons'
 import { Switch } from '@renderer/components/ui/switch'
@@ -27,7 +21,6 @@ import {
   COMPOSER_METRICS_MODES,
   COMPOSER_MODEL_STRIP_MODES,
   COMPOSER_PRESETS,
-  COMPOSER_TOOLBAR_ITEMS,
   COMPOSER_WORKTREE_MODES,
   DEFAULT_UI_CUSTOMIZATION,
   MID_TURN_PROSE_STYLES,
@@ -47,6 +40,8 @@ import {
   type PiSlotCategory,
   type UiCustomization,
 } from '@shared/ui-customization'
+import { Seg } from './settings-page-shared'
+import { segCompact } from './settings-controls'
 
 const SLOT_BY_TOOLBAR_ITEM: Record<ComposerToolbarItemId, string | null> = {
   attach: 'composer-attach-btn',
@@ -123,28 +118,12 @@ function SegmentedPills<T extends string>({
   compact?: boolean
 }) {
   return (
-    <div className="inline-flex flex-wrap gap-1">
-      {options.map((opt) => {
-        const active = opt.id === value
-        return (
-          <button
-            key={opt.id}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(opt.id)}
-            className={cn(
-              'rounded-md border transition-colors',
-              compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12px]',
-              active
-                ? 'border-[var(--brand)] bg-[var(--brand)]/12 font-medium text-foreground'
-                : 'border-border/80 bg-background/60 text-muted-foreground hover:bg-accent/50 hover:text-foreground',
-            )}
-          >
-            {opt.label}
-          </button>
-        )
-      })}
-    </div>
+    <Seg
+      className={cn('self-start !justify-start', compact && segCompact)}
+      options={options}
+      value={value}
+      onChange={onChange}
+    />
   )
 }
 
