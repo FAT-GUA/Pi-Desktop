@@ -1,73 +1,75 @@
 <div align="center">
-  <img src="./resources/icon.svg" width="100" alt="Pi Desktop 图标" />
+  <img src="resources/icon.svg" width="96" alt="Pi 图标" />
 
-  # Pi Desktop
+  # Pi
 
-  **面向人文社科与日常研究的本地优先 Pi 桌面工作台**
-
-  <sub>应用内显示名为 Pi · 基于 justhil/pi-app 与 pi coding agent</sub>
+  **本地优先、面向人文社科与日常研究的 AI 桌面工作台**
 
   [![GitHub stars](https://img.shields.io/github/stars/FAT-GUA/Pi-Desktop?style=flat-square&logo=github&label=Stars)](https://github.com/FAT-GUA/Pi-Desktop/stargazers)
-  [![License: MIT](https://img.shields.io/github/license/FAT-GUA/Pi-Desktop?style=flat-square&label=License)](https://github.com/FAT-GUA/Pi-Desktop#license)
+  [![License: MIT](https://img.shields.io/github/license/FAT-GUA/Pi-Desktop?style=flat-square&label=License)](./LICENSE)
   [![Last commit](https://img.shields.io/github/last-commit/FAT-GUA/Pi-Desktop?style=flat-square&label=Last%20Commit)](https://github.com/FAT-GUA/Pi-Desktop/commits)
-  [![Electron](https://img.shields.io/badge/Electron-Desktop-47848F?style=flat-square&logo=electron&logoColor=white)](https://github.com/FAT-GUA/Pi-Desktop#readme)
 
-  [简体中文](./README.md) · [English docs](./doc/README.md)
+  [GitHub 主页](https://github.com/FAT-GUA/Pi-Desktop) · [下载 / Releases](https://github.com/FAT-GUA/Pi-Desktop/releases) · [问题反馈 / Issues](https://github.com/FAT-GUA/Pi-Desktop/issues) · [MIT License](./LICENSE)
 </div>
 
-## 项目简介
+## 简介
 
-Pi Desktop 是一个面向人文社科与日常研究的本地优先 Pi 桌面工作台。它 fork 自 [justhil/pi-app](https://github.com/justhil/pi-app)，基于 [pi coding agent](https://github.com/earendil-works/pi) 构建，精简了偏开发向的功能，聚焦本地对话、项目工作流与中文使用体验。
+应用内显示名为 **Pi**，仓库名为 **Pi Desktop**：一个本地优先的桌面 AI 工作台，围绕对话、项目、模型、归档与独立运行时构建。界面、会话与模型配置都保存在本机，并兼容 pi 的会话格式与目录习惯（`~/.pi/agent`），模型请求由你自己配置的提供方发出。
 
-界面、配置与会话数据都保存在本机；模型请求由你自行配置的提供商发出。
+最初基于开源 pi 桌面客户端与 pi coding agent 生态起步，后持续重构为独立项目。
 
-> 本项目不是 pi 或 justhil 的官方项目，也不代表其背书。
+## 开发过程
 
-## 当前状态
-
-- **可日常使用**：对话、项目、模型配置、归档、终端、文件面板、SSH 与运行时管理等已可用于本地工作流。
-- **平台验证**：Linux x64 已完成实机与隔离环境验证；Windows / macOS 沿用 Electron 跨平台架构，但本项目尚未做完整实机验收。
-- **安装包**：以 [Releases](https://github.com/FAT-GUA/Pi-Desktop/releases) 实际发布的产物为准；若尚无可用安装包，可按下方「从源码运行」自行构建。
+1. **从 Pi 桌面生态起步**：保留 pi SDK、时间线、会话存储与扩展生态，先让桌面端能跑通真实对话工作流。
+2. **做减法**：移除画布与手写批注、内置浏览器、提示词润色、pi-ui、文件预览器、3D/CAD、Model Routing、Persona 等与当前定位无关的开发和重型功能，让应用聚焦日常对话与研究记录。
+3. **重做界面与工作流**：侧栏重构为四大分区（置顶 / 对话 / 项目 / 活跃），标题可折叠且固定，各区独立行内搜索；重画纯黑白 π 图标并提供五套图标主题；重做归档与置顶流程、模型管理与统一的设置保存 / 放弃机制。
+4. **稳定性与性能加固**：独立运行时支持升级与回退；配置与凭据修改走草稿保护；归档支持批量恢复与自动归档；优化流式渲染与长列表滚动；移除重复打包的图标库，打包体积减少约 221.6 MiB（约 32.7%）。
 
 ## 核心功能
 
-- **对话与项目**：项目分组、置顶对话、可折叠的活跃对话分区；项目与对话列表各自支持独立行内搜索，搜索时保持标题行稳定。
-- **对话归档**：手动归档对话；可按闲置天数自动归档（置顶对话默认跳过，可选择包含）；归档会话按项目分组展示并支持批量恢复。
-- **模型与供应商**：管理自定义供应商、订阅 OAuth 登录与 API Key；凭据修改以草稿形式保存或放弃，并可控制模型在列表中的可见性。
-- **独立 Pi 运行时**：运行时安装在应用数据目录，与终端中的全局 Pi 互不影响；支持在设置中安装、升级与回退，不依赖系统全局 npm 预装。
-- **会话能力**：流式时间线、会话树、Fork（从这里分叉 / 完整复制）、多会话并行、Skills、提示词模板与 pi 扩展管理。
-- **工作区工具**：文件面板与文件浏览、内置终端、SSH 连接与远程主机、手机连接（二维码配对）。
-- **外观与图标**：浅色 / 深色 / 跟随系统主题，五套图标主题（Phosphor、Lucide、Fluent、Hugeicons、Iconoir），以及墨白配色的 π 应用图标。
-- **关闭行为与托盘**：可配置关闭窗口时的行为，并支持系统托盘常驻与快捷操作。
-- **本地数据兼容**：会话与配置保存在本机，兼容 `~/.pi/agent` 目录与 pi 的会话数据格式。
+| 分组 | 能力 |
+| --- | --- |
+| **对话与项目** | 置顶 / 对话 / 项目 / 活跃四区侧栏，可分别折叠、标题固定；每区独立行内搜索；项目下的对话可追溯 |
+| **对话体验** | 流式时间线、思考与工具调用展示、会话树、会话 Fork、多会话并行；Markdown / 代码高亮 / KaTeX / Mermaid |
+| **模型与供应商** | 自定义供应商、订阅 OAuth、API Key、模型启用开关；兼容 `models.json` |
+| **独立运行时** | 应用内安装、切换与回退 Pi 运行时，不依赖系统全局 npm，可离线管理 |
+| **归档管理** | 按闲置天数自动归档、置顶会话可选是否参与、批量恢复与删除、归档项目隐藏 |
+| **扩展工作流** | Skills、提示词、兼容 pi 扩展、文件面板、内置终端、SSH、手机连接 |
+| **个性化与设置** | 浅 / 深色主题、五套图标主题、语言切换、缓存保活、统一保存 / 放弃草稿、关闭应用或最小化到托盘 |
+| **本地数据与隐私** | 会话 / 模型 / 配置保存在本机；模型请求由你配置的提供方发出；不上传项目内容与凭据 |
 
-## 与上游的关系
+## 界面速览
 
-本项目 fork 自 [justhil/pi-app](https://github.com/justhil/pi-app) v0.8.4，并基于 [pi coding agent](https://github.com/earendil-works/pi) 运行。上游许可证与版权归 justhil 及 pi 贡献者所有，本项目的修改由 FAT-GUA 维护。
+- **左栏**：四个分区自上而下为置顶、对话、项目、活跃，每区可单独折叠、标题行固定，并各自带有独立的行内搜索框。
+- **中间**：对话时间线与输入区，思考过程与工具调用以可折叠块呈现，消息可复制、Fork 或回溯。
+- **右栏**：工具面板，容纳文件、终端、SSH 等能力，可按需展开与收起。
+- **设置页**：分组呈现模型、运行时、外观、归档、扩展等选项，改动以草稿形式累积，底部统一「保存 / 放弃」。
+- **应用图标**：纯黑白 π 标记，桌面与界面内保持一致。
 
-在保留上游核心桌面能力的基础上，本项目精简了偏开发向的组件与布局，例如：
+## 本地数据与隐私
 
-- 画布、3D/CAD 与窗口投射功能；
-- 提示词润色、内置浏览器、pi-ui 与布局预设；
-- 模型编排（Model Routing）与人设注入（Agent Purge）；
-- 相关扩展适配、打包脚本与 IPC / 远程接口。
+- 会话、模型清单与运行时保存在本机 `~/.pi/agent` 及应用用户数据目录，与终端 pi 互不干扰。
+- 模型请求由你自行配置的提供方发出，请确认其隐私与数据处理条款。
+- 请勿把 API Key、OAuth 凭据等敏感信息提交到本仓库。
 
-精简方向是让桌面端更聚焦于日常对话、项目工作流与中文体验；尚未实现的能力不会在此 README 中作为现有功能宣传。
+## 下载与安装
 
-## 平台与安装
+所有发布产物均以本仓库 [GitHub Releases](https://github.com/FAT-GUA/Pi-Desktop/releases) 为准。
 
 | 平台 | 状态 |
 | --- | --- |
-| Linux x64 | 已完成实机与隔离环境验证，可日常使用 |
-| Windows / macOS | 沿用 Electron 跨平台架构，尚未做完整实机验收 |
+| Linux x64 | 已完成完整隔离环境与实机验证，可日常使用 |
+| Windows / macOS | 沿用 Electron 跨平台架构，尚未完成完整实机验证 |
 
-安装包以 [Releases](https://github.com/FAT-GUA/Pi-Desktop/releases) 实际产物为准；若当前尚无可用安装包，可从源码构建。
+如当前暂无已发布安装包，可从源码运行，或等待 Releases 更新（不提供其他下载渠道）。
 
 ### 从源码运行
 
-需要 Node.js ≥ 22.19。
+需要 Node.js ≥ 22.19：
 
 ```bash
+git clone https://github.com/FAT-GUA/Pi-Desktop.git
+cd Pi-Desktop
 npm install
 npm run dev
 ```
@@ -79,18 +81,24 @@ npm run build
 npm run package
 ```
 
-> 应用使用独立的 Pi 运行时，可在「设置 → 运行时」中安装或升级，不依赖系统全局 npm 预装的 pi。
+Pi 运行时可在应用内「设置 → 运行时」安装与管理，无需预先安装系统全局 npm。
 
-## 本地数据与隐私
+> 应用内显示名与桌面启动名均为 Pi；仓库名为 Pi Desktop。
 
-- 会话、模型配置与运行时保存在本机 `~/.pi/agent` 及应用用户数据目录中。
-- 模型请求由你自行配置的提供商发出，请自行确认其隐私与数据处理条款。
-- 请勿将 API Key、OAuth 凭据或其他敏感信息提交到本仓库。
+## 开发
 
-## 参与与反馈
+```bash
+npm run dev      # 开发模式
+npm run build    # 构建渲染层与主进程产物
+npm run package  # 打包安装产物
+```
 
-欢迎通过 [GitHub Issues](https://github.com/FAT-GUA/Pi-Desktop/issues) 反馈问题、提出建议或分享使用体验。
+## 反馈
 
-## 许可与致谢
+问题、建议或使用体验，欢迎提交到本仓库 [Issues](https://github.com/FAT-GUA/Pi-Desktop/issues)。
 
-本项目采用 [MIT License](./LICENSE)。上游 [justhil/pi-app](https://github.com/justhil/pi-app) 与 [pi](https://github.com/earendil-works/pi) 同样以 MIT License 发布，版权归原作者所有；详见 [LICENSE](./LICENSE) 与 [NOTICE.md](./NOTICE.md)。感谢 justhil 与 pi 社区的工作。
+## 来源与许可
+
+本项目保留开源许可与原始版权声明，修改、界面与功能完善由 FAT-GUA 维护；详见 [LICENSE](./LICENSE) 与 [NOTICE.md](./NOTICE.md)。
+
+本项目不是 pi 或其上游项目的官方项目，也不代表其背书。
