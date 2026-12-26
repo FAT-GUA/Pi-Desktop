@@ -351,7 +351,7 @@ export function ComposerContextStrip({
                       <select
                         value={baseBranch ?? ''}
                         onChange={(e) => setBaseBranch(e.target.value || null)}
-                        className="h-7 rounded-md border border-border bg-background px-2 font-mono text-[11.5px] text-foreground outline-none focus:border-[var(--brand)]"
+                        className="h-7 rounded-md border border-border bg-background px-2 font-mono text-[11.5px] text-foreground outline-none"
                       >
                         <option value="">
                           {currentBranch

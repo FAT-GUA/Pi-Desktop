@@ -779,7 +779,7 @@ export function GitHubPanel() {
           <select
             value={involvement}
             onChange={(e) => setInvolvement(e.target.value as InvolvementFilter)}
-            className="ml-auto h-6 rounded-md border border-transparent bg-transparent px-1.5 text-[11px] text-muted-foreground outline-none hover:bg-[var(--bg-hover)] hover:text-foreground focus:border-border"
+            className="ml-auto h-6 rounded-md border border-transparent bg-transparent px-1.5 text-[11px] text-muted-foreground outline-none hover:bg-[var(--bg-hover)] hover:text-foreground"
           >
             <option value="all">{t('common:github.everyone')}</option>
             <option value="involved">{t('common:github.involved')}</option>

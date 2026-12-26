@@ -4096,6 +4096,24 @@ input[type='checkbox'].accent-destructive { --check-color: hsl(var(--destructive
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 26%, transparent);
 }
 .settings-input:focus::placeholder { opacity: 0.38; }
+/* Dropdowns never draw a focus ring or focus-only border/box-shadow, whether opened by mouse
+   or keyboard. Text fields keep the composer focus emphasis above via .settings-input. */
+select:focus,
+select:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+select.settings-input:focus,
+select.settings-input:focus-visible {
+  border-color: var(--composer-shell-border);
+  outline: none;
+  box-shadow: none;
+}
+select.model-binding-level:focus,
+select.model-binding-level:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
 .settings-segmented { background: var(--bg-2); }
 .settings-segmented-item[role='tab'] { color: hsl(var(--text-secondary-hsl)); transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease; }
 .settings-segmented-item[role='tab']:hover { color: var(--text-primary); }
