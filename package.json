@@ -1,6 +1,6 @@
 {
   "name": "pi-desktop-humanities",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Pi Desktop - 面向人文社科研究者的本地 AI 科研工作台",
   "main": "./out/main/index.js",
   "author": "FAT-GUA",
