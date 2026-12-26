@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const electron = vi.hoisted(() => ({
   getVersion: vi.fn(() => '0.4.20'),
@@ -73,22 +73,32 @@ describe('pickDownloadAsset architecture (#97)', () => {
 })
 
 describe('checkGitHubReleaseUpdate network wiring', () => {
+  let previousRepo: string | undefined
+
   beforeEach(() => {
+    previousRepo = process.env.PI_DESKTOP_GITHUB_REPO
+    delete process.env.PI_DESKTOP_GITHUB_REPO
     electron.fetch.mockReset()
     electron.getVersion.mockReturnValue('0.4.20')
   })
 
-  it('should_use_electron_net_fetch_for_release_requests', async () => {
+  afterEach(() => {
+    if (previousRepo === undefined) delete process.env.PI_DESKTOP_GITHUB_REPO
+    else process.env.PI_DESKTOP_GITHUB_REPO = previousRepo
+  })
+
+  it('should_request_latest_release_from_the_project_fork_by_default', async () => {
     electron.fetch.mockResolvedValue(
       new Response(
         JSON.stringify({
           tag_name: 'v0.4.21',
-          html_url: 'https://github.com/justhil/pi-app/releases/tag/v0.4.21',
+          html_url: 'https://github.com/FAT-GUA/Pi-Desktop/releases/tag/v0.4.21',
           body: '## Fixes',
           assets: [
             {
               name: 'Pi Desktop-Setup-0.4.21-x64.exe',
-              browser_download_url: 'https://example.test/setup.exe',
+              browser_download_url:
+                'https://github.com/FAT-GUA/Pi-Desktop/releases/download/v0.4.21/Pi-Desktop-Setup-0.4.21-x64.exe',
               size: 42,
             },
           ],
@@ -108,7 +118,7 @@ describe('checkGitHubReleaseUpdate network wiring', () => {
 
     expect(electron.fetch).toHaveBeenCalledTimes(1)
     expect(electron.fetch.mock.calls[0][0]).toBe(
-      'https://api.github.com/repos/justhil/pi-app/releases/latest',
+      'https://api.github.com/repos/FAT-GUA/Pi-Desktop/releases/latest',
     )
     expect(electron.fetch.mock.calls[0][1]).toMatchObject({
       headers: {
@@ -122,17 +132,70 @@ describe('checkGitHubReleaseUpdate network wiring', () => {
       currentVersion: '0.4.20',
       latestVersion: '0.4.21',
       hasUpdate: true,
+      releaseUrl: 'https://github.com/FAT-GUA/Pi-Desktop/releases/tag/v0.4.21',
       releaseNotes: '## Fixes',
-      downloadUrl: 'https://example.test/setup.exe',
+      downloadUrl:
+        'https://github.com/FAT-GUA/Pi-Desktop/releases/download/v0.4.21/Pi-Desktop-Setup-0.4.21-x64.exe',
       downloadName: 'Pi Desktop-Setup-0.4.21-x64.exe',
       assets: [
         {
           name: 'Pi Desktop-Setup-0.4.21-x64.exe',
-          url: 'https://example.test/setup.exe',
+          url: 'https://github.com/FAT-GUA/Pi-Desktop/releases/download/v0.4.21/Pi-Desktop-Setup-0.4.21-x64.exe',
           size: 42,
           kind: 'setup',
         },
       ],
     })
+  })
+
+  it('should_use_the_project_fork_releases_page_as_failure_fallback', async () => {
+    electron.fetch.mockResolvedValue(new Response(null, { status: 500 }))
+
+    const result = await checkGitHubReleaseUpdate()
+
+    expect(electron.fetch.mock.calls[0][0]).toBe(
+      'https://api.github.com/repos/FAT-GUA/Pi-Desktop/releases/latest',
+    )
+    expect(result).toMatchObject({
+      ok: false,
+      hasUpdate: false,
+      releaseUrl: 'https://github.com/FAT-GUA/Pi-Desktop/releases',
+      downloadUrl: null,
+    })
+  })
+
+  it('should_build_the_release_tag_url_from_the_project_fork_when_html_url_is_missing', async () => {
+    electron.fetch.mockResolvedValue(
+      new Response(JSON.stringify({ tag_name: 'v0.4.23', body: 'Fixes', assets: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+
+    const result = await checkGitHubReleaseUpdate()
+
+    expect(result.releaseUrl).toBe('https://github.com/FAT-GUA/Pi-Desktop/releases/tag/v0.4.23')
+  })
+
+  it('should_allow_overriding_the_release_repo_with_an_environment_slug', async () => {
+    process.env.PI_DESKTOP_GITHUB_REPO = 'example/custom-fork'
+    electron.fetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          tag_name: 'v0.4.22',
+          html_url: 'https://github.com/example/custom-fork/releases/tag/v0.4.22',
+          body: 'Custom fork release',
+          assets: [],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
+
+    const result = await checkGitHubReleaseUpdate()
+
+    expect(electron.fetch.mock.calls[0][0]).toBe(
+      'https://api.github.com/repos/example/custom-fork/releases/latest',
+    )
+    expect(result.releaseUrl).toBe('https://github.com/example/custom-fork/releases/tag/v0.4.22')
   })
 })

@@ -104,6 +104,34 @@ describe('github release update helpers', () => {
     assert.doesNotMatch(src, /await fetch\(/)
   })
 
+  it('defaults update detection and release opening to the project fork', () => {
+    const src = readFileSync(srcPath, 'utf8')
+    assert.match(src, /const DEFAULT_REPO = 'FAT-GUA\/Pi-Desktop'/)
+    assert.match(src, /process\.env\.PI_DESKTOP_GITHUB_REPO \|\| DEFAULT_REPO/)
+
+    const settingsSrc = readFileSync(join(root, 'src/main/ipc/handlers/settings.ts'), 'utf8')
+    assert.match(
+      settingsSrc,
+      /process\.env\.PI_DESKTOP_GITHUB_REPO \|\| 'FAT-GUA\/Pi-Desktop'/,
+    )
+  })
+
+  it('points package metadata and electron-builder publishing at the project fork', () => {
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+    assert.deepEqual(pkg.repository, {
+      type: 'git',
+      url: 'https://github.com/FAT-GUA/Pi-Desktop.git',
+    })
+    assert.equal(pkg.homepage, 'https://github.com/FAT-GUA/Pi-Desktop#readme')
+    assert.deepEqual(pkg.bugs, { url: 'https://github.com/FAT-GUA/Pi-Desktop/issues' })
+
+    const yml = readFileSync(join(root, 'electron-builder.yml'), 'utf8').replace(/\r\n/g, '\n')
+    assert.match(
+      yml,
+      /publish:\n\s+provider: github\n\s+owner: FAT-GUA\n\s+repo: Pi-Desktop\n\s+releaseType: release/,
+    )
+  })
+
   it('sanitizeReleaseNotes drops legacy link-only placeholders', () => {
     // Keep in sync with sanitizeReleaseNotes in src/main/github-release-check.ts
     function sanitizeReleaseNotes(body) {

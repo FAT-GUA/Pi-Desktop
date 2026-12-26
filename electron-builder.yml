@@ -88,4 +88,6 @@ linux:
 
 publish:
   provider: github
+  owner: FAT-GUA
+  repo: Pi-Desktop
   releaseType: release

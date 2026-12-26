@@ -172,6 +172,16 @@ describe('GeneralSettings manual update feedback', () => {
     expect(await screen.findByTestId('app-version')).toHaveTextContent('v0.0.0')
   })
 
+  it('opens the project GitHub homepage from the settings button', () => {
+    render(<GeneralSettings />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'settings:general.openGitHub' }))
+
+    expect(mocks.invoke).toHaveBeenCalledWith('app.openRelease', {
+      url: 'https://github.com/FAT-GUA/Pi-Desktop',
+    })
+  })
+
   it('exposes selected semantics for completion notification segments', () => {
     render(<GeneralSettings />)
 

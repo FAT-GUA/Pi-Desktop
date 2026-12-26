@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
     mocks.config.set('sessionAutoArchivePinned', includePinned)
   }),
   config: new Map<string, unknown>(),
+  openExternal: vi.fn(),
 }))
 
 vi.mock('../registry', () => ({
@@ -42,7 +43,7 @@ vi.mock('../../worker-manager', () => ({ workerManager: { hasActiveTurns: false,
 vi.mock('../../sdk-manager', () => ({ invalidateSdkManagerCaches: vi.fn() }))
 vi.mock('../sdk-session', () => ({ invalidateListSessionsCache: vi.fn() }))
 vi.mock('../../window', () => ({ getMainWindow: vi.fn() }))
-vi.mock('electron', () => ({ shell: { openExternal: vi.fn() } }))
+vi.mock('electron', () => ({ shell: { openExternal: mocks.openExternal } }))
 
 import { registerSettingsHandlers } from './settings'
 
@@ -70,6 +71,7 @@ beforeEach(() => {
   mocks.handlers.clear()
   mocks.config.clear()
   mocks.checkGitHubReleaseUpdate.mockReset()
+  mocks.openExternal.mockReset()
   mocks.setSessionAutoArchivePolicy.mockClear()
   mocks.scanAutoArchive.mockReset()
   mocks.scanAutoArchive.mockResolvedValue([])
@@ -230,5 +232,33 @@ describe('manual update check terminal result', () => {
     mocks.checkGitHubReleaseUpdate.mockRejectedValue(new Error('network failure'))
 
     await expect(mocks.handlers.get('ipc:app.checkUpdate')!({})).resolves.toEqual({ status: 'error' })
+  })
+})
+
+describe('release page opener repo wiring', () => {
+  let previousRepo: string | undefined
+
+  beforeEach(() => {
+    previousRepo = process.env.PI_DESKTOP_GITHUB_REPO
+    delete process.env.PI_DESKTOP_GITHUB_REPO
+  })
+
+  afterEach(() => {
+    if (previousRepo === undefined) delete process.env.PI_DESKTOP_GITHUB_REPO
+    else process.env.PI_DESKTOP_GITHUB_REPO = previousRepo
+  })
+
+  it('opens the project fork releases page when no url is supplied', async () => {
+    await expect(mocks.handlers.get('ipc:app.openRelease')!({})).resolves.toEqual({ ok: true })
+
+    expect(mocks.openExternal).toHaveBeenCalledWith('https://github.com/FAT-GUA/Pi-Desktop/releases')
+  })
+
+  it('allows overriding the release repo with PI_DESKTOP_GITHUB_REPO', async () => {
+    process.env.PI_DESKTOP_GITHUB_REPO = 'example/custom-fork'
+
+    await expect(mocks.handlers.get('ipc:app.openRelease')!({})).resolves.toEqual({ ok: true })
+
+    expect(mocks.openExternal).toHaveBeenCalledWith('https://github.com/example/custom-fork/releases')
   })
 })
