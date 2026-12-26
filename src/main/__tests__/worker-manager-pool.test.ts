@@ -609,3 +609,124 @@ describe('worker process exit', () => {
     }
   })
 })
+
+
+describe('WorkerManager model reload', () => {
+  function installSlot(
+    manager: WorkerManager,
+    poolKey: string,
+    options?: { fail?: boolean; error?: string; stopping?: boolean },
+  ) {
+    const posted: Array<{ slot: string; type: string }> = []
+    const transport = makeFakeTransport()
+    transport.postMessage = vi.fn((message: { type: string; requestId?: string }) => {
+      posted.push({ slot: poolKey, type: message.type })
+      queueMicrotask(() => {
+        transport.emitMessage(
+          options?.fail || options?.error
+            ? { type: 'error', requestId: message.requestId, error: options.error ?? 'reload failed' }
+            : { type: 'reloadModels-done', requestId: message.requestId, ok: true } as WorkerResponsePayload,
+        )
+      })
+    })
+    const slot = fakeSlot(poolKey, '/w', false)
+    slot.stopping = options?.stopping === true
+    slot.worker = transport
+    attachWorkerHandlers(slot, transport, {
+      mainWindow: null,
+      onAppEvent: vi.fn(),
+      onSlotExit: vi.fn(),
+    })
+    const internals = manager as unknown as {
+      pool: Map<string, WorkerSlot>
+      foregroundPoolKey: string | null
+    }
+    internals.pool.set(poolKey, slot)
+    return { posted, transport, slot }
+  }
+
+  it('notifies foreground and background worker slots without touching the foreground selection', async () => {
+    const manager = new WorkerManager()
+    const foregroundKey = normalizeSessionKey('/s/foreground.jsonl')
+    const backgroundKey = normalizeSessionKey('/s/background.jsonl')
+    const foreground = installSlot(manager, foregroundKey)
+    const background = installSlot(manager, backgroundKey)
+    ;(manager as unknown as { foregroundPoolKey: string | null }).foregroundPoolKey = foregroundKey
+
+    await manager.reloadModels()
+
+    expect(foreground.posted).toEqual([{ slot: foregroundKey, type: 'reloadModels' }])
+    expect(background.posted).toEqual([{ slot: backgroundKey, type: 'reloadModels' }])
+    expect((manager as unknown as { foregroundPoolKey: string | null }).foregroundPoolKey).toBe(
+      foregroundKey,
+    )
+  })
+
+  it('notifies background slots when no foreground slot is selected', async () => {
+    const manager = new WorkerManager()
+    const backgroundKey = normalizeSessionKey('/s/background.jsonl')
+    const background = installSlot(manager, backgroundKey)
+
+    await manager.reloadModels()
+
+    expect(background.posted).toEqual([{ slot: backgroundKey, type: 'reloadModels' }])
+  })
+
+  it('does not cold-start a worker when no slot exists', async () => {
+    const manager = new WorkerManager()
+    const internals = manager as unknown as {
+      pool: Map<string, WorkerSlot>
+      foregroundPoolKey: string | null
+    }
+
+    await manager.reloadModels()
+
+    expect(internals.pool.size).toBe(0)
+    expect(internals.foregroundPoolKey).toBeNull()
+  })
+
+  it('skips stopping slots and still rejects when a live slot fails reload', async () => {
+    const manager = new WorkerManager()
+    const stoppingKey = normalizeSessionKey('/s/stopping.jsonl')
+    const failingKey = normalizeSessionKey('/s/failing.jsonl')
+    const healthyKey = normalizeSessionKey('/s/healthy.jsonl')
+    const stopping = installSlot(manager, stoppingKey, { stopping: true })
+    const failing = installSlot(manager, failingKey, { fail: true })
+    const healthy = installSlot(manager, healthyKey)
+
+    await expect(manager.reloadModels()).rejects.toThrow('reload failed')
+
+    expect(stopping.posted).toEqual([])
+    expect(failing.posted).toEqual([{ slot: failingKey, type: 'reloadModels' }])
+    expect(healthy.posted).toEqual([{ slot: healthyKey, type: 'reloadModels' }])
+  })
+
+  it('ignores an initializing background slot without a ModelRuntime while updating ready slots', async () => {
+    const manager = new WorkerManager()
+    const foregroundKey = normalizeSessionKey('/s/foreground.jsonl')
+    const backgroundKey = normalizeSessionKey('/s/background.jsonl')
+    const foreground = installSlot(manager, foregroundKey)
+    const background = installSlot(manager, backgroundKey, { error: 'MODEL_RUNTIME_NOT_READY' })
+
+    await expect(manager.reloadModels()).resolves.toBeUndefined()
+
+    expect(foreground.posted).toEqual([{ slot: foregroundKey, type: 'reloadModels' }])
+    expect(background.posted).toEqual([{ slot: backgroundKey, type: 'reloadModels' }])
+  })
+
+  it('still reports a real refresh failure when another slot is not ready', async () => {
+    const manager = new WorkerManager()
+    const notReadyKey = normalizeSessionKey('/s/not-ready.jsonl')
+    const failingKey = normalizeSessionKey('/s/failing.jsonl')
+    const healthyKey = normalizeSessionKey('/s/healthy.jsonl')
+    const notReady = installSlot(manager, notReadyKey, { error: 'MODEL_RUNTIME_NOT_READY' })
+    const failing = installSlot(manager, failingKey, { fail: true })
+    const healthy = installSlot(manager, healthyKey)
+
+    await expect(manager.reloadModels()).rejects.toThrow('reload failed')
+
+    expect(notReady.posted).toEqual([{ slot: notReadyKey, type: 'reloadModels' }])
+    expect(failing.posted).toEqual([{ slot: failingKey, type: 'reloadModels' }])
+    expect(healthy.posted).toEqual([{ slot: healthyKey, type: 'reloadModels' }])
+  })
+})

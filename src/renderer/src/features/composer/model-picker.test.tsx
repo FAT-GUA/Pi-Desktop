@@ -30,9 +30,29 @@ vi.mock('@renderer/lib/startup-toast-guard', () => ({ userActionToast: userActio
 const invoke = vi.mocked(ipcClient.invoke)
 const onAppEventMock = vi.mocked(onAppEvent)
 
+function ModelPickerWithTrigger() {
+  const open = useUIStore((s) => s.modelPickerOpen || s.thinkingPickerOpen)
+  return (
+    <>
+      <button
+        type="button"
+        data-composer-model-chip=""
+        aria-expanded={open}
+        onClick={() => useUIStore.setState({ modelPickerOpen: !open, thinkingPickerOpen: false })}
+      >
+        model chip
+      </button>
+      <ModelPicker />
+    </>
+  )
+}
+
 let appEventSubscribers: Array<(event: AppEvent) => void> = []
+let scrollIntoViewMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
+  scrollIntoViewMock = vi.fn()
+  Element.prototype.scrollIntoView = scrollIntoViewMock as unknown as (arg?: boolean | ScrollIntoViewOptions) => void
   try {
     localStorage.removeItem('pi-desktop:recent-models')
   } catch {
@@ -157,9 +177,12 @@ describe('ModelPicker runtime confirmation', () => {
 
     confirmSwitch?.({ modelId: 'openai/gpt/new' })
     await waitFor(() => expect(useUIStore.getState().runState.model).toBe('openai/gpt/new'))
+    expect(useUIStore.getState().modelPickerOpen).toBe(true)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /gpt\/new/i }).length).toBeGreaterThan(0)
   })
 
-  it('stores a new-session preselection without touching a running Worker', async () => {
+  it('stores a new-session preselection without touching a running Worker and keeps the menu open', async () => {
     useUIStore.setState({ historySessionFile: null })
     invoke.mockImplementation(async (method) => {
       if (method === 'model.list') {
@@ -173,8 +196,125 @@ describe('ModelPicker runtime confirmation', () => {
     fireEvent.click(screen.getByRole('button', { name: /gpt\/new/i }))
 
     expect(useUIStore.getState().runState.model).toBe('openai/gpt/new')
-    expect(useUIStore.getState().modelPickerOpen).toBe(false)
+    expect(useUIStore.getState().modelPickerOpen).toBe(true)
+    expect(screen.getByRole('dialog')).toBeTruthy()
     expect(invoke.mock.calls.filter(([method]) => method === 'model.set')).toEqual([])
+  })
+
+  it('filters models, keeps the unavailable badge, and keeps the menu open after choosing a provider model', async () => {
+    invoke.mockImplementation(async (method) => {
+      if (method === 'model.list') {
+        return {
+          models: [
+            { provider: 'openai', id: 'gpt-4', available: true },
+            { provider: 'anthropic', id: 'claude', available: false },
+          ],
+        }
+      }
+      if (method === 'model.set') return { modelId: 'anthropic/claude' }
+      return {}
+    })
+
+    render(<ModelPicker />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /openai/i })).toBeTruthy())
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'claude' } })
+    const row = await screen.findByRole('button', { name: /claude/i })
+    expect(screen.getByText(/Unavailable|不可用|composer:unavailable/i)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /gpt-4/i })).toBeNull()
+
+    fireEvent.click(row)
+    await waitFor(() => expect(useUIStore.getState().runState.model).toBe('anthropic/claude'))
+    expect(useUIStore.getState().modelPickerOpen).toBe(true)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(JSON.parse(localStorage.getItem('pi-desktop:recent-models') ?? '[]')).toContain('anthropic/claude')
+  })
+
+  it('keeps the menu open after picking a model with the keyboard', async () => {
+    invoke.mockImplementation(async (method) => {
+      if (method === 'model.list') {
+        return {
+          models: [
+            { provider: 'openai', id: 'gpt-4', available: true },
+            { provider: 'openai', id: 'gpt-5', available: true },
+          ],
+        }
+      }
+      if (method === 'model.set') return { modelId: 'openai/gpt-4' }
+      return {}
+    })
+
+    render(<ModelPicker />)
+    fireEvent.click(await screen.findByRole('button', { name: /openai/i }))
+    const input = screen.getByRole('textbox')
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    await waitFor(() => expect(scrollIntoViewMock).toHaveBeenCalled())
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    await waitFor(() => expect(useUIStore.getState().runState.model).toBe('openai/gpt-4'))
+    expect(useUIStore.getState().modelPickerOpen).toBe(true)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('keeps the menu open while changing the thinking level', async () => {
+    invoke.mockImplementation(async (method) => {
+      if (method === 'model.list') return { models: [{ provider: 'openai', id: 'gpt-4', available: true }] }
+      if (method === 'thinkingLevel.set') return {}
+      if (method === 'pi.settings.get') return { settings: {} }
+      return {}
+    })
+    useUIStore.setState({
+      runState: { ...useUIStore.getState().runState, model: 'openai/gpt-4', thinkingLevel: 'medium' },
+    })
+
+    render(<ModelPicker />)
+    await waitFor(() => expect(invoke.mock.calls.filter(([m]) => m === 'model.list')).toHaveLength(1))
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' })
+
+    await waitFor(() => expect(useUIStore.getState().runState.thinkingLevel).toBe('high'))
+    expect(useUIStore.getState().modelPickerOpen).toBe(true)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('closes on an outside pointer press', async () => {
+    invoke.mockResolvedValue({ models: [{ provider: 'openai', id: 'gpt-4', available: true }] })
+
+    render(<ModelPicker />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /openai/i })).toBeTruthy())
+    fireEvent.pointerDown(document.body)
+
+    expect(useUIStore.getState().modelPickerOpen).toBe(false)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('closes on Escape without affecting an inside press', async () => {
+    invoke.mockResolvedValue({ models: [{ provider: 'openai', id: 'gpt-4', available: true }] })
+
+    render(<ModelPicker />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /openai/i })).toBeTruthy())
+    fireEvent.pointerDown(screen.getByRole('textbox'))
+    expect(useUIStore.getState().modelPickerOpen).toBe(true)
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    expect(useUIStore.getState().modelPickerOpen).toBe(false)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('closes when the model chip trigger toggles the menu closed', async () => {
+    useUIStore.setState({ modelPickerOpen: false, thinkingPickerOpen: false })
+    invoke.mockResolvedValue({ models: [] })
+
+    render(<ModelPickerWithTrigger />)
+    const trigger = screen.getByRole('button', { name: /model chip/i })
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    expect(useUIStore.getState().modelPickerOpen).toBe(true)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    expect(useUIStore.getState().modelPickerOpen).toBe(false)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('restores the confirmed runtime model when switching fails', async () => {

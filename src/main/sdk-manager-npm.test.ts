@@ -3,7 +3,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { downloadLazyNpm, ensureLazyNpm } from './sdk-manager-npm'
+import {
+  downloadLazyNpm,
+  ensureLazyNpm,
+  installManagedNpm,
+  npmSpawnError,
+  readManagedNpmStatus,
+  resolveLazyNpmCommand,
+  resolveManagedNpmCli,
+  uninstallManagedNpm,
+  upgradeManagedNpm,
+} from './sdk-manager-npm'
 
 const paths = vi.hoisted(() => ({ userData: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => paths.userData } }))
@@ -41,6 +51,19 @@ function tar(entries: Record<string, string>): Buffer {
 
 function archiveResponse(data = tar(files)): Response {
   return new Response(new Uint8Array(gzipSync(data)))
+}
+
+function filesFor(ver: string, overrides: Record<string, string> = {}): Record<string, string> {
+  return {
+    'bin/npm-cli.js': cliSource,
+    'package.json': JSON.stringify({ name: 'npm', version: ver }),
+    'lib/cli.js': `module.exports = '${ver}'`,
+    ...overrides,
+  }
+}
+
+function jsonResponse(data: unknown): Response {
+  return new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } })
 }
 
 describe('downloadLazyNpm', () => {
@@ -126,5 +149,169 @@ describe('downloadLazyNpm', () => {
     await Promise.all(attempts.map((attempt) => expect(attempt).rejects.toThrow('HTTP 503')))
     await expect(downloadLazyNpm()).resolves.toBe(cli)
     expect(fetchNpm).toHaveBeenCalledTimes(2)
+  })
+
+  it('runs the cached npm CLI with Electron even when host npm is absent from PATH', async () => {
+    fetchNpm.mockResolvedValueOnce(archiveResponse())
+    await downloadLazyNpm()
+    fetchNpm.mockClear()
+    const previousPath = process.env.PATH
+    process.env.PATH = join(paths.userData, 'missing-host-bin')
+    try {
+      await expect(resolveLazyNpmCommand()).resolves.toEqual([process.execPath, cli])
+    } finally {
+      if (previousPath === undefined) delete process.env.PATH
+      else process.env.PATH = previousPath
+    }
+    expect(fetchNpm).not.toHaveBeenCalled()
+  })
+
+  it('never downloads when resolving npm for an operation and reports a clear install hint', async () => {
+    await expect(resolveLazyNpmCommand()).rejects.toThrow('未安装 npm，请先在 设置 → 运行时 安装 npm')
+    expect(fetchNpm).not.toHaveBeenCalled()
+    fetchNpm.mockResolvedValueOnce(archiveResponse())
+    await expect(installManagedNpm()).resolves.toBe(cli)
+    expect(fetchNpm).toHaveBeenCalledTimes(1)
+    await expect(resolveLazyNpmCommand()).resolves.toEqual([process.execPath, cli])
+    expect(resolveManagedNpmCli()).toBe(cli)
+    expect(readManagedNpmStatus()).toEqual({ installed: true, version, managed: true })
+    expect(fetchNpm).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports installed status only for a verified marker-backed package', async () => {
+    expect(readManagedNpmStatus()).toEqual({ installed: false, version: null, managed: false })
+    mkdirSync(join(base, 'bin'), { recursive: true })
+    writeFileSync(join(base, 'package.json'), manifest)
+    writeFileSync(cli, cliSource)
+    expect(readManagedNpmStatus().installed).toBe(false)
+    writeFileSync(join(base, '.pi-npm-ready'), version)
+    expect(readManagedNpmStatus()).toEqual({ installed: true, version, managed: true })
+  })
+
+  it('refuses to upgrade without an installed managed npm and never contacts the registry', async () => {
+    await expect(upgradeManagedNpm()).rejects.toThrow('未安装 npm')
+    expect(fetchNpm).not.toHaveBeenCalled()
+  })
+
+  it('upgrades an installed managed npm from the official registry without touching external files', async () => {
+    const outside = join(paths.userData, 'system-npm')
+    mkdirSync(outside, { recursive: true })
+    writeFileSync(join(outside, 'keep'), 'system-npm')
+    fetchNpm.mockResolvedValueOnce(archiveResponse())
+    await installManagedNpm()
+    fetchNpm.mockClear()
+    const next = '13.0.0'
+    fetchNpm
+      .mockResolvedValueOnce(jsonResponse({ name: 'npm', version: next }))
+      .mockResolvedValueOnce(archiveResponse(tar(filesFor(next))))
+    const progress = vi.fn()
+
+    const result = await upgradeManagedNpm(progress)
+
+    expect(fetchNpm).toHaveBeenNthCalledWith(
+      1,
+      'https://registry.npmjs.org/npm/latest',
+      expect.objectContaining({ headers: { accept: 'application/json' } }),
+    )
+    expect(fetchNpm).toHaveBeenNthCalledWith(
+      2,
+      `https://registry.npmjs.org/npm/-/npm-${next}.tgz`,
+      expect.anything(),
+    )
+    const nextCli = join(root, `npm-${next}`, 'bin', 'npm-cli.js')
+    expect(result).toEqual({
+      upgraded: true,
+      cli: nextCli,
+      status: { installed: true, version: next, managed: true },
+    })
+    expect(readFileSync(nextCli, 'utf8')).toBe(cliSource)
+    expect(resolveManagedNpmCli()).toBe(nextCli)
+    expect(readdirSync(root)).toEqual([`npm-${next}`])
+    expect(readFileSync(join(outside, 'keep'), 'utf8')).toBe('system-npm')
+    expect(progress).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['invalid CLI version', () => archiveResponse(tar(filesFor('13.0.0', { 'lib/cli.js': "module.exports = '1.0.0'" })))],
+    ['HTTP failure', () => new Response(null, { status: 503 })],
+  ] as const)('keeps the old npm intact when upgrade fails with %s', async (_reason, badDownload) => {
+    fetchNpm.mockResolvedValueOnce(archiveResponse())
+    const oldCli = await installManagedNpm()
+    fetchNpm.mockClear()
+    fetchNpm
+      .mockResolvedValueOnce(jsonResponse({ name: 'npm', version: '13.0.0' }))
+      .mockResolvedValueOnce(badDownload())
+
+    await expect(upgradeManagedNpm()).rejects.toThrow('升级 npm 失败')
+
+    expect(readManagedNpmStatus()).toEqual({ installed: true, version, managed: true })
+    expect(resolveManagedNpmCli()).toBe(oldCli)
+    expect(readFileSync(oldCli, 'utf8')).toBe(cliSource)
+    expect(readdirSync(root)).toEqual([`npm-${version}`])
+  })
+
+  it('reports already-latest without downloading a tarball', async () => {
+    fetchNpm.mockResolvedValueOnce(archiveResponse())
+    const cli = await installManagedNpm()
+    fetchNpm.mockClear()
+    fetchNpm.mockResolvedValueOnce(jsonResponse({ name: 'npm', version }))
+
+    await expect(upgradeManagedNpm()).resolves.toEqual({
+      upgraded: false,
+      cli,
+      status: { installed: true, version, managed: true },
+    })
+    expect(fetchNpm).toHaveBeenCalledTimes(1)
+  })
+
+  it('blocks install, upgrade, and uninstall while another npm operation is running', async () => {
+    fetchNpm.mockResolvedValueOnce(archiveResponse())
+    await installManagedNpm()
+    fetchNpm.mockClear()
+    let releaseMetadata!: () => void
+    fetchNpm
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { releaseMetadata = () => resolve(jsonResponse({ version: '13.0.0' })) }))
+      .mockResolvedValueOnce(archiveResponse(tar(filesFor('13.0.0'))))
+    const pending = upgradeManagedNpm()
+    await vi.waitFor(() => expect(fetchNpm).toHaveBeenCalledTimes(1))
+
+    await expect(installManagedNpm()).rejects.toThrow('npm 正在安装、升级或卸载')
+    expect(() => uninstallManagedNpm()).toThrow('npm 正在安装、升级或卸载')
+
+    releaseMetadata()
+    await expect(pending).resolves.toMatchObject({ upgraded: true })
+    expect(fetchNpm).toHaveBeenCalledTimes(2)
+  })
+
+  it('uninstalls only the app-managed npm directory, idempotently and without touching sibling files', async () => {
+    const outside = join(paths.userData, 'user-npm-keep')
+    mkdirSync(outside, { recursive: true })
+    writeFileSync(join(outside, 'keep'), 'system-npm')
+    fetchNpm.mockResolvedValueOnce(archiveResponse())
+    await installManagedNpm()
+    expect(readManagedNpmStatus().installed).toBe(true)
+    expect(uninstallManagedNpm()).toEqual({
+      removed: true,
+      status: { installed: false, version: null, managed: false },
+    })
+    expect(fetchNpm).toHaveBeenCalledTimes(1)
+    expect(readFileSync(join(outside, 'keep'), 'utf8')).toBe('system-npm')
+    expect(uninstallManagedNpm()).toEqual({
+      removed: false,
+      status: { installed: false, version: null, managed: false },
+    })
+    await expect(resolveLazyNpmCommand()).rejects.toThrow('未安装 npm')
+    expect(fetchNpm).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('npmSpawnError', () => {
+  it('localizes a spawn failure for the resolved npm command without masking other commands', () => {
+    const command = [process.execPath, '/cache/bin/npm-cli.js']
+    const electronFailure = Object.assign(new Error(`spawn ${process.execPath} ENOENT`), { code: 'ENOENT' })
+    expect(npmSpawnError(electronFailure, command).message).toContain('npm 启动失败')
+    expect(npmSpawnError(new Error('spawn /usr/bin/npm ENOENT')).message).toContain('npm 启动失败')
+    const gitFailure = Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' })
+    expect(npmSpawnError(gitFailure, command).message).toBe('spawn git ENOENT')
   })
 })

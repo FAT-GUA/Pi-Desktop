@@ -17,6 +17,7 @@ import {
   emit,
   currentSessionModelKey,
   availableThinkingLevels,
+  applyLatestModelFromRegistry,
 } from '../worker-runtime.js'
 
 export async function handleInit(msg: WorkerIncomingMessage, reply: WorkerReply): Promise<void> {
@@ -115,6 +116,10 @@ export async function waitForWorkerTurnIdle(
   return !st.agentTurnActive && !session.isStreaming && !st.promptPreflightActive
 }
 
+function adoptLatestModelBeforeTurn(): void {
+  if (applyLatestModelFromRegistry()) st.modelRefreshPending = false
+}
+
 export async function handlePrompt(msg: WorkerIncomingMessage, reply: WorkerReply): Promise<void> {
         const promptSession = st.session
         if (!promptSession) { reply({ type: 'error', error: 'No session' }); return }
@@ -144,6 +149,7 @@ export async function handlePrompt(msg: WorkerIncomingMessage, reply: WorkerRepl
         if (needsSerialWait) {
           st.pendingFreshPrompts += 1
         } else if (!alreadyStreaming) {
+          adoptLatestModelBeforeTurn()
           beginRunIdentity()
           myTurnSeq = ++st.turnSeq
           st.agentTurnActive = true
@@ -175,6 +181,7 @@ export async function handlePrompt(msg: WorkerIncomingMessage, reply: WorkerRepl
                 emit({ ...baseEvent(), type: 'run', phase: 'cancelled' })
                 return
               }
+              adoptLatestModelBeforeTurn()
               beginRunIdentity()
               myTurnSeq = ++st.turnSeq
               st.agentTurnActive = true

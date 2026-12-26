@@ -19,7 +19,11 @@ function fakeSdk(opts: { trusted?: boolean; removeResult?: boolean; drainErrors?
     SettingsManager: {
       create(cwd: string, agentDir: string, options?: unknown) {
         created.push({ cwd, agentDir, options })
-        return { flush: async () => undefined, drainErrors: () => opts.drainErrors ?? [] }
+        return {
+          flush: async () => undefined,
+          drainErrors: () => opts.drainErrors ?? [],
+          getNpmCommand: () => ['/usr/bin/npm'],
+        }
       },
     },
     DefaultPackageManager: class {
@@ -103,6 +107,21 @@ describe('runPackageOp', () => {
     const res = await runPackageOp(sdk, { op: 'update', cwd: '/p', agentDir: '/agent' })
     expect(calls).toEqual([{ method: 'update', args: [undefined] }])
     expect(res.updated).toEqual(['npm:a 1.0.0 -> 1.1.0'])
+  })
+
+  it('overrides the configured host npm with the app npm command for package ops', async () => {
+    const { sdk, pmOptions } = fakeSdk()
+    const command = [process.execPath, '/user-data/npm-runtime/npm-12.2.3/bin/npm-cli.js']
+    await runPackageOp(sdk, { op: 'update', cwd: '/p', agentDir: '/agent', npmCommand: command })
+    const settings = pmOptions[0].settingsManager as { getNpmCommand(): string[] | undefined }
+    expect(settings.getNpmCommand()).toEqual(command)
+  })
+
+  it('keeps settings.npmCommand when no app npm command is supplied (WSL and offline paths)', async () => {
+    const { sdk, pmOptions } = fakeSdk()
+    await runPackageOp(sdk, { op: 'update', cwd: '/p', agentDir: '/agent' })
+    const settings = pmOptions[0].settingsManager as { getNpmCommand(): string[] | undefined }
+    expect(settings.getNpmCommand()).toEqual(['/usr/bin/npm'])
   })
 
   it('lists available updates', async () => {

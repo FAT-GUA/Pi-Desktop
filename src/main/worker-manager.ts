@@ -56,6 +56,11 @@ import { remoteTap } from './remote/tap'
 
 interface InitResult extends WorkerInitResult {}
 
+function isModelRuntimeNotReady(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return message === 'MODEL_RUNTIME_NOT_READY' || message === 'reloadModels failed: MODEL_RUNTIME_NOT_READY'
+}
+
 export class WorkerManager {
   private mainWindow: BrowserWindow | null = null
   /** Key: session abs path or `ws:${cwd}` */
@@ -1035,9 +1040,25 @@ export class WorkerManager {
     const slots = [...this.pool.values()].filter((slot) => !slot.stopping)
     await Promise.allSettled(slots.map((slot) => this.requestOnSlot(slot, type, data)))
   }
+  /**
+   * Refresh models.json in every existing worker slot (foreground and background). Never
+   * cold-starts a worker. A slot without a ModelRuntime yet (still initializing or between
+   * runtimes) reads the new config when it creates its runtime, so its not-ready reply is
+   * benign; any real refresh failure still rejects.
+   */
   async reloadModels(): Promise<void> {
-    if (!this.isRunning) return
-    await this.request('reloadModels')
+    const slots = [...this.pool.values()].filter((slot) => !slot.stopping)
+    if (slots.length === 0) return
+    const results = await Promise.allSettled(
+      slots.map((slot) => this.requestOnSlot(slot, 'reloadModels')),
+    )
+    const failed = results.find(
+      (result): result is PromiseRejectedResult =>
+        result.status === 'rejected' && !isModelRuntimeNotReady(result.reason),
+    )
+    if (failed) {
+      throw failed.reason instanceof Error ? failed.reason : new Error(String(failed.reason))
+    }
   }
   async getPiSettings(): Promise<Record<string, unknown>> {
     return ((await this.request('getPiSettings')).settings as Record<string, unknown>) || {}

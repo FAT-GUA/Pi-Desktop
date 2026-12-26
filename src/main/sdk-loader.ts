@@ -1,9 +1,17 @@
 // Host runtime selection. WSL resolves its SDK separately inside the distro.
-import { readFileSync, realpathSync, statSync } from 'fs'
+import { lstatSync, readFileSync, realpathSync, statSync } from 'fs'
 import { join, sep } from 'path'
 import { resolvePackageEntryPath } from './global-sdk-resolve'
 
 const PKG = '@earendil-works/pi-coding-agent'
+const PKG_SEGMENTS = ['@earendil-works', 'pi-coding-agent'] as const
+
+export type LegacyRuntimeEntry = 'lib/node_modules' | 'node_modules'
+
+const LEGACY_RUNTIME_ENTRIES: ReadonlyArray<{ entry: LegacyRuntimeEntry; segments: readonly string[] }> = [
+  { entry: 'lib/node_modules', segments: ['lib', 'node_modules'] },
+  { entry: 'node_modules', segments: ['node_modules'] },
+]
 
 export type SdkKind = 'builtin' | 'global' | 'user'
 
@@ -27,6 +35,53 @@ export type SdkSelection =
 
 export function isRuntimeGeneration(name: string): boolean {
   return /^runtime-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(name)
+}
+
+function isManagedLegacyPackage(entryPath: string): boolean {
+  try {
+    const pkg = JSON.parse(readFileSync(join(entryPath, ...PKG_SEGMENTS, 'package.json'), 'utf8'))
+    return pkg?.name === PKG && typeof pkg?.version === 'string'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * List legacy global-prefix runtime entries owned by the app under userData/runtime.
+ * Parent directories must be real directories; a symlinked leaf is reported because
+ * uninstall removes only the link itself. Symlinked runtime roots are never traversed.
+ */
+export function listManagedLegacyRuntimeEntries(userDataDir: string): LegacyRuntimeEntry[] {
+  const runtime = join(userDataDir, 'runtime')
+  let rootStat
+  try {
+    rootStat = lstatSync(runtime)
+  } catch {
+    return []
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return []
+  return LEGACY_RUNTIME_ENTRIES.filter(({ segments }) => {
+    let current = runtime
+    for (const segment of segments.slice(0, -1)) {
+      current = join(current, segment)
+      let parentStat
+      try {
+        parentStat = lstatSync(current)
+      } catch {
+        return false
+      }
+      if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) return false
+    }
+    const leaf = join(current, segments[segments.length - 1])
+    let leafStat
+    try {
+      leafStat = lstatSync(leaf)
+    } catch {
+      return false
+    }
+    if (!leafStat.isSymbolicLink() && !leafStat.isDirectory()) return false
+    return isManagedLegacyPackage(leaf)
+  }).map(({ entry }) => entry)
 }
 
 // Workers and preview processes receive the resolved entry path from the main process.

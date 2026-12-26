@@ -4,7 +4,13 @@ import type { SkillCatalogResponse } from '@shared/skill-catalog'
 import { projectModelCatalog } from '@shared/model-auth-projection'
 import type { WorkerCommandRow, WorkerIncomingMessage } from '../worker-port-types.js'
 import type { WorkerReply } from '../worker-handler-types.js'
-import { st, isSessionBusy, applyPendingAdapterCatalog, currentSessionModelKey } from '../worker-runtime.js'
+import {
+  st,
+  isSessionBusy,
+  applyPendingAdapterCatalog,
+  applyLatestModelFromRegistry,
+  currentSessionModelKey,
+} from '../worker-runtime.js'
 import { prepareAdapterCatalog } from '../../extension-compat/adapter-loader.js'
 import {
   applySkillOverrideChanges,
@@ -14,18 +20,55 @@ import {
   writeSkillDescription,
 } from '../worker-skill-resources.js'
 
-export async function handleReloadmodels(msg: WorkerIncomingMessage, reply: WorkerReply): Promise<void> {
+// Reloads read models.json, so overlapping saves must not overlap refresh(): serialize them and
+// coalesce requests that arrive mid-refresh into one follow-up pass. Only the final pass applies
+// the model snapshot so an older save can never overwrite a newer one.
+let modelReloadGeneration = 0
+let modelReloadAppliedGeneration = 0
+let modelReloadDrain: Promise<void> | null = null
+
+function reloadModelRuntime(): Promise<void> {
+  modelReloadGeneration += 1
+  if (!modelReloadDrain) {
+    modelReloadDrain = (async () => {
+      while (modelReloadAppliedGeneration < modelReloadGeneration) {
+        const runtime = st.modelRuntime
+        if (!runtime) throw new Error('MODEL_RUNTIME_NOT_READY')
+        const runGeneration = modelReloadGeneration
         try {
-          if (!st.modelRuntime) {
-            reply({ type: 'error', error: 'MODEL_RUNTIME_NOT_READY' })
-            return
-          }
-          await st.modelRuntime.refresh()
-          reply({ type: 'reloadModels-done', ok: true })
-        } catch (e: unknown) {
-          reply({ type: 'error', error: `reloadModels failed: ${errorMessage(e)}` })
+          await runtime.refresh()
+        } catch (error) {
+          // A newer save arrived while this refresh failed; retry with the latest config so the
+          // last write still wins. Only report the error when no newer reload is outstanding.
+          if (runGeneration !== modelReloadGeneration) continue
+          throw error
         }
-        return
+        modelReloadAppliedGeneration = runGeneration
+        if (runGeneration !== modelReloadGeneration) continue
+        st.modelRefreshPending = st.session != null
+        if (st.session && !isSessionBusy() && applyLatestModelFromRegistry()) {
+          st.modelRefreshPending = false
+        }
+      }
+    })().finally(() => {
+      modelReloadDrain = null
+    })
+  }
+  return modelReloadDrain
+}
+
+export async function handleReloadmodels(msg: WorkerIncomingMessage, reply: WorkerReply): Promise<void> {
+  try {
+    if (!st.modelRuntime) {
+      reply({ type: 'error', error: 'MODEL_RUNTIME_NOT_READY' })
+      return
+    }
+    await reloadModelRuntime()
+    reply({ type: 'reloadModels-done', ok: true })
+  } catch (e: unknown) {
+    reply({ type: 'error', error: `reloadModels failed: ${errorMessage(e)}` })
+  }
+  return
 }
 
 

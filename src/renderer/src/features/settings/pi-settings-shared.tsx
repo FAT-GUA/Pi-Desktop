@@ -7,12 +7,24 @@ export type PiInfo = {
   authProviders?: Array<{ provider?: string }>
 }
 
+export type ManagedNpmStatus = {
+  installed: boolean
+  version: string | null
+  managed: boolean
+}
+
 export type SdkStatus = {
   builtinVersion?: string
-  globalVersion?: string
-  userVersion?: string
+  globalVersion?: string | null
+  userVersion?: string | null
   runtimeVersion?: string | null
+  /** Compatibility flag: true only when app-managed npm is installed. */
   npmAvailable?: boolean
+  npm?: ManagedNpmStatus
+  npmVersion?: string | null
+  npmManaged?: boolean
+  /** True only for an app-managed legacy prefix or UUID runtime generation that can be safely uninstalled. */
+  runtimeManaged?: boolean
   workerFallback?: boolean
   active?: { version?: string; kind?: 'builtin' | 'global' | 'user'; fallbackReason?: string }
 }

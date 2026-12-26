@@ -109,7 +109,7 @@ function ipcCacheKey(method: string, request: unknown): string {
 }
 
 function isWriteLikeMethod(method: string): boolean {
-  return /(?:^|\.)(set|save|delete|remove|patch|apply|write|install|switch|import|logout|login|clear|rename|create|update)(?:$|\.)/i.test(method)
+  return /(?:^|\.)(set|save|delete|remove|patch|apply|write|install|installNpm|upgradeNpm|uninstall|uninstallNpm|uninstallRuntime|switch|import|logout|login|clear|rename|create|update)(?:$|\.)/i.test(method)
     || method.endsWith('.set')
     || method.endsWith('.delete')
     || method.endsWith('.save')

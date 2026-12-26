@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { ipcClient, onAppEvent } from '@renderer/lib/ipc-client'
@@ -68,6 +68,13 @@ export function PiSettingsPanel({ active = true }: { active?: boolean }) {
   const [installing, setInstalling] = useState(false)
   const [installOutput, setInstallOutput] = useState<string[]>([])
   const [switching, setSwitching] = useState(false)
+  const [installingNpm, setInstallingNpm] = useState(false)
+  const [upgradingNpm, setUpgradingNpm] = useState(false)
+  const [uninstallingNpm, setUninstallingNpm] = useState(false)
+  const [uninstallingRuntime, setUninstallingRuntime] = useState(false)
+  const [runtimeActionError, setRuntimeActionError] = useState<string | null>(null)
+  const runtimeActionRef = useRef(false)
+  const sdkReloadSeq = useRef(0)
   const [envTarget, setEnvTarget] = useState<'builtin' | 'global'>('builtin')
   const currentWorkspace = useUIStore((s) => s.currentWorkspace)
   const { draft: settingsDraft } = useSettingsDraft()
@@ -132,12 +139,14 @@ export function PiSettingsPanel({ active = true }: { active?: boolean }) {
 
   const reloadSdk = useCallback(async (opts?: { refresh?: boolean }) => {
     if (!activeRef.current) return
+    const seq = ++sdkReloadSeq.current
     const refreshArg = opts?.refresh ? { refresh: true } : {}
     const status = await ipcClient.invoke('sdk.status', refreshArg)
-    if (!activeRef.current) return
+    if (!activeRef.current || seq !== sdkReloadSeq.current) return
     setSdkStatus(status)
     setEnvTarget(status?.active?.kind === 'global' ? 'global' : 'builtin')
     const avail = await ipcClient.invoke('sdk.listAvailable', refreshArg)
+    if (!activeRef.current || seq !== sdkReloadSeq.current) return
     setRegistry(avail)
     setSelectedVersion((cur) => cur || (avail?.latest ?? ''))
   }, [])
@@ -151,6 +160,7 @@ export function PiSettingsPanel({ active = true }: { active?: boolean }) {
     return onAppEvent((event) => {
       if (event.type === 'sdk-runtime-changed') {
         void loadModelsForDropdown()
+        void reloadSdk({ refresh: true }).catch((error) => console.error('sdk status reload failed', error))
         return
       }
       if (event.type !== 'sdk-install-progress') return
@@ -158,41 +168,170 @@ export function PiSettingsPanel({ active = true }: { active?: boolean }) {
     })
   }, [active, loadModelsForDropdown])
 
-  const onInstall = useCallback(async () => {
-    if (!selectedVersion) return
-    setInstalling(true)
-    setInstallOutput([])
+  const runRuntimeAction = useCallback(async (setBusy: (busy: boolean) => void, task: () => Promise<void>) => {
+    if (runtimeActionRef.current) return
+    runtimeActionRef.current = true
+    setRuntimeActionError(null)
+    setBusy(true)
     try {
-      const res = await ipcClient.invoke('sdk.install', { version: selectedVersion })
-      if (res?.ok === false) {
-        toast.error(res.error || t('settings:pi.upgradeFailed'))
-        return
-      }
-      setSdkStatus((current) => current ? { ...current, active: res.active } : current)
-      setEnvTarget(res.active?.kind === 'global' ? 'global' : 'builtin')
-      try {
-        await Promise.all([
-          reloadSdk({ refresh: true }),
-          loadModelsForDropdown(),
-        ])
-      } catch (error) {
-        console.error('sdk refresh after install failed', error)
-      }
-      toast.success(t('settings:pi.upgradeSuccess'))
-    } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : t('settings:pi.upgradeFailed'))
+      await task()
     } finally {
-      setInstalling(false)
+      setBusy(false)
+      runtimeActionRef.current = false
     }
-  }, [loadModelsForDropdown, reloadSdk, selectedVersion, t])
+  }, [])
+
+  const onInstall = useCallback(async () => {
+    if (!selectedVersion || runtimeActionRef.current) return
+    await runRuntimeAction(setInstalling, async () => {
+      setInstallOutput([])
+      try {
+        const res = await ipcClient.invoke('sdk.install', { version: selectedVersion })
+        if (res?.ok === false) {
+          const message = res.error || t('settings:pi.upgradeFailed')
+          setRuntimeActionError(message)
+          toast.error(message)
+          return
+        }
+        setSdkStatus((current) => current ? { ...current, active: res.active } : current)
+        setEnvTarget(res.active?.kind === 'global' ? 'global' : 'builtin')
+        try {
+          await Promise.all([
+            reloadSdk({ refresh: true }),
+            loadModelsForDropdown(),
+          ])
+        } catch (error) {
+          console.error('sdk refresh after install failed', error)
+        }
+        toast.success(t('settings:pi.upgradeSuccess'))
+      } catch (e: unknown) {
+        const message = e instanceof Error ? e.message : t('settings:pi.upgradeFailed')
+        setRuntimeActionError(message)
+        toast.error(message)
+      }
+    })
+  }, [loadModelsForDropdown, reloadSdk, runRuntimeAction, selectedVersion, t])
+
+  const onInstallNpm = useCallback(async () => {
+    await runRuntimeAction(setInstallingNpm, async () => {
+      setInstallOutput([])
+      try {
+        const res = await ipcClient.invoke('sdk.installNpm')
+        if (res?.ok === false) {
+          const message = res.error || t('settings:pi.npmInstallFailed')
+          setRuntimeActionError(message)
+          toast.error(message)
+          return
+        }
+        try {
+          await reloadSdk({ refresh: true })
+        } catch (error) {
+          console.error('sdk refresh after npm install failed', error)
+        }
+        toast.success(t('settings:pi.npmInstallSuccess'))
+      } catch (e: unknown) {
+        const message = e instanceof Error ? e.message : t('settings:pi.npmInstallFailed')
+        setRuntimeActionError(message)
+        toast.error(message)
+      }
+    })
+  }, [reloadSdk, runRuntimeAction, t])
+
+  const onUpgradeNpm = useCallback(async () => {
+    await runRuntimeAction(setUpgradingNpm, async () => {
+      setInstallOutput([])
+      try {
+        const res = await ipcClient.invoke('sdk.upgradeNpm')
+        if (res?.ok === false) {
+          const message = res.error || t('settings:pi.npmUpgradeFailed')
+          setRuntimeActionError(message)
+          toast.error(message)
+          return
+        }
+        try {
+          await reloadSdk({ refresh: true })
+        } catch (error) {
+          console.error('sdk refresh after npm upgrade failed', error)
+        }
+        toast.success(
+          res?.upgraded === false
+            ? t('settings:pi.npmUpgradeAlreadyLatest')
+            : t('settings:pi.npmUpgradeSuccess'),
+        )
+      } catch (e: unknown) {
+        const message = e instanceof Error ? e.message : t('settings:pi.npmUpgradeFailed')
+        setRuntimeActionError(message)
+        toast.error(message)
+      }
+    })
+  }, [reloadSdk, runRuntimeAction, t])
+
+  const onUninstallNpm = useCallback(async () => {
+    await runRuntimeAction(setUninstallingNpm, async () => {
+      try {
+        const res = await ipcClient.invoke('sdk.uninstallNpm')
+        if (res?.ok === false) {
+          const message = res.error || t('settings:pi.npmUninstallFailed')
+          setRuntimeActionError(message)
+          toast.error(message)
+          return
+        }
+        try {
+          await reloadSdk({ refresh: true })
+        } catch (error) {
+          console.error('sdk refresh after npm uninstall failed', error)
+        }
+        toast.success(t('settings:pi.npmUninstallSuccess'))
+      } catch (e: unknown) {
+        const message = e instanceof Error ? e.message : t('settings:pi.npmUninstallFailed')
+        setRuntimeActionError(message)
+        toast.error(message)
+      }
+    })
+  }, [reloadSdk, runRuntimeAction, t])
+
+  const onUninstallRuntime = useCallback(async () => {
+    await runRuntimeAction(setUninstallingRuntime, async () => {
+      try {
+        const res = await ipcClient.invoke('sdk.uninstallRuntime')
+        if (res?.ok === false) {
+          const message = res.error || t('settings:pi.runtimeUninstallFailed')
+          setRuntimeActionError(message)
+          toast.error(message)
+          return
+        }
+        if (res?.active) setSdkStatus((current) => current ? { ...current, active: res.active } : current)
+        try {
+          const [infoRes] = await Promise.all([
+            ipcClient.invoke('pi.getInfo'),
+            reloadSdk({ refresh: true }),
+            loadModelsForDropdown(),
+          ])
+          setInfo(infoRes as PiInfo)
+        } catch (error) {
+          console.error('sdk refresh after runtime uninstall failed', error)
+        }
+        toast.success(t('settings:pi.runtimeUninstallSuccess'))
+      } catch (e: unknown) {
+        const message = e instanceof Error ? e.message : t('settings:pi.runtimeUninstallFailed')
+        setRuntimeActionError(message)
+        toast.error(message)
+      }
+    })
+  }, [loadModelsForDropdown, reloadSdk, runRuntimeAction, t])
 
   const onSwitchEnv = useCallback(
     async (target: 'builtin' | 'global' | 'user') => {
+      if (runtimeActionRef.current) return
+      runtimeActionRef.current = true
+      setRuntimeActionError(null)
       setSwitching(true)
       try {
         const res = await ipcClient.invoke('sdk.switch', { target })
         if (res?.ok === false) {
-          toast.error(res.error || t('settings:pi.switchFailed'))
+          const message = res.error || t('settings:pi.switchFailed')
+          setRuntimeActionError(message)
+          toast.error(message)
           return
         }
         setSdkStatus((current) => current ? { ...current, active: res.active } : current)
@@ -214,9 +353,12 @@ export function PiSettingsPanel({ active = true }: { active?: boolean }) {
               : t('settings:pi.switchSuccessUser')
         toast.success(label)
       } catch (e: unknown) {
-        toast.error(e instanceof Error ? e.message : t('settings:pi.switchFailed'))
+        const message = e instanceof Error ? e.message : t('settings:pi.switchFailed')
+        setRuntimeActionError(message)
+        toast.error(message)
       } finally {
         setSwitching(false)
+        runtimeActionRef.current = false
       }
     },
     [loadModelsForDropdown, reloadSdk, t],
@@ -326,6 +468,15 @@ export function PiSettingsPanel({ active = true }: { active?: boolean }) {
           installOutput={installOutput}
           onSwitchEnv={onSwitchEnv}
           onInstall={onInstall}
+          onInstallNpm={onInstallNpm}
+          onUpgradeNpm={onUpgradeNpm}
+          onUninstallNpm={onUninstallNpm}
+          onUninstallRuntime={onUninstallRuntime}
+          installingNpm={installingNpm}
+          upgradingNpm={upgradingNpm}
+          uninstallingNpm={uninstallingNpm}
+          uninstallingRuntime={uninstallingRuntime}
+          actionError={runtimeActionError}
           isWslRuntime={isWslRuntime}
         />
         {ui && <PiSettingsEnvAuthRows info={info} ui={ui} />}

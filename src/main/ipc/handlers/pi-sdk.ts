@@ -23,7 +23,16 @@ import {
   switchTo,
   isAllowedSdkVersion,
   rollbackVersionInstall,
+  invalidateSdkManagerCaches,
+  planRuntimeUninstall,
+  uninstallRuntime,
 } from '../../sdk-manager'
+import {
+  installManagedNpm,
+  readManagedNpmStatus,
+  uninstallManagedNpm,
+  upgradeManagedNpm,
+} from '../../sdk-manager-npm'
 import { errorMessage } from '@shared/error-message'
 import { confirmSdkSelection } from '../../sdk-selection-transaction'
 import { probeSelectedSdk, getActiveSdkModule } from '../sdk-session'
@@ -126,8 +135,10 @@ export function registerPiSdkHandlers(): void {
       return { ok: false, path: '', error: mainLabel(getMainUiLanguage(), 'models.invalidConfig') }
     }
     const r = await writeModelsConfig(config)
-    if (!r.ok || !workerManager.isRunning) return r
+    if (!r.ok) return r
     try {
+      // reloadModels covers every live slot and is a no-op when none exist; it must not be
+      // gated on a foreground worker or background-only slots keep stale model config.
       await workerManager.reloadModels()
       return r
     } catch (e) {
@@ -200,6 +211,10 @@ export function registerPiSdkHandlers(): void {
         builtinVersion: '',
         latest: null,
         npmAvailable: false,
+        npm: { installed: false, version: null, managed: false },
+        npmVersion: null,
+        npmManaged: false,
+        runtimeManaged: false,
         workerFallback: workerManager.lastSdkFallback,
       }
     }
@@ -224,6 +239,9 @@ export function registerPiSdkHandlers(): void {
       return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.wslNoStandaloneInstall') }
     }
     if (changingRuntime) return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.installBusy') }
+    if (!readManagedNpmStatus(app.getPath('userData')).installed) {
+      return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.npmNotInstalled') }
+    }
     const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
     changingRuntime = true
     try {
@@ -267,6 +285,122 @@ export function registerPiSdkHandlers(): void {
       const error = errorMessage(e)
       if (win) sendEvent(win, { type: 'sdk-install-progress', version, done: true, error })
       return { ok: false, error }
+    } finally {
+      changingRuntime = false
+    }
+  })
+
+  registerHandler('ipc:sdk.installNpm', async () => {
+    const runtime = getAgentRuntimeConfig()
+    if (runtime.mode === 'wsl' && runtime.distro) {
+      return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.npmWslUnsupported') }
+    }
+    if (changingRuntime) return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.installBusy') }
+    const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
+    changingRuntime = true
+    try {
+      await installManagedNpm((line) => {
+        if (win) sendEvent(win, { type: 'sdk-install-progress', version: 'npm', line })
+      })
+      invalidateSdkManagerCaches()
+      if (win) sendEvent(win, { type: 'sdk-install-progress', version: 'npm', done: true })
+      return { ok: true, npm: readManagedNpmStatus(app.getPath('userData')) }
+    } catch (e: unknown) {
+      const error = errorMessage(e)
+      if (win) sendEvent(win, { type: 'sdk-install-progress', version: 'npm', done: true, error })
+      return { ok: false, error }
+    } finally {
+      changingRuntime = false
+    }
+  })
+
+  registerHandler('ipc:sdk.upgradeNpm', async () => {
+    const runtime = getAgentRuntimeConfig()
+    if (runtime.mode === 'wsl' && runtime.distro) {
+      return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.npmWslUnsupported') }
+    }
+    if (changingRuntime) return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.installBusy') }
+    const userDataDir = app.getPath('userData')
+    const current = readManagedNpmStatus(userDataDir)
+    if (!current.installed) {
+      return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.npmNotInstalled') }
+    }
+    if (!current.managed) {
+      return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.npmNotManaged') }
+    }
+    const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
+    changingRuntime = true
+    try {
+      const result = await upgradeManagedNpm((line) => {
+        if (win) sendEvent(win, { type: 'sdk-install-progress', version: 'npm', line })
+      }, userDataDir)
+      invalidateSdkManagerCaches()
+      if (win) sendEvent(win, { type: 'sdk-install-progress', version: 'npm', done: true })
+      return { ok: true, upgraded: result.upgraded, npm: result.status }
+    } catch (e: unknown) {
+      const error = errorMessage(e)
+      if (win) sendEvent(win, { type: 'sdk-install-progress', version: 'npm', done: true, error })
+      return { ok: false, error }
+    } finally {
+      changingRuntime = false
+    }
+  })
+
+  registerHandler('ipc:sdk.uninstallNpm', async () => {
+    const runtime = getAgentRuntimeConfig()
+    if (runtime.mode === 'wsl' && runtime.distro) {
+      return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.npmWslUnsupported') }
+    }
+    if (changingRuntime) return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.installBusy') }
+    changingRuntime = true
+    try {
+      const result = uninstallManagedNpm(app.getPath('userData'))
+      invalidateSdkManagerCaches()
+      return { ok: true, removed: result.removed, npm: result.status }
+    } catch (e: unknown) {
+      return { ok: false, error: errorMessage(e) }
+    } finally {
+      changingRuntime = false
+    }
+  })
+
+  registerHandler('ipc:sdk.uninstallRuntime', async () => {
+    const activeTurnError = rejectActiveTurns()
+    if (activeTurnError) return { ok: false, error: activeTurnError }
+    const runtime = getAgentRuntimeConfig()
+    if (runtime.mode === 'wsl' && runtime.distro) {
+      return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.wslNoUninstall') }
+    }
+    if (changingRuntime) return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.installBusy') }
+    const userDataDir = app.getPath('userData')
+    let plan
+    try {
+      plan = planRuntimeUninstall(userDataDir)
+    } catch (e: unknown) {
+      return { ok: false, error: errorMessage(e) }
+    }
+    if (!plan.removable && plan.reason === 'not-managed') {
+      return { ok: false, error: mainLabel(getMainUiLanguage(), 'sdk.runtimeNotManaged') }
+    }
+    if (!plan.removable) {
+      try {
+        const result = uninstallRuntime(userDataDir)
+        return { ok: true, active: result.active, removed: result.removed }
+      } catch (e: unknown) {
+        return { ok: false, error: errorMessage(e) }
+      }
+    }
+    changingRuntime = true
+    try {
+      // Mirror install/switch: stop preview and workers before deleting the active runtime.
+      sessionPreviewProcess.stop()
+      await workerManager.stop()
+      const result = uninstallRuntime(userDataDir)
+      await cleanupAfterSdkChange()
+      sendSdkRuntimeChanged()
+      return { ok: true, active: result.active, removed: result.removed }
+    } catch (e: unknown) {
+      return { ok: false, error: errorMessage(e) }
     } finally {
       changingRuntime = false
     }

@@ -13,6 +13,8 @@ export type PackageOpRequest = {
   agentDir: string
   source?: string
   local?: boolean
+  /** argv of the app-managed npm CLI; overrides settings.npmCommand without persisting it. */
+  npmCommand?: string[]
 }
 
 export type ConfiguredPackageRow = {
@@ -61,6 +63,19 @@ type SdkLike = {
       refresh(options: Record<string, unknown>): Promise<{ aborted?: boolean; errors: Map<string, Error & { code?: string }> }>
     }>
   }
+}
+
+/** Point the SDK package manager at the app-managed npm CLI without writing npmCommand into settings. */
+export function withNpmCommand<T extends object>(settings: T, npmCommand: unknown): T {
+  if (!Array.isArray(npmCommand)) return settings
+  const command = npmCommand.filter((part): part is string => typeof part === 'string' && part.length > 0)
+  if (command.length === 0) return settings
+  Object.defineProperty(settings, 'getNpmCommand', {
+    configurable: true,
+    writable: true,
+    value: () => [...command],
+  })
+  return settings
 }
 
 /** Saved trust only, as `pi update` does: reading or updating never trusts a project by itself. */
@@ -116,7 +131,10 @@ export async function runPackageOp(sdkModule: unknown, req: PackageOpRequest): P
   const trusted = savedProjectTrust(sdk, agentDir, cwd)
   // Choosing "this project" for an install or removal is the explicit approval `pi install -l --approve` asks for.
   const writesProject = (req.op === 'install' || req.op === 'remove') && local
-  const settings = sdk.SettingsManager.create(cwd, agentDir, { projectTrusted: writesProject || trusted })
+  const settings = withNpmCommand(
+    sdk.SettingsManager.create(cwd, agentDir, { projectTrusted: writesProject || trusted }),
+    req.npmCommand,
+  )
   // `capture`: git and npm never prompt or write to a terminal the desktop does not have.
   const manager = new sdk.DefaultPackageManager({ cwd, agentDir, settingsManager: settings, commandOutput: 'capture' })
   const log: string[] = []

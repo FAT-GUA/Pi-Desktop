@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { discoverGlobalPiCodingAgentRoot } from './global-sdk-resolve'
-import { clearGlobalSdkPathCache, readSdkSelection, resolveActiveSdk, resolveUserSdkPath } from './sdk-loader'
+import { clearGlobalSdkPathCache, listManagedLegacyRuntimeEntries, readSdkSelection, resolveActiveSdk, resolveUserSdkPath } from './sdk-loader'
 
 vi.mock('./global-sdk-resolve', async (importOriginal) => ({
   ...await importOriginal<typeof import('./global-sdk-resolve')>(),
@@ -59,6 +59,19 @@ describe('independent host SDK resolution', () => {
     const root = writeSdk('runtime')
     expect(resolveUserSdkPath(dir)).toBe(root)
     expect(readSdkSelection(dir)).toEqual({ kind: 'user' })
+  })
+
+  it('identifies app-managed legacy runtime layouts but not a symlinked runtime root', () => {
+    writeSdk('runtime', 'lib')
+    expect(listManagedLegacyRuntimeEntries(dir)).toEqual(['lib/node_modules'])
+    rmSync(join(dir, 'runtime'), { recursive: true, force: true })
+    writeSdk('runtime')
+    expect(listManagedLegacyRuntimeEntries(dir)).toEqual(['node_modules'])
+    const external = join(dir, 'external')
+    writeSdk('external', 'lib')
+    rmSync(join(dir, 'runtime'), { recursive: true, force: true })
+    symlinkSync(external, join(dir, 'runtime'), 'junction')
+    expect(listManagedLegacyRuntimeEntries(dir)).toEqual([])
   })
 
   it('recomputes a historical sdk/<userDir> selection when the config mtime changes', () => {

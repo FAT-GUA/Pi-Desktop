@@ -34,6 +34,14 @@ const mocks = vi.hoisted(() => ({
   stopPreview: vi.fn(),
   workerRunning: true,
   cwd: '',
+  installNpm: vi.fn(),
+  upgradeNpm: vi.fn(),
+  uninstallNpm: vi.fn(),
+  readNpmStatus: vi.fn<() => { installed: boolean; version: string | null; managed: boolean }>(() => ({ installed: false, version: null, managed: false })),
+  planRuntimeUninstall: vi.fn(),
+  uninstallRuntime: vi.fn(),
+  invalidateSdkManagerCaches: vi.fn(),
+  activeTurns: false,
 }))
 
 vi.mock('./registry', () => ({
@@ -62,7 +70,7 @@ vi.mock('../worker-manager', () => ({
       return mocks.workerRunning
     },
     reloadModels: mocks.reloadModels,
-    hasActiveTurns: false,
+    get hasActiveTurns() { return mocks.activeTurns },
     get cwd() { return mocks.cwd },
     stop: mocks.stopWorker,
     start: mocks.startWorker,
@@ -81,7 +89,14 @@ vi.mock('child_process', () => {
   const simulated = { spawn: mocks.spawn, spawnSync: vi.fn() }
   return { ...simulated, default: simulated }
 })
-vi.mock('../sdk-manager-npm', () => ({ downloadLazyNpm: async () => 'fake-npm-cli.js' }))
+vi.mock('../sdk-manager-npm', () => ({
+  downloadLazyNpm: async () => 'fake-npm-cli.js',
+  installManagedNpm: mocks.installNpm,
+  upgradeManagedNpm: mocks.upgradeNpm,
+  readManagedNpmStatus: mocks.readNpmStatus,
+  uninstallManagedNpm: mocks.uninstallNpm,
+  resolveManagedNpmCli: () => 'fake-npm-cli.js',
+}))
 vi.mock('../operation-events', () => ({ emitOperationEvent: vi.fn() }))
 vi.mock('../sdk-loader', async (importOriginal) => ({
   ...await importOriginal<typeof import('../sdk-loader')>(),
@@ -98,6 +113,9 @@ vi.mock('../sdk-manager', () => ({
   switchTo: mocks.switchTo,
   isAllowedSdkVersion: mocks.isAllowedSdkVersion,
   rollbackVersionInstall: mocks.rollback,
+  invalidateSdkManagerCaches: mocks.invalidateSdkManagerCaches,
+  planRuntimeUninstall: mocks.planRuntimeUninstall,
+  uninstallRuntime: mocks.uninstallRuntime,
 }))
 vi.mock('./sdk-session', () => ({ probeSelectedSdk: mocks.probe }))
 vi.mock('../sdk-selection-transaction', () => ({ confirmSdkSelection: mocks.confirmSdkSelection }))
@@ -159,10 +177,34 @@ beforeEach(() => {
   mocks.stopPreview.mockReset()
   mocks.cwd = ''
   mocks.workerRunning = true
+  mocks.installNpm.mockReset().mockResolvedValue('fake-npm-cli.js')
+  mocks.upgradeNpm.mockReset().mockResolvedValue({
+    upgraded: true,
+    cli: 'fake-npm-cli.js',
+    status: { installed: true, version: '13.0.0', managed: true },
+  })
+  mocks.uninstallNpm.mockReset().mockReturnValue({ removed: true, status: { installed: false, version: null, managed: false } })
+  mocks.readNpmStatus.mockReset().mockReturnValue({ installed: true, version: '12.2.3', managed: true })
+  mocks.planRuntimeUninstall.mockReset().mockReturnValue({ removable: false, reason: 'none' })
+  mocks.uninstallRuntime.mockReset().mockReturnValue({ removed: false, active: { kind: 'builtin', version: '' } })
+  mocks.invalidateSdkManagerCaches.mockReset()
+  mocks.activeTurns = false
   registerPiSdkHandlers()
 })
 
 describe('pi.models IPC handlers', () => {
+  it('returns the install-npm hint before registry lookup or npm download when npm is missing', async () => {
+    mocks.readNpmStatus.mockReturnValue({ installed: false, version: null, managed: false })
+    const response = await mocks.handlers.get('ipc:sdk.install')!({ version: '0.83.0' })
+    expect(response).toEqual({
+      ok: false,
+      error: '未安装 npm，请先在 设置 → 运行时 安装 npm',
+    })
+    expect(mocks.listRegistryVersions).not.toHaveBeenCalled()
+    expect(mocks.installVersion).not.toHaveBeenCalled()
+    expect(mocks.stopPreview).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['ipc:sdk.install', { version: '0.83.0' }],
     ['ipc:sdk.switch', { target: 'builtin' }],
@@ -190,6 +232,17 @@ describe('pi.models IPC handlers', () => {
     const response = await mocks.handlers.get('ipc:pi.models.set')!({ config })
 
     expect(mocks.writeModelsConfig).toHaveBeenCalledWith(config)
+    expect(mocks.reloadModels).toHaveBeenCalledOnce()
+    expect(response).toEqual({ ok: true, path: 'active-agent/models.json' })
+  })
+
+  it('reloads live background slots even when no foreground worker is running', async () => {
+    mocks.workerRunning = false
+    mocks.writeModelsConfig.mockResolvedValue({ ok: true, path: 'active-agent/models.json' })
+    mocks.reloadModels.mockResolvedValue(undefined)
+
+    const response = await mocks.handlers.get('ipc:pi.models.set')!({ config })
+
     expect(mocks.reloadModels).toHaveBeenCalledOnce()
     expect(response).toEqual({ ok: true, path: 'active-agent/models.json' })
   })
@@ -232,7 +285,13 @@ describe('pi.models IPC handlers', () => {
     const active = { kind: version ? 'global' : 'builtin', version: version || '' }
     mocks.readWslSdkStatusCached.mockResolvedValue({ active, globalVersion: version })
     await expect(mocks.handlers.get('ipc:sdk.status')!({ refresh: true })).resolves.toMatchObject({
-      active, runtimeVersion: version, globalVersion: version, userVersion: null,
+      active,
+      runtimeVersion: version,
+      globalVersion: version,
+      userVersion: null,
+      npmAvailable: false,
+      npm: { installed: false, version: null, managed: false },
+      runtimeManaged: false,
     })
     expect(mocks.readSdkStatusCached).not.toHaveBeenCalled()
     expect(mocks.readWslSdkStatusCached).toHaveBeenCalledWith('Debian', { refresh: true })
@@ -527,5 +586,251 @@ describe.each([
     } finally {
       rmSync(mocks.cwd, { recursive: true, force: true })
     }
+  })
+})
+
+describe('runtime and npm management handlers', () => {
+  it('installs app-managed npm explicitly and reports the refreshed npm status', async () => {
+    const win = { id: 1 }
+    mocks.getAllWindows.mockReturnValue([win])
+    mocks.getFocusedWindow.mockReturnValue(win)
+    mocks.readNpmStatus.mockReturnValue({ installed: true, version: '12.2.3', managed: true })
+    mocks.installNpm.mockImplementation(async (onProgress: (line: string) => void) => {
+      onProgress('正在下载 npm…')
+      return 'fake-npm-cli.js'
+    })
+
+    await expect(mocks.handlers.get('ipc:sdk.installNpm')!({})).resolves.toEqual({
+      ok: true,
+      npm: { installed: true, version: '12.2.3', managed: true },
+    })
+
+    expect(mocks.installNpm).toHaveBeenCalledOnce()
+    expect(mocks.invalidateSdkManagerCaches).toHaveBeenCalledOnce()
+    expect(mocks.sendEvent).toHaveBeenCalledWith(win, {
+      type: 'sdk-install-progress',
+      version: 'npm',
+      line: '正在下载 npm…',
+    })
+    expect(mocks.sendEvent).toHaveBeenCalledWith(win, {
+      type: 'sdk-install-progress',
+      version: 'npm',
+      done: true,
+    })
+    expect(mocks.stopWorker).not.toHaveBeenCalled()
+  })
+
+  it('upgrades app-managed npm explicitly and reports the refreshed status', async () => {
+    const win = { id: 1 }
+    mocks.getAllWindows.mockReturnValue([win])
+    mocks.getFocusedWindow.mockReturnValue(win)
+    mocks.readNpmStatus.mockReturnValue({ installed: true, version: '12.2.3', managed: true })
+    mocks.upgradeNpm.mockImplementation(async (onProgress: (line: string) => void) => {
+      onProgress('正在下载 npm…')
+      return {
+        upgraded: true,
+        cli: 'fake-npm-cli.js',
+        status: { installed: true, version: '13.0.0', managed: true },
+      }
+    })
+
+    await expect(mocks.handlers.get('ipc:sdk.upgradeNpm')!({})).resolves.toEqual({
+      ok: true,
+      upgraded: true,
+      npm: { installed: true, version: '13.0.0', managed: true },
+    })
+
+    expect(mocks.upgradeNpm).toHaveBeenCalledWith(expect.any(Function), mocks.userData)
+    expect(mocks.invalidateSdkManagerCaches).toHaveBeenCalledOnce()
+    expect(mocks.sendEvent).toHaveBeenCalledWith(win, {
+      type: 'sdk-install-progress',
+      version: 'npm',
+      line: '正在下载 npm…',
+    })
+    expect(mocks.sendEvent).toHaveBeenCalledWith(win, {
+      type: 'sdk-install-progress',
+      version: 'npm',
+      done: true,
+    })
+    expect(mocks.stopWorker).not.toHaveBeenCalled()
+  })
+
+  it('reports npm upgrade failures clearly without invalidating or lying', async () => {
+    mocks.getAllWindows.mockReturnValue([])
+    mocks.upgradeNpm.mockRejectedValueOnce(new Error('升级 npm 失败: HTTP 503'))
+    await expect(mocks.handlers.get('ipc:sdk.upgradeNpm')!({})).resolves.toEqual({
+      ok: false,
+      error: '升级 npm 失败: HTTP 503',
+    })
+    expect(mocks.invalidateSdkManagerCaches).not.toHaveBeenCalled()
+  })
+
+  it('refuses to upgrade when npm is missing or not app-managed', async () => {
+    mocks.readNpmStatus.mockReturnValue({ installed: false, version: null, managed: false })
+    await expect(mocks.handlers.get('ipc:sdk.upgradeNpm')!({})).resolves.toEqual({
+      ok: false,
+      error: '未安装 npm，请先在 设置 → 运行时 安装 npm',
+    })
+    mocks.readNpmStatus.mockReturnValue({ installed: true, version: '1.0.0', managed: false })
+    await expect(mocks.handlers.get('ipc:sdk.upgradeNpm')!({})).resolves.toEqual({
+      ok: false,
+      error: expect.stringContaining('不是应用托管版本'),
+    })
+    expect(mocks.upgradeNpm).not.toHaveBeenCalled()
+  })
+
+  it('returns failures from npm install clearly without invalidating or lying', async () => {
+    mocks.getAllWindows.mockReturnValue([])
+    mocks.installNpm.mockRejectedValueOnce(new Error('下载 npm 失败: HTTP 503'))
+    await expect(mocks.handlers.get('ipc:sdk.installNpm')!({})).resolves.toEqual({
+      ok: false,
+      error: '下载 npm 失败: HTTP 503',
+    })
+    expect(mocks.invalidateSdkManagerCaches).not.toHaveBeenCalled()
+  })
+
+  it('uninstalls only app-managed npm and returns the fresh status', async () => {
+    mocks.uninstallNpm.mockReturnValue({
+      removed: true,
+      status: { installed: false, version: null, managed: false },
+    })
+    await expect(mocks.handlers.get('ipc:sdk.uninstallNpm')!({})).resolves.toEqual({
+      ok: true,
+      removed: true,
+      npm: { installed: false, version: null, managed: false },
+    })
+    expect(mocks.uninstallNpm).toHaveBeenCalledWith(mocks.userData)
+    expect(mocks.invalidateSdkManagerCaches).toHaveBeenCalledOnce()
+  })
+
+  it('is idempotent and clear on npm uninstall failures', async () => {
+    mocks.uninstallNpm.mockReturnValueOnce({
+      removed: false,
+      status: { installed: false, version: null, managed: false },
+    })
+    await expect(mocks.handlers.get('ipc:sdk.uninstallNpm')!({})).resolves.toMatchObject({ ok: true, removed: false })
+    mocks.uninstallNpm.mockImplementationOnce(() => { throw new Error('卸载 npm 失败: EACCES') })
+    await expect(mocks.handlers.get('ipc:sdk.uninstallNpm')!({})).resolves.toEqual({
+      ok: false,
+      error: '卸载 npm 失败: EACCES',
+    })
+  })
+
+  it('stops preview and workers before uninstalling an app-managed runtime and notifies renderers', async () => {
+    const win = { id: 1 }
+    const order: string[] = []
+    mocks.getAllWindows.mockReturnValue([win])
+    mocks.planRuntimeUninstall.mockReturnValue({
+      removable: true,
+      generation: 'runtime-aaaaaaaa-aaaa-4aaa-baaa-aaaaaaaaaaaa',
+    })
+    mocks.stopPreview.mockImplementation(() => { order.push('preview') })
+    mocks.stopWorker.mockImplementation(async () => { order.push('worker') })
+    mocks.uninstallRuntime.mockImplementation(() => {
+      order.push('uninstall')
+      return { removed: true, active: { kind: 'builtin', version: '' } }
+    })
+
+    await expect(mocks.handlers.get('ipc:sdk.uninstallRuntime')!({})).resolves.toEqual({
+      ok: true,
+      active: { kind: 'builtin', version: '' },
+      removed: true,
+    })
+
+    expect(order).toEqual(['preview', 'worker', 'uninstall'])
+    expect(mocks.sendEvent).toHaveBeenCalledWith(win, { type: 'sdk-runtime-changed' })
+  })
+
+  it('stops preview and workers and notifies renderers for a legacy-only managed runtime plan', async () => {
+    const win = { id: 2 }
+    const order: string[] = []
+    mocks.getAllWindows.mockReturnValue([win])
+    mocks.planRuntimeUninstall.mockReturnValue({ removable: true, legacy: true })
+    mocks.stopPreview.mockImplementation(() => { order.push('preview') })
+    mocks.stopWorker.mockImplementation(async () => { order.push('worker') })
+    mocks.uninstallRuntime.mockImplementation(() => {
+      order.push('uninstall')
+      return { removed: true, active: { kind: 'builtin', version: '' } }
+    })
+
+    await expect(mocks.handlers.get('ipc:sdk.uninstallRuntime')!({})).resolves.toEqual({
+      ok: true,
+      active: { kind: 'builtin', version: '' },
+      removed: true,
+    })
+
+    expect(order).toEqual(['preview', 'worker', 'uninstall'])
+    expect(mocks.sendEvent).toHaveBeenCalledWith(win, { type: 'sdk-runtime-changed' })
+  })
+
+  it('refuses to uninstall non-managed runtimes and never stops workers', async () => {
+    mocks.planRuntimeUninstall.mockReturnValue({ removable: false, reason: 'not-managed' })
+    await expect(mocks.handlers.get('ipc:sdk.uninstallRuntime')!({})).resolves.toEqual({
+      ok: false,
+      error: expect.stringContaining('不是应用托管的版本'),
+    })
+    expect(mocks.stopPreview).not.toHaveBeenCalled()
+    expect(mocks.stopWorker).not.toHaveBeenCalled()
+    expect(mocks.uninstallRuntime).not.toHaveBeenCalled()
+  })
+
+  it('refuses runtime uninstall while an agent turn is active', async () => {
+    mocks.activeTurns = true
+    await expect(mocks.handlers.get('ipc:sdk.uninstallRuntime')!({})).resolves.toMatchObject({ ok: false })
+    expect(mocks.uninstallRuntime).not.toHaveBeenCalled()
+  })
+
+  it('returns a clear error when deleting an app-managed runtime fails', async () => {
+    mocks.planRuntimeUninstall.mockReturnValue({
+      removable: true,
+      generation: 'runtime-aaaaaaaa-aaaa-4aaa-baaa-aaaaaaaaaaaa',
+    })
+    mocks.uninstallRuntime.mockImplementationOnce(() => { throw new Error('卸载运行时失败: EACCES') })
+    await expect(mocks.handlers.get('ipc:sdk.uninstallRuntime')!({})).resolves.toEqual({
+      ok: false,
+      error: '卸载运行时失败: EACCES',
+    })
+    expect(mocks.sendEvent).not.toHaveBeenCalled()
+  })
+
+  it('blocks npm and runtime management in WSL mode', async () => {
+    mocks.runtime.mockReturnValue({ mode: 'wsl', distro: 'Debian' })
+    await expect(mocks.handlers.get('ipc:sdk.installNpm')!({})).resolves.toEqual({
+      ok: false,
+      error: expect.stringContaining('WSL'),
+    })
+    await expect(mocks.handlers.get('ipc:sdk.upgradeNpm')!({})).resolves.toEqual({
+      ok: false,
+      error: expect.stringContaining('WSL'),
+    })
+    await expect(mocks.handlers.get('ipc:sdk.uninstallNpm')!({})).resolves.toEqual({
+      ok: false,
+      error: expect.stringContaining('WSL'),
+    })
+    await expect(mocks.handlers.get('ipc:sdk.uninstallRuntime')!({})).resolves.toEqual({
+      ok: false,
+      error: expect.stringContaining('WSL'),
+    })
+    expect(mocks.installNpm).not.toHaveBeenCalled()
+    expect(mocks.upgradeNpm).not.toHaveBeenCalled()
+    expect(mocks.uninstallNpm).not.toHaveBeenCalled()
+    expect(mocks.uninstallRuntime).not.toHaveBeenCalled()
+  })
+
+  it('rejects concurrent npm operations while one is running', async () => {
+    mocks.getAllWindows.mockReturnValue([])
+    let release!: () => void
+    mocks.installNpm.mockImplementationOnce(() => new Promise<string>((resolve) => {
+      release = () => resolve('fake-npm-cli.js')
+    }))
+    const first = mocks.handlers.get('ipc:sdk.installNpm')!({})
+    await vi.waitFor(() => expect(mocks.installNpm).toHaveBeenCalledOnce())
+    await expect(mocks.handlers.get('ipc:sdk.upgradeNpm')!({})).resolves.toMatchObject({ ok: false })
+    await expect(mocks.handlers.get('ipc:sdk.uninstallNpm')!({})).resolves.toMatchObject({ ok: false })
+    await expect(mocks.handlers.get('ipc:sdk.uninstallRuntime')!({})).resolves.toMatchObject({ ok: false })
+    release()
+    await expect(first).resolves.toMatchObject({ ok: true })
+    expect(mocks.upgradeNpm).not.toHaveBeenCalled()
+    expect(mocks.uninstallNpm).not.toHaveBeenCalled()
   })
 })

@@ -99,6 +99,24 @@ Renderer 内部事件 `pi-desktop:composer-attach-files` 的 `detail` 为 `{ fil
 
 登录在 Main 中用当前 SDK 的 `ModelRuntime` 读写 agent 目录的 `auth.json`，成功后通知 Worker 重新加载模型。WSL 模式返回 `WSL_UNSUPPORTED`。登录链接只在用户点击“在浏览器中打开”时才打开。
 
+## 运行时与 npm（`ipc:sdk.*`）
+
+应用托管的 Pi 运行时（`userData/runtime/runtime-<uuid>`）和应用托管的 npm（`userData/npm-runtime`）只在用户明确点击安装或升级时下载；任何状态查询、包列表或安装运行时操作都不会隐式下载 npm。
+
+| Channel | Request | Response |
+|---------|---------|----------|
+| `ipc:sdk.status` | `{ refresh? }` | `{ active, runtimeVersion, npmAvailable, npm: { installed, version, managed }, runtimeManaged, ... }`；`npmAvailable` 仅表示应用托管 npm 已安装 |
+| `ipc:sdk.listAvailable` | `{ refresh? }` | `{ versions: string[], latest: string \| null }` |
+| `ipc:sdk.install` | `{ version }` | `{ ok, active?, error? }`；需要已安装应用托管 npm，不会自动下载 npm |
+| `ipc:sdk.installNpm` | `{}` | `{ ok, npm?, error? }`；显式下载并校验应用托管 npm |
+| `ipc:sdk.upgradeNpm` | `{}` | `{ ok, upgraded?, npm?, error? }`；仅升级已安装的应用托管 npm：查官方 registry 最新版，临时目录校验后替换，失败保留旧版，不动系统 npm；未安装/非托管返回明确错误 |
+| `ipc:sdk.uninstallNpm` | `{}` | `{ ok, removed?, npm?, error? }`；只删除 `userData/npm-runtime`，不动系统/用户 npm，不存在时幂等 |
+| `ipc:sdk.uninstallRuntime` | `{}` | `{ ok, active?, removed?, error? }`；先停止 worker/preview，只删除应用托管的 runtime generation 与选择指针；外部/非托管运行时返回错误 |
+| `ipc:sdk.switch` | `{ target: 'builtin' \| 'global' \| 'user' }` | `{ ok, active?, error? }` |
+
+- WSL 模式使用发行版内 npm/SDK；应用托管的 npm 安装/卸载与运行时卸载在 WSL 模式下返回明确错误。
+- `npm` 未安装时，包安装/更新/扩展安装等需要 npm 的操作返回提示“请先在设置 → 运行时安装 npm”，不 spawn `npm` 且不自动下载。
+
 ## pi 包管理（`ipc:packages.*` / `ipc:models.refreshCatalog`）
 
 对应终端的 `pi list`、`pi install`、`pi remove`、`pi update`、`pi update --models`。实际工作由预览进程（原生或 WSL）里的 SDK `DefaultPackageManager` 完成，git / npm 输出被收集起来，不会弹出提示。安装、卸载、更新和推荐列表安装共用一个串行队列。

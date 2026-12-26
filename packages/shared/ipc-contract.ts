@@ -498,6 +498,15 @@ export interface IpcMethodMap {
     request: { id: string }
     response: { ok: boolean }
   }
+  'sdk.upgradeNpm': {
+    request: Record<string, never>
+    response: {
+      ok: boolean
+      upgraded?: boolean
+      npm?: { installed: boolean; version: string | null; managed: boolean }
+      error?: string
+    }
+  }
   'window.setMaterial': {
     request: { material: ThemeWindowMaterial }
     response: { ok: boolean; applied: boolean; effective: ThemeWindowMaterial }

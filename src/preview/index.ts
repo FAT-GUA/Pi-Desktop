@@ -18,9 +18,12 @@ import { buildSystemPromptPreview } from '../main/system-prompt-preview'
 import { queryUsageLogs, refreshUsageAsync, summarizeUsage } from '../main/usage-scan'
 import { readUsageRequestDetailFromFile } from '../main/usage-request-detail'
 import type { UsageLogSortField, UsageStopStatus } from '@shared/usage-summary'
-import { runPackageOp, type PackageOpRequest } from './package-ops'
+import { runPackageOp, withNpmCommand, type PackageOpRequest } from './package-ops'
 
 if (!process.parentPort) throw new Error('preview worker requires parentPort')
+
+// The package manager runs the lazy npm CLI through Electron's Node runtime.
+process.env.ELECTRON_RUN_AS_NODE = '1'
 
 type PreviewRequest = {
   requestId: string
@@ -149,7 +152,10 @@ process.parentPort.on('message', async (event: { data?: PreviewRequest } | Previ
       const agentDir = String(message.payload.agentDir || sdk.getAgentDir())
       const source = String(message.payload.source || '').trim()
       const local = message.payload.local === true
-      const settingsManager = sdk.SettingsManager.create(cwd, agentDir, { projectTrusted: local })
+      const settingsManager = withNpmCommand(
+        sdk.SettingsManager.create(cwd, agentDir, { projectTrusted: local }),
+        message.payload.npmCommand,
+      )
       const pkgManager = new sdk.DefaultPackageManager({ cwd, agentDir, settingsManager })
       await pkgManager.installAndPersist(source, { local })
       await settingsManager.flush()

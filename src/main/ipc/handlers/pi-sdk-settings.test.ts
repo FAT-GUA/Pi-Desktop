@@ -54,6 +54,14 @@ vi.mock('../../sdk-manager', () => ({
   switchTo: vi.fn(),
   isAllowedSdkVersion: vi.fn(),
   invalidateSdkManagerCaches: vi.fn(),
+  planRuntimeUninstall: vi.fn(),
+  uninstallRuntime: vi.fn(),
+}))
+vi.mock('../../sdk-manager-npm', () => ({
+  installManagedNpm: vi.fn(),
+  upgradeManagedNpm: vi.fn(),
+  readManagedNpmStatus: vi.fn(() => ({ installed: false, version: null, managed: false })),
+  uninstallManagedNpm: vi.fn(),
 }))
 vi.mock('../../sdk-selection-transaction', () => ({ confirmSdkSelection: vi.fn() }))
 vi.mock('../sdk-session', () => ({ probeSelectedSdk: vi.fn() }))

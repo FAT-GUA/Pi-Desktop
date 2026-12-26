@@ -2,6 +2,7 @@ import { app, utilityProcess, type UtilityProcess } from 'electron'
 import { join } from 'node:path'
 import { resolveUtilityEntry } from './utility-entry-path'
 import { resolveActiveSdk } from './sdk-loader'
+import { npmSpawnError, resolveLazyNpmCommand } from './sdk-manager-npm'
 import { isWslRuntimeActive } from './wsl/runtime-config'
 import type { ExtensionProbeResult } from '../extension-compat/extension-probe'
 import type { ModelEntry } from './active-sdk-models-core'
@@ -297,7 +298,9 @@ export class SessionPreviewProcess {
     source: string
     local?: boolean
   }): Promise<{ ok: boolean }> {
-    return this.request('extensions.install', payload)
+    return this.withPackageNpm('install', (npmCommand) =>
+      this.request('extensions.install', npmCommand ? { ...payload, npmCommand } : payload),
+    )
   }
 
   /** `pi install|remove|update|list`, `pi update --models`; npm and git can take minutes. */
@@ -309,7 +312,35 @@ export class SessionPreviewProcess {
     local?: boolean
   }): Promise<T> {
     const slow = payload.op === 'install' || payload.op === 'update' || payload.op === 'remove'
-    return this.request<T>('packages.op', payload, { timeoutMs: slow ? 15 * 60_000 : 120_000 })
+    return this.withPackageNpm(payload.op, (npmCommand) =>
+      this.request<T>(
+        'packages.op',
+        npmCommand ? { ...payload, npmCommand } : payload,
+        { timeoutMs: slow ? 15 * 60_000 : 120_000 },
+      ),
+    )
+  }
+
+  /**
+   * Native package ops use the already-installed app-managed npm CLI, never a host npm path
+   * and never a download. Missing npm surfaces the localized install-npm hint. WSL keeps the
+   * distro's npm, and offline update checks keep the SDK's no-network behavior.
+   */
+  private async withPackageNpm<T>(
+    op: 'list' | 'install' | 'remove' | 'update' | 'checkUpdates' | 'refreshModels',
+    run: (npmCommand?: string[]) => Promise<T>,
+  ): Promise<T> {
+    if (isWslRuntimeActive() || op === 'list' || op === 'refreshModels'
+      || (isPiOffline() && (op === 'update' || op === 'checkUpdates'))) {
+      return run(undefined)
+    }
+    let npmCommand: string[] | undefined
+    try {
+      npmCommand = await resolveLazyNpmCommand()
+      return await run(npmCommand)
+    } catch (error) {
+      throw npmSpawnError(error, npmCommand)
+    }
   }
 
   warm(): Promise<void> {
@@ -356,6 +387,12 @@ export class SessionPreviewProcess {
     this.wslRunner = null
     proc?.kill()
   }
+}
+
+function isPiOffline(): boolean {
+  const value = process.env.PI_OFFLINE
+  if (!value) return false
+  return value === '1' || value.toLowerCase() === 'true' || value.toLowerCase() === 'yes'
 }
 
 function asDate(value: unknown): Date | undefined {

@@ -1,6 +1,6 @@
 // SDK Manager - current.json 读写、registry 查询、独立运行时安装编排
 
-import { lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
 import { spawn } from 'child_process'
@@ -12,9 +12,11 @@ import {
   clearGlobalSdkPathCache,
   isRuntimeGeneration,
   readSdkPointer,
+  readSdkSelection,
   setSdkCandidate,
   resolveUserSdkPath,
   readUserSdkVersion,
+  listManagedLegacyRuntimeEntries,
   type SdkKind,
   type SdkSelection,
 } from './sdk-loader'
@@ -24,7 +26,7 @@ import {
   invalidateWslSdkResolveCache,
 } from './wsl/sdk-resolve'
 import { invalidateWslEnvCaches } from './wsl/wsl-exec'
-import { downloadLazyNpm } from './sdk-manager-npm'
+import { readManagedNpmStatus, resolveManagedNpmCli, type ManagedNpmStatus } from './sdk-manager-npm'
 import { mainLabel } from '@shared/main-labels'
 import { getMainUiLanguage } from '@shared/main-language'
 
@@ -38,7 +40,15 @@ export interface SdkStatus {
   runtimeVersion?: string | null
   active: { kind: SdkKind; version: string; fallbackReason?: string }
   latest: string | null
+  /** Compatibility flag: true only when the app-managed npm package is installed. */
   npmAvailable: boolean
+  /** Installed app-managed npm (status, version, managed by the app). */
+  npm: ManagedNpmStatus
+  /** Flat compatibility view of npm.version and npm.managed. */
+  npmVersion?: string | null
+  npmManaged?: boolean
+  /** True when the active host runtime is an app-managed legacy prefix or UUID generation (safe to uninstall). */
+  runtimeManaged: boolean
   /** Worker init 时目标 SDK 加载失败已回退内置（运行时信号）。 */
   workerFallback?: boolean
 }
@@ -61,6 +71,8 @@ export function invalidateSdkManagerCaches(): void {
 export function readSdkStatus(userDataDir: string): SdkStatus {
   const { kind, version, fallbackReason } = resolveActiveSdk(userDataDir)
   const runtimeVersion = kind === 'user' ? version : null
+  const npm = readManagedNpmStatus(userDataDir)
+  const pointer = readSdkPointer(userDataDir)
   return {
     builtinVersion: '',
     globalVersion: null,
@@ -68,8 +80,14 @@ export function readSdkStatus(userDataDir: string): SdkStatus {
     runtimeVersion,
     active: { kind, version, fallbackReason },
     latest: null,
-    // Protocol capability: installation can bootstrap npm, not a host npm probe.
-    npmAvailable: true,
+    npmAvailable: npm.installed,
+    npm,
+    npmVersion: npm.version,
+    npmManaged: npm.managed,
+    runtimeManaged: kind === 'user' && (
+      (!!pointer.userDir && isRuntimeGeneration(pointer.userDir)) ||
+      listManagedLegacyRuntimeEntries(userDataDir).length > 0
+    ),
   }
 }
 
@@ -226,7 +244,8 @@ export async function installVersion(
   let created: string | undefined
   try {
     const userDataDir = app.getPath('userData')
-    const npmCli = await downloadLazyNpm(onProgress)
+    // Runtime installs never bootstrap npm: the user must explicitly install npm first.
+    const npmCli = resolveManagedNpmCli(userDataDir)
     const runtime = join(userDataDir, 'runtime')
     mkdirSync(runtime, { recursive: true })
     if (lstatSync(runtime).isSymbolicLink()) throw new Error('Invalid runtime directory')
@@ -349,4 +368,176 @@ export async function switchTo(selection: SdkSelection): Promise<void> {
 
 export function isInstalling(): boolean {
   return installing
+}
+
+export type RuntimeUninstallPlan =
+  | { removable: true; generation?: string; previousUserDir?: string; legacy: boolean }
+  | { removable: false; reason: 'none' | 'not-managed' }
+
+/** Decide whether app-managed runtime data (legacy prefix and/or UUID generations) exists. */
+export function planRuntimeUninstall(userDataDir: string): RuntimeUninstallPlan {
+  const pointer = readSdkPointer(userDataDir)
+  const selection = readSdkSelection(userDataDir)
+  const legacy = listManagedLegacyRuntimeEntries(userDataDir).length > 0
+  const generation = pointer.userDir && isRuntimeGeneration(pointer.userDir) ? pointer.userDir : undefined
+  if (generation || legacy) {
+    return {
+      removable: true,
+      generation,
+      previousUserDir: pointer.previousUserDir && pointer.previousUserDir !== generation
+        ? pointer.previousUserDir
+        : undefined,
+      legacy,
+    }
+  }
+  if (pointer.userDir || selection.kind === 'user') return { removable: false, reason: 'not-managed' }
+  return { removable: false, reason: 'none' }
+}
+
+function removeManagedRuntime(userDataDir: string): boolean {
+  const runtimeRoot = join(userDataDir, 'runtime')
+  const pointerPath = join(userDataDir, 'sdk', 'current.json')
+  const unsafeMessage = mainLabel(getMainUiLanguage(), 'sdk.runtimeUnsafe')
+  let runtimeExists = false
+  try {
+    const stat = lstatSync(runtimeRoot)
+    if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error(unsafeMessage)
+    runtimeExists = true
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code
+    if (code !== 'ENOENT') {
+      if (error instanceof Error && error.message === unsafeMessage) throw error
+      throw error
+    }
+  }
+
+  let pointerExists = false
+  try {
+    lstatSync(pointerPath)
+    pointerExists = true
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code
+    if (code !== 'ENOENT') {
+      throw new Error(mainLabel(getMainUiLanguage(), 'sdk.runtimeUninstallFailed', { reason: errorMessage(error) }))
+    }
+  }
+
+  const generations = runtimeExists
+    ? readdirSync(runtimeRoot, { withFileTypes: true })
+      .map((entry) => entry.name)
+      .filter(isRuntimeGeneration)
+      .sort()
+    : []
+  const legacyEntries = runtimeExists ? listManagedLegacyRuntimeEntries(userDataDir) : []
+
+  const trash: Array<{ from: string; to: string }> = []
+  let removed = false
+  try {
+    for (const generation of generations) {
+      const from = join(runtimeRoot, generation)
+      let stat
+      try {
+        stat = lstatSync(from)
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException)?.code
+        if (code === 'ENOENT') continue
+        throw error
+      }
+      if (!stat.isSymbolicLink() && !stat.isDirectory()) {
+        throw new Error(unsafeMessage)
+      }
+      const to = join(runtimeRoot, `.${generation}.uninstall-${randomUUID()}`)
+      renameSync(from, to)
+      trash.push({ from, to })
+      removed = true
+    }
+    for (const entry of legacyEntries) {
+      const segments = entry.split('/')
+      const parent = join(runtimeRoot, ...segments.slice(0, -1))
+      if (segments.length > 1) {
+        const parentStat = lstatSync(parent)
+        if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) {
+          throw new Error(unsafeMessage)
+        }
+      }
+      const from = join(parent, segments[segments.length - 1])
+      let stat
+      try {
+        stat = lstatSync(from)
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException)?.code
+        if (code === 'ENOENT') continue
+        throw error
+      }
+      if (!stat.isSymbolicLink() && !stat.isDirectory()) {
+        throw new Error(unsafeMessage)
+      }
+      const to = join(parent, `.${segments[segments.length - 1]}.uninstall-${randomUUID()}`)
+      renameSync(from, to)
+      trash.push({ from, to })
+      removed = true
+    }
+    if (pointerExists) {
+      rmSync(pointerPath, { force: true })
+      removed = true
+    }
+  } catch (error) {
+    for (const item of trash.reverse()) {
+      try { renameSync(item.to, item.from) } catch (rollbackError) {
+        console.warn('[SDK] failed to roll back runtime uninstall:', errorMessage(rollbackError))
+      }
+    }
+    if (error instanceof Error && error.message === unsafeMessage) throw error
+    throw new Error(mainLabel(getMainUiLanguage(), 'sdk.runtimeUninstallFailed', { reason: errorMessage(error) }))
+  }
+
+  const cleanupFailures: string[] = []
+  for (const item of trash) {
+    try {
+      if (lstatSync(item.to).isSymbolicLink()) unlinkSync(item.to)
+      else rmSync(item.to, { recursive: true, force: true })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') continue
+      cleanupFailures.push(errorMessage(error))
+    }
+  }
+  if (cleanupFailures.length > 0) {
+    throw new Error(mainLabel(getMainUiLanguage(), 'sdk.runtimeCleanupFailed', { reason: cleanupFailures.join('; ') }))
+  }
+  try {
+    rmdirSync(join(runtimeRoot, 'lib'))
+  } catch {
+    // Keep lib when it still holds user files.
+  }
+  try {
+    rmdirSync(runtimeRoot)
+  } catch {
+    // Keep the root when it still holds user files.
+  }
+  return removed
+}
+
+/**
+ * Remove all app-managed runtime versions (UUID generations, previous/orphan generations,
+ * legacy runtime/lib/node_modules and runtime/node_modules) and the selection pointer.
+ * External/global user directories are never deleted; those selections fail explicitly.
+ */
+export function uninstallRuntime(userDataDir: string): {
+  removed: boolean
+  active: { kind: SdkKind; version: string; fallbackReason?: string }
+} {
+  if (installing || pending) throw new Error(mainLabel(getMainUiLanguage(), 'sdk.installBusy'))
+  const plan = planRuntimeUninstall(userDataDir)
+  if (!plan.removable) {
+    if (plan.reason === 'none') {
+      const active = resolveActiveSdk(userDataDir)
+      return { removed: false, active: { kind: active.kind, version: active.version, fallbackReason: active.fallbackReason } }
+    }
+    throw new Error(mainLabel(getMainUiLanguage(), 'sdk.runtimeNotManaged'))
+  }
+  const removed = removeManagedRuntime(userDataDir)
+  setSdkCandidate(userDataDir, null)
+  invalidateSdkManagerCaches()
+  const active = resolveActiveSdk(userDataDir)
+  return { removed, active: { kind: active.kind, version: active.version, fallbackReason: active.fallbackReason } }
 }

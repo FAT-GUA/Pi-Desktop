@@ -79,6 +79,8 @@ export type WorkerMutableState = {
   /** True while a user-initiated `/...` slash prompt is executing so idle command notifications reach the UI. */
   slashCommandActive: boolean
   promptSent: boolean
+  /** A models.json reload produced new registry model objects not yet adopted by the live session. */
+  modelRefreshPending: boolean
 }
 
 export const st: WorkerMutableState = {
@@ -110,6 +112,7 @@ export const st: WorkerMutableState = {
   pendingFreshPrompts: 0,
   slashCommandActive: false,
   promptSent: false,
+  modelRefreshPending: false,
 }
 
 function nextSeq(): number {
@@ -131,6 +134,35 @@ function now(): number {
 
 export function currentSessionModelKey(): string | undefined {
   return st.session ? formatSessionModelKey(st.session.model as SessionModelRef) : undefined
+}
+
+type MutableSessionModelState = { model?: unknown }
+
+/**
+ * Replace the live session's cached model snapshot with the current registry object after a
+ * models.json reload (new baseUrl/api/etc.). Identity comparison keeps this O(1) and a no-op
+ * when nothing changed; a model absent from the registry keeps the old object and error path.
+ * Mirrors the SDK's private `_refreshCurrentModelFromRegistry` without touching history,
+ * thinking level, auth, or the current selection.
+ */
+export function applyLatestModelFromRegistry(): boolean {
+  const runtime = st.modelRuntime
+  const state = (st.session as unknown as { agent?: { state?: MutableSessionModelState } } | null)
+    ?.agent?.state
+  const current = state?.model as SessionModelRef | undefined
+  if (!runtime || !state || !current) return false
+  const provider = typeof current.provider === 'string' && current.provider ? current.provider : undefined
+  const modelId =
+    typeof current.modelId === 'string' && current.modelId
+      ? current.modelId
+      : typeof current.id === 'string' && current.id
+        ? current.id
+        : undefined
+  if (!provider || !modelId) return false
+  const latest = runtime.getModel(provider, modelId)
+  if (!latest) return false
+  if (latest !== state.model) state.model = latest
+  return true
 }
 
 export function baseEvent() {
@@ -177,6 +209,7 @@ export async function rebindAfterRuntimeReplace(session: AgentSession): Promise<
   st.abortingTurn = false
   st.activeTurnPromise = null
   st.pendingFreshPrompts = 0
+  st.modelRefreshPending = false
   try {
     const cwd = session.sessionManager?.getCwd?.()
     if (typeof cwd === 'string' && cwd.length > 0) st.currentCwd = cwd
@@ -303,6 +336,7 @@ function wireRuntimeCallbacks(runtime: AgentSessionRuntime): void {
     st.abortingTurn = false
     st.activeTurnPromise = null
     st.pendingFreshPrompts = 0
+    st.modelRefreshPending = false
   })
   runtime.setRebindSession(async (session) => {
     await rebindAfterRuntimeReplace(session)
@@ -322,6 +356,7 @@ async function disposeRuntimeOrSession(): Promise<void> {
   st.abortingTurn = false
   st.activeTurnPromise = null
   st.pendingFreshPrompts = 0
+  st.modelRefreshPending = false
   if (st.runtime) {
     try {
       st.runtime.setRebindSession(undefined)

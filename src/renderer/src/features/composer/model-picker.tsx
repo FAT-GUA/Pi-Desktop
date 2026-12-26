@@ -131,11 +131,10 @@ export function ModelPicker() {
       const bound = boundThinkingLevelFor(requestedModel)
       useUIStore.getState().setRunState({ model: requestedModel, ...(bound ? { thinkingLevel: bound } : {}) })
       setRecents(rememberRecentModel(requestedModel))
-      setOpen(false)
       return
     }
     const targetFile = sessionFile
-    // 切换期间保持打开并禁用其它行，runtime 确认后才关闭/更新（上游语义）。
+    // 切换期间保持打开并禁用其它行，runtime 确认后更新选择，但菜单保持打开供继续操作。
     // 请求可能跨 picker 关闭/重开、或用户切换会话后结算：用 token + session 守卫忽略过期结果。
     const token = ++modelSwitchToken
     pendingModelSwitch = { token, sessionFile: targetFile, requestedModel }
@@ -159,7 +158,6 @@ export function ModelPicker() {
       if (!sessionFilesEqual(now.historySessionFile, targetFile)) return
       setRecents(rememberRecentModel(actualModel))
       if (pendingModelSwitch?.token === token) pendingModelSwitch = null
-      setOpen(false)
       // Boot guard silences toast.success for the first 22s after launch; a
       // user-initiated model switch must still confirm visibly.
       userActionToast.success(t('composer:switchedModel', { key: actualModel }))

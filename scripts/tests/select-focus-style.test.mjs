@@ -71,6 +71,28 @@ test('select focus rules remove rings and preserve rest-state borders', () => {
   )
 })
 
+test('select hover border emphasis survives retained focus', () => {
+  const settingsSelectHover = ruleBody('select.settings-input:hover,\nselect.settings-input:focus:hover')
+  assert.match(
+    settingsSelectHover,
+    /border-color:\s*var\(--composer-shell-border-hover\)/,
+    'focused select must show the same hover border as text inputs',
+  )
+  assert.match(settingsSelectHover, /outline:\s*none/)
+  assert.match(settingsSelectHover, /box-shadow:\s*none/)
+  assert.ok(
+    css.indexOf('select.settings-input:hover,') > css.indexOf('select.settings-input:focus,'),
+    'select hover rule must follow the select focus rule to win when focus is retained',
+  )
+  assert.doesNotMatch(
+    css,
+    /select[^{}]*:hover:not\(:focus\)/,
+    'select hover rules must not exclude retained focus',
+  )
+  // Text inputs keep the focus emphasis instead of switching to hover while focused.
+  assert.match(css, /\.settings-input:hover:not\(:focus\)\s*\{\s*border-color:\s*var\(--composer-shell-border-hover\);\s*\}/)
+})
+
 test('all renderer selects avoid focus-only border and ring utilities', () => {
   assert.match(controls, /export const selectCls\s*=\s*'settings-input\b/)
   const files = collectTsx(join(root, 'src/renderer/src'))
