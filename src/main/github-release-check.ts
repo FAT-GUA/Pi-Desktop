@@ -51,6 +51,7 @@ export function classifyAssetName(name: string): AppUpdateAssetKind {
   if (lower.endsWith('.zip') && (lower.includes('mac') || lower.includes('darwin'))) return 'zip'
   if (lower.endsWith('.appimage')) return 'appimage'
   if (lower.endsWith('.deb')) return 'deb'
+  if (lower.endsWith('.rpm')) return 'rpm'
   return 'other'
 }
 
@@ -105,7 +106,7 @@ export function sanitizeReleaseNotes(body: string | null | undefined): string {
   return raw
 }
 
-/** electron-builder `${arch}` spellings per Node `process.arch` (deb uses amd64, AppImage x86_64). */
+/** electron-builder `${arch}` spellings per Node `process.arch` (deb/rpm use amd64/x86_64, AppImage x86_64). */
 const ARCH_ALIASES: Record<string, string[]> = {
   x64: ['x64', 'x86_64', 'amd64'],
   arm64: ['arm64', 'aarch64'],
@@ -147,7 +148,7 @@ export function pickDownloadAsset(
       ? ['setup', 'portable']
       : platform === 'darwin'
         ? ['dmg', 'zip']
-        : ['appimage', 'deb']
+        : ['appimage', 'deb', 'rpm']
 
   for (const kind of preference) {
     const match = assets.find((asset) => asset.kind === kind)
@@ -167,6 +168,7 @@ export function pickDownloadAsset(
   return (
     assets.find((asset) => asset.name.toLowerCase().endsWith('.appimage')) ||
     assets.find((asset) => asset.name.toLowerCase().endsWith('.deb')) ||
+    assets.find((asset) => asset.name.toLowerCase().endsWith('.rpm')) ||
     null
   )
 }

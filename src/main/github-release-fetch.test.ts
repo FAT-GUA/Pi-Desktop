@@ -100,6 +100,25 @@ describe('fetchLatestGitHubRelease', () => {
     expect(fetch.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal)
   })
 
+  it('should_preserve_rpm_assets_in_latest_release', async () => {
+    const rpmAsset = {
+      name: 'Pi-Desktop-0.5.8-x86_64.rpm',
+      browser_download_url:
+        'https://github.com/FAT-GUA/Pi-Desktop/releases/download/v0.5.8/Pi-Desktop-0.5.8-x86_64.rpm',
+      size: 42,
+    }
+    const fetch = vi.fn().mockResolvedValue(
+      jsonResponse({ tag_name: 'v0.5.8', assets: [rpmAsset] }),
+    )
+
+    const result = await fetchLatestGitHubRelease('FAT-GUA/Pi-Desktop', fetch)
+
+    expect(result).toEqual({
+      ok: true,
+      release: { tag_name: 'v0.5.8', assets: [rpmAsset] },
+    })
+  })
+
   it('should_fall_back_to_release_list_when_latest_returns_404', async () => {
     const fetch = vi
       .fn()

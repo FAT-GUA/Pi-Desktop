@@ -28,6 +28,20 @@ import {
   pickDownloadAsset,
 } from './github-release-check'
 
+describe('classifyAssetName Linux packages', () => {
+  it('should_classify_rpm_assets_regardless_of_case_and_arch_spelling', () => {
+    expect(classifyAssetName('Pi-Desktop-0.5.8-x86_64.rpm')).toBe('rpm')
+    expect(classifyAssetName('Pi-Desktop-0.5.8-amd64.rpm')).toBe('rpm')
+    expect(classifyAssetName('Pi-Desktop-0.5.8-aarch64.rpm')).toBe('rpm')
+    expect(classifyAssetName('Pi-Desktop-0.5.8-x86_64.RPM')).toBe('rpm')
+  })
+
+  it('should_keep_classifying_deb_and_appimage_assets', () => {
+    expect(classifyAssetName('pi.Desktop-0.5.8-amd64.deb')).toBe('deb')
+    expect(classifyAssetName('pi.Desktop-0.5.8-x86_64.AppImage')).toBe('appimage')
+  })
+})
+
 describe('pickDownloadAsset architecture (#97)', () => {
   const asset = (name: string) => ({
     name,
@@ -69,6 +83,46 @@ describe('pickDownloadAsset architecture (#97)', () => {
 
   it('should_not_offer_an_installer_for_another_architecture', () => {
     expect(pickDownloadAsset([asset('pi.Desktop-0.5.8-arm64.dmg')], 'darwin', 'x64')).toBeNull()
+  })
+
+  it('should_keep_appimage_and_deb_ahead_of_rpm_on_linux', () => {
+    const linuxAssets = [
+      asset('Pi-Desktop-0.5.8-x86_64.rpm'),
+      asset('Pi-Desktop-0.5.8-amd64.deb'),
+      asset('Pi-Desktop-0.5.8-x86_64.AppImage'),
+    ]
+    expect(pickDownloadAsset(linuxAssets, 'linux', 'x64')?.kind).toBe('appimage')
+    expect(pickDownloadAsset(linuxAssets.slice(0, 2), 'linux', 'x64')?.kind).toBe('deb')
+  })
+
+  it('should_pick_rpm_on_linux_when_only_rpm_is_published', () => {
+    const linuxAssets = [
+      asset('Pi-Desktop-0.5.8-x86_64.rpm'),
+      asset('Pi-Desktop-0.5.8-amd64.rpm'),
+    ]
+    expect(pickDownloadAsset(linuxAssets, 'linux', 'x64')?.name).toBe(
+      'Pi-Desktop-0.5.8-x86_64.rpm',
+    )
+    expect(pickDownloadAsset([asset('Pi-Desktop-0.5.8-amd64.rpm')], 'linux', 'x64')?.kind).toBe(
+      'rpm',
+    )
+  })
+
+  it('should_pick_aarch64_rpm_on_linux_arm64_without_offering_x86_64_rpm', () => {
+    const arm64Assets = [
+      asset('Pi-Desktop-0.5.8-x86_64.rpm'),
+      asset('Pi-Desktop-0.5.8-aarch64.rpm'),
+    ]
+    expect(pickDownloadAsset(arm64Assets, 'linux', 'arm64')?.name).toBe(
+      'Pi-Desktop-0.5.8-aarch64.rpm',
+    )
+    expect(pickDownloadAsset([asset('Pi-Desktop-0.5.8-x86_64.rpm')], 'linux', 'arm64')).toBeNull()
+  })
+
+  it('should_not_offer_rpm_on_windows_or_macos', () => {
+    const rpmOnly = [asset('Pi-Desktop-0.5.8-x86_64.rpm')]
+    expect(pickDownloadAsset(rpmOnly, 'win32', 'x64')).toBeNull()
+    expect(pickDownloadAsset(rpmOnly, 'darwin', 'x64')).toBeNull()
   })
 })
 
@@ -162,6 +216,45 @@ describe('checkGitHubReleaseUpdate network wiring', () => {
       releaseUrl: 'https://github.com/FAT-GUA/Pi-Desktop/releases',
       downloadUrl: null,
     })
+  })
+
+  it('should_point_download_url_at_rpm_when_only_rpm_is_published_on_linux_x64', async () => {
+    electron.fetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          tag_name: 'v0.4.21',
+          html_url: 'https://github.com/FAT-GUA/Pi-Desktop/releases/tag/v0.4.21',
+          body: '## Fixes',
+          assets: [
+            {
+              name: 'Pi-Desktop-0.4.21-x86_64.rpm',
+              browser_download_url:
+                'https://github.com/FAT-GUA/Pi-Desktop/releases/download/v0.4.21/Pi-Desktop-0.4.21-x86_64.rpm',
+              size: 42,
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
+
+    const platform = process.platform
+    const arch = process.arch
+    Object.defineProperty(process, 'platform', { value: 'linux' })
+    Object.defineProperty(process, 'arch', { value: 'x64' })
+    let result: Awaited<ReturnType<typeof checkGitHubReleaseUpdate>>
+    try {
+      result = await checkGitHubReleaseUpdate()
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform })
+      Object.defineProperty(process, 'arch', { value: arch })
+    }
+
+    expect(result.downloadUrl).toBe(
+      'https://github.com/FAT-GUA/Pi-Desktop/releases/download/v0.4.21/Pi-Desktop-0.4.21-x86_64.rpm',
+    )
+    expect(result.downloadName).toBe('Pi-Desktop-0.4.21-x86_64.rpm')
+    expect(result.assets[0]?.kind).toBe('rpm')
   })
 
   it('should_build_the_release_tag_url_from_the_project_fork_when_html_url_is_missing', async () => {

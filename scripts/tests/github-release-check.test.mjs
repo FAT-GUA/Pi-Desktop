@@ -44,6 +44,7 @@ function classifyAssetName(name) {
   if (lower.endsWith('.zip') && (lower.includes('mac') || lower.includes('darwin'))) return 'zip'
   if (lower.endsWith('.appimage')) return 'appimage'
   if (lower.endsWith('.deb')) return 'deb'
+  if (lower.endsWith('.rpm')) return 'rpm'
   return 'other'
 }
 
@@ -54,7 +55,7 @@ function pickDownloadAsset(assets, platform) {
       ? ['setup', 'portable']
       : platform === 'darwin'
         ? ['dmg', 'zip']
-        : ['appimage', 'deb']
+        : ['appimage', 'deb', 'rpm']
   for (const kind of preference) {
     const match = assets.find((asset) => asset.kind === kind)
     if (match) return match
@@ -75,6 +76,9 @@ describe('github release update helpers', () => {
     assert.equal(classifyAssetName('pi Desktop-Portable-0.4.18-x64.exe'), 'portable')
     assert.equal(classifyAssetName('pi Desktop-0.4.18-x64.dmg'), 'dmg')
     assert.equal(classifyAssetName('pi Desktop-0.4.18-x64.AppImage'), 'appimage')
+    assert.equal(classifyAssetName('Pi-Desktop-0.4.18-amd64.deb'), 'deb')
+    assert.equal(classifyAssetName('Pi-Desktop-0.4.18-x86_64.rpm'), 'rpm')
+    assert.equal(classifyAssetName('Pi-Desktop-0.4.18-aarch64.RPM'), 'rpm')
   })
 
   it('picks platform-preferred asset', () => {
@@ -88,10 +92,23 @@ describe('github release update helpers', () => {
     assert.equal(pickDownloadAsset(assets, 'linux')?.kind, 'appimage')
   })
 
+  it('picks rpm on linux when appimage and deb are absent, never on other platforms', () => {
+    const rpm = { name: 'a-x86_64.rpm', url: 'https://x/a', size: 1, kind: 'rpm' }
+    const deb = { name: 'b-deb', url: 'https://x/b', size: 1, kind: 'deb' }
+    const appimage = { name: 'c-appimage', url: 'https://x/c', size: 1, kind: 'appimage' }
+    assert.equal(pickDownloadAsset([appimage, deb, rpm], 'linux')?.kind, 'appimage')
+    assert.equal(pickDownloadAsset([deb, rpm], 'linux')?.kind, 'deb')
+    assert.equal(pickDownloadAsset([rpm], 'linux')?.kind, 'rpm')
+    assert.equal(pickDownloadAsset([rpm], 'win32'), null)
+    assert.equal(pickDownloadAsset([rpm], 'darwin'), null)
+  })
+
   it('source module still exports helpers used by updater', () => {
     const src = readFileSync(srcPath, 'utf8')
     assert.match(src, /export function isVersionNewer/)
     assert.match(src, /export function pickDownloadAsset/)
+    assert.match(src, /endsWith\('\.rpm'\)/)
+    assert.match(src, /'rpm'/)
     assert.match(src, /export function sanitizeReleaseNotes/)
     assert.match(src, /releaseNotes/)
     assert.match(src, /downloadUrl/)

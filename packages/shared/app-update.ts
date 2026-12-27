@@ -1,6 +1,14 @@
 /** Shared app-update payloads (main → renderer). */
 
-export type AppUpdateAssetKind = 'setup' | 'portable' | 'dmg' | 'zip' | 'appimage' | 'deb' | 'other'
+export type AppUpdateAssetKind =
+  | 'setup'
+  | 'portable'
+  | 'dmg'
+  | 'zip'
+  | 'appimage'
+  | 'deb'
+  | 'rpm'
+  | 'other'
 
 export type AppUpdateAsset = {
   name: string
