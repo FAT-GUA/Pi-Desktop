@@ -63,7 +63,7 @@ test('Chinese sidebar drawers appear only with sessions and share the narrow sec
     const expectEmpty = async () => {
       await expect(titles).toHaveText(['对话', '项目'])
       await expect(pinned.or(active)).toHaveCount(0)
-      await expect(sidebar.getByText('暂无运行中或近 1 小时活跃对话')).toHaveCount(0)
+      await expect(sidebar.getByText('暂无运行中或近 1 小时活跃会话')).toHaveCount(0)
     }
     await expectEmpty()
 
@@ -85,7 +85,7 @@ test('Chinese sidebar drawers appear only with sessions and share the narrow sec
     }, { sandboxWorkspace, pinFile: path.join(project, 'pin.jsonl'), activeFile: path.join(project, 'recent.jsonl') })
 
     await expect(sidebar).toHaveCSS('width', '200px')
-    await expect(titles).toHaveText(['置顶对话', '对话', '项目', '活跃对话'])
+    await expect(titles).toHaveText(['置顶会话', '对话', '项目', '活跃会话'])
     await expect(pinned.getByText('研究提纲')).toBeVisible()
     await expect(active.getByText('资料整理')).toBeVisible()
     await expect(pinned.locator('.nav-row')).toHaveAttribute('title', '研究提纲 · 对话')
@@ -158,7 +158,7 @@ test('Chinese sidebar drawers appear only with sessions and share the narrow sec
     await pinned.getByText('研究提纲').hover()
     await pinned.getByRole('button', { name: '取消置顶', exact: true }).click()
     await expect(pinned).toHaveCount(0)
-    await expect(titles).toHaveText(['对话', '项目', '活跃对话'])
+    await expect(titles).toHaveText(['对话', '项目', '活跃会话'])
     await active.getByText('资料整理').hover()
     await active.getByRole('button', { name: '从列表移除', exact: true }).click()
     await expectEmpty()

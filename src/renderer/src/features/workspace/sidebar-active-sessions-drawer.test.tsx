@@ -187,6 +187,32 @@ describe('SidebarActiveSessionsDrawer', () => {
     expect(arrow).toHaveAttribute('data-open', 'true')
   })
 
+  it('uses the same quiet count style for zero-activity totals and per-attention counts', () => {
+    const countClass = 'text-[10px] tabular-nums text-foreground-secondary/60'
+    const header = () => screen.getByRole('button', { expanded: true })
+    const countsHost = () => header().children[2] as HTMLElement
+
+    const active = render(<SidebarActiveSessionsDrawer />)
+    const activeOuter = countsHost().firstElementChild as HTMLElement
+    expect(activeOuter).not.toHaveClass('text-[11px]')
+    const activeNumbers = Array.from(activeOuter.children).map((group) => group.lastElementChild as HTMLElement)
+    expect(activeNumbers.map((node) => node.textContent)).toEqual(['1', '1'])
+    for (const node of activeNumbers) expect(node.className).toBe(countClass)
+    active.unmount()
+
+    useUIStore.setState({
+      sessionAttention: {},
+      sessionLastActiveAt: { '/workspace/pi-app/s-recent.jsonl': Date.now() - 900_000 },
+    })
+    render(<SidebarActiveSessionsDrawer />)
+    const totalOuter = countsHost().firstElementChild as HTMLElement
+    const total = totalOuter.firstElementChild as HTMLElement
+    expect(totalOuter).not.toHaveClass('text-[11px]')
+    expect(total).toHaveTextContent(/^1$/)
+    expect(total.className).toBe(countClass)
+    expect(total.className).toBe(activeNumbers[0]?.className)
+  })
+
   it('switches session on click and hides when disabled in settings', () => {
     const { container } = render(<SidebarActiveSessionsDrawer />)
 

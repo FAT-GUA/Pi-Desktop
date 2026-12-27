@@ -99,12 +99,13 @@ describe('SidebarPinnedSessionsDrawer', () => {
     useUIStore.setState({ pinnedSessions: [file] })
     const { unmount } = render(<SidebarPinnedSessionsDrawer />)
     const toggle = screen.getByRole('button', { expanded: true })
-    const [title, arrow, count] = toggle.children
+    const [title, arrow, countHost] = toggle.children
     expect(title).toHaveClass('sidebar-section-title')
     expect(arrow).toHaveClass('chevron-expand')
     expect(arrow).toHaveAttribute('aria-hidden', 'true')
     expect(arrow).toHaveAttribute('data-open', 'true')
-    expect(count).toHaveTextContent(/^1$/)
+    expect(countHost).toHaveTextContent(/^1$/)
+    expect(countHost.firstElementChild).toHaveClass('text-[10px]', 'tabular-nums', 'text-foreground-secondary/60')
     await user.click(title)
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(arrow).toHaveAttribute('data-open', 'false')

@@ -50,11 +50,18 @@ test('select focus rules remove rings and preserve rest-state borders', () => {
   assert.match(generic, /outline:\s*none/)
   assert.match(generic, /box-shadow:\s*none/)
 
-  const settingsSelect = ruleBody('select.settings-input:focus,\nselect.settings-input:focus-visible')
+  const settingsSelect = ruleBody(
+    'select.settings-input:focus:not(:hover),\nselect.settings-input:focus-visible:not(:hover)',
+  )
   assert.match(settingsSelect, /border-color:\s*var\(--composer-shell-border\)/)
   assert.match(settingsSelect, /outline:\s*none/)
   assert.match(settingsSelect, /box-shadow:\s*none/)
   assert.doesNotMatch(settingsSelect, /composer-shell-border-focus/)
+  assert.doesNotMatch(
+    css,
+    /(?:^|\n)\s*select\.settings-input:focus(?:-visible)?\s*[,{]/,
+    'select rest-border focus rules must exclude :hover so they cannot win over hover emphasis',
+  )
 
   const bindingSelect = ruleBody('select.model-binding-level:focus,\nselect.model-binding-level:focus-visible')
   assert.doesNotMatch(bindingSelect, /border-color:/, 'transparent select keeps its rest/hover border behavior')
@@ -66,22 +73,23 @@ test('select focus rules remove rings and preserve rest-state borders', () => {
   assert.match(textFieldFocus, /border-color:\s*var\(--composer-shell-border-focus\)/)
   assert.match(textFieldFocus, /box-shadow:\s*0 0 0 1px/)
   assert.ok(
-    css.indexOf('select.settings-input:focus,') > css.indexOf('.settings-input:focus,'),
+    css.indexOf('select.settings-input:focus:not(:hover),') > css.indexOf('.settings-input:focus,'),
     'select override must follow .settings-input:focus to win the cascade',
   )
 })
 
 test('select hover border emphasis survives retained focus', () => {
-  const settingsSelectHover = ruleBody('select.settings-input:hover,\nselect.settings-input:focus:hover')
+  const settingsSelectHover = ruleBody('select.settings-input:hover:not(:disabled)')
   assert.match(
     settingsSelectHover,
     /border-color:\s*var\(--composer-shell-border-hover\)/,
-    'focused select must show the same hover border as text inputs',
+    'hovered select must show the same hover border as text inputs regardless of focus',
   )
   assert.match(settingsSelectHover, /outline:\s*none/)
   assert.match(settingsSelectHover, /box-shadow:\s*none/)
   assert.ok(
-    css.indexOf('select.settings-input:hover,') > css.indexOf('select.settings-input:focus,'),
+    css.indexOf('select.settings-input:hover:not(:disabled)') >
+      css.indexOf('select.settings-input:focus:not(:hover),'),
     'select hover rule must follow the select focus rule to win when focus is retained',
   )
   assert.doesNotMatch(
@@ -89,8 +97,23 @@ test('select hover border emphasis survives retained focus', () => {
     /select[^{}]*:hover:not\(:focus\)/,
     'select hover rules must not exclude retained focus',
   )
-  // Text inputs keep the focus emphasis instead of switching to hover while focused.
-  assert.match(css, /\.settings-input:hover:not\(:focus\)\s*\{\s*border-color:\s*var\(--composer-shell-border-hover\);\s*\}/)
+  assert.doesNotMatch(
+    css,
+    /select\.settings-input:hover:not\(:disabled\)[^{]*:focus/,
+    'select hover emphasis must not require focus',
+  )
+  // Text inputs keep the focus emphasis instead of switching to hover while focused; the
+  // generic hover rule is narrowed away from selects so it cannot compete with select rules.
+  assert.match(
+    css,
+    /\.settings-input:hover:not\(:focus\):not\(select\)\s*\{\s*border-color:\s*var\(--composer-shell-border-hover\);\s*\}/,
+  )
+  assert.match(
+    css,
+    /\.model-binding-level:hover\s*\{[^}]*border-color:\s*var\(--border-base\)/,
+    'borderless model binding select keeps its own unaffected hover rule',
+  )
+  assert.doesNotMatch(css, /\.model-binding-level:hover:not\(:focus\)/)
 })
 
 test('all renderer selects avoid focus-only border and ring utilities', () => {

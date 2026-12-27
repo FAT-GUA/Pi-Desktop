@@ -4088,7 +4088,7 @@ input[type='checkbox'].accent-destructive { --check-color: hsl(var(--destructive
   opacity: 0.45;
   transition: opacity var(--motion-fast) ease;
 }
-.settings-input:hover:not(:focus) { border-color: var(--composer-shell-border-hover); }
+.settings-input:hover:not(:focus):not(select) { border-color: var(--composer-shell-border-hover); }
 .settings-input:focus,
 .settings-input:focus-visible {
   border-color: var(--composer-shell-border-focus);
@@ -4098,20 +4098,21 @@ input[type='checkbox'].accent-destructive { --check-color: hsl(var(--destructive
 .settings-input:focus::placeholder { opacity: 0.38; }
 /* Dropdowns never draw a focus ring or focus-only border/box-shadow, whether opened by mouse
    or keyboard. Text fields keep the composer focus emphasis above via .settings-input.
-   A select keeps focus after a click, so hover must still apply its border emphasis. */
+   A select keeps focus after a click, so its rest border only applies when not hovered and
+   hover emphasis ignores focus entirely; this re-applies the hover border after the native
+   picker closes and the pointer returns over the still-focused select. */
 select:focus,
 select:focus-visible {
   outline: none;
   box-shadow: none;
 }
-select.settings-input:focus,
-select.settings-input:focus-visible {
+select.settings-input:focus:not(:hover),
+select.settings-input:focus-visible:not(:hover) {
   border-color: var(--composer-shell-border);
   outline: none;
   box-shadow: none;
 }
-select.settings-input:hover,
-select.settings-input:focus:hover {
+select.settings-input:hover:not(:disabled) {
   border-color: var(--composer-shell-border-hover);
   outline: none;
   box-shadow: none;

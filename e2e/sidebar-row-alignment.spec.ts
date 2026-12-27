@@ -11,8 +11,8 @@ import {
 
 const pinnedId = 'a1b2c3d4-1111-4111-8111-111111111111'
 const activeId = 'b2c3d4e5-2222-4222-8222-222222222222'
-const pinnedTitle = '置顶对话的真实标题非常长需要截断显示'
-const activeTitle = '活跃对话的超长真实标题用于验证截断不会压到右侧操作按钮和来源文字'
+const pinnedTitle = '置顶会话的真实标题非常长需要截断显示'
+const activeTitle = '活跃会话的超长真实标题用于验证截断不会压到右侧操作按钮和来源文字'
 
 function seedSession(dir: string, cwd: string, id: string, text: string, timestamp: number) {
   const file = path.join(dir, `${id}.jsonl`)
@@ -68,8 +68,8 @@ async function measureRow(row: Locator) {
 async function expectAligned(win: Page, pinned: Locator, active: Locator, width: number) {
   const sidebar = win.locator('[data-pi-slot="shell-sidebar"]')
   await expect(sidebar).toHaveCSS('width', `${width}px`)
-  await expect(pinned.getByText(/置顶对话的真实标题/)).toBeVisible()
-  await expect(active.getByText(/活跃对话的超长真实标题/)).toBeVisible()
+  await expect(pinned.getByText(/置顶会话的真实标题/)).toBeVisible()
+  await expect(active.getByText(/活跃会话的超长真实标题/)).toBeVisible()
 
   const pinnedRow = pinned.locator('.nav-row').first()
   const activeRow = active.locator('.nav-row').first()

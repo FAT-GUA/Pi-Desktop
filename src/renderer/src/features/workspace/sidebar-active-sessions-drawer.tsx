@@ -195,27 +195,27 @@ export function SidebarActiveSessionsDrawer() {
             onToggle={() => setOpen(!open)}
             className="flex-1"
           >
-            <span className="flex items-center gap-1.5 text-[11px] tabular-nums text-foreground-secondary">
+            <span className="flex items-center gap-1.5">
               {counts.needsYou > 0 ? (
                 <span className="inline-flex items-center gap-1" title={t('common:attention.needsYou')}>
                   <SessionAttentionDot attention="needs-you" />
-                  <span>{counts.needsYou}</span>
+                  <span className="text-[10px] tabular-nums text-foreground-secondary/60">{counts.needsYou}</span>
                 </span>
               ) : null}
               {counts.working > 0 ? (
                 <span className="inline-flex items-center gap-1" title={t('common:app.status.running')}>
                   <SessionAttentionDot attention="working" />
-                  <span>{counts.working}</span>
+                  <span className="text-[10px] tabular-nums text-foreground-secondary/60">{counts.working}</span>
                 </span>
               ) : null}
               {counts.done > 0 ? (
                 <span className="inline-flex items-center gap-1" title={t('common:attention.done')}>
                   <SessionAttentionDot attention="done" />
-                  <span>{counts.done}</span>
+                  <span className="text-[10px] tabular-nums text-foreground-secondary/60">{counts.done}</span>
                 </span>
               ) : null}
               {liveCount === 0 ? (
-                <span className="text-[10px] text-foreground-secondary/60">{entries.length}</span>
+                <span className="text-[10px] tabular-nums text-foreground-secondary/60">{entries.length}</span>
               ) : null}
             </span>
           </SidebarSectionToggle>

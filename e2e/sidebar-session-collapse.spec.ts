@@ -329,7 +329,7 @@ for (const language of ['en', 'zh'] as const) {
 
   test(`large project session lists expand and collapse without pushing away the next project (${language})`, async () => {
     await withSidebar(sandboxCount, 125, async (win, chats, projects) => {
-      const noResults = zh ? '没有匹配的对话' : 'No matching conversations'
+      const noResults = zh ? '没有匹配的会话' : 'No matching conversations'
       const sandboxes = chats.panel.locator('.sidebar-session-row')
       const needle = chats.panel.getByText('Standalone needle', { exact: true })
       const large = projects.panel.getByRole('button', { name: 'large-project', exact: true })

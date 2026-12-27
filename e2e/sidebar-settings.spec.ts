@@ -9,7 +9,7 @@ test('sidebar drawer edits enable Save and Discard, survive navigation and persi
   try {
     const button = (name: string) => win.getByRole('button', { name, exact: true })
     const group = (name: string) => win.getByRole('group', { name, exact: true })
-    const drawer = group('侧边栏活跃对话抽屉').getByRole('switch')
+    const drawer = group('侧边栏活跃会话抽屉').getByRole('switch')
     const days = win.getByRole('combobox', { name: '自动归档未活跃会话' })
     const save = button('保存')
     const discard = button('放弃更改')

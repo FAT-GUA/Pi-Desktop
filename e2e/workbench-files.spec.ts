@@ -22,7 +22,7 @@ test('launchpad opens a file in the system viewer and keeps the Files tree visib
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1500, 900))
       const projectButton = win.getByRole('button', { name: 'project', exact: true })
       const projectRow = win.locator('.sidebar-project-row').filter({ has: projectButton })
-      await projectRow.getByRole('button', { name: '新对话', exact: true }).click()
+      await projectRow.getByRole('button', { name: '新会话', exact: true }).click()
       await expect(projectRow.locator('.sidebar-project-hit')).toHaveAttribute('aria-current', 'location')
       const opened = await recordSystemOpens(app)
       const path = join(project, 'CONTRIBUTING.md').replace(/\\/g, '/')
