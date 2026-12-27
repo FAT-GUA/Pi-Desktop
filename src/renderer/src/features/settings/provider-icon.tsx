@@ -7,6 +7,7 @@ const PROVIDER_ICONS: Record<string, { symbol: string; color: boolean }> = {
   'google-ai-ultra': { symbol: 'google', color: true },
   'ant-ling': { symbol: 'antgroup', color: true },
   deepseek: { symbol: 'deepseek', color: true },
+  'deepseek-oauth': { symbol: 'deepseek', color: true },
   groq: { symbol: 'groq', color: false },
   'llama.cpp': { symbol: 'llama-cpp', color: false },
   mistral: { symbol: 'mistral', color: true },

@@ -70,9 +70,71 @@ function prewarmWorkspaceWorker(workspace: string): void {
   })
 }
 
-function ComposerMetrics({ isRunning }: { isRunning: boolean }) {
+function ComposerBelowContextStripMetrics({
+  isRunning,
+  canSendMessages,
+  model,
+  thinkingLevel,
+  modelPickerOpen,
+  onToggleModelPicker,
+}: {
+  isRunning: boolean
+  canSendMessages: boolean
+  model?: string
+  thinkingLevel?: string
+  modelPickerOpen: boolean
+  onToggleModelPicker: () => void
+}) {
   const metrics = useComposerMetrics()
-  return <ComposerMetricsInline metrics={metrics} isRunning={isRunning} />
+  return (
+    <ComposerContextStrip
+      placement="below"
+      extraLeft={<ComposerMetricsInline metrics={metrics} isRunning={isRunning} part="tps" />}
+      extraCenter={<ComposerMetricsInline metrics={metrics} isRunning={isRunning} part="context" />}
+      extraRight={
+        canSendMessages ? (
+          <ComposerModelStrip
+            model={model}
+            thinkingLevel={thinkingLevel}
+            open={modelPickerOpen}
+            onClick={onToggleModelPicker}
+          />
+        ) : null
+      }
+    />
+  )
+}
+
+function ComposerBelowContextStrip({
+  isRunning,
+  canCompose,
+  canSendMessages,
+  model,
+  thinkingLevel,
+  modelPickerOpen,
+  onToggleModelPicker,
+}: {
+  isRunning: boolean
+  canCompose: boolean
+  canSendMessages: boolean
+  model?: string
+  thinkingLevel?: string
+  modelPickerOpen: boolean
+  onToggleModelPicker: () => void
+}) {
+  const position = useUIStore((s) => s.uiCustomization.composerContextPosition)
+  if (position !== 'below') return null
+  if (!canCompose) return <ComposerContextStrip placement="below" />
+  return (
+    <ComposerBelowContextStripMetrics
+      isRunning={isRunning}
+      canSendMessages={canSendMessages}
+      model={model}
+      thinkingLevel={thinkingLevel}
+      modelPickerOpen={modelPickerOpen}
+      onToggleModelPicker={onToggleModelPicker}
+    />
+  )
 }
 
 export function Composer() {
@@ -612,26 +674,17 @@ export function Composer() {
           </div>
         </div>
       </div>
-      <ComposerContextStrip
-        placement="below"
-        extraRight={
-          <>
-            {canSendMessages ? (
-              <ComposerModelStrip
-                model={model}
-                thinkingLevel={thinkingLevel}
-                open={modelPickerOpen}
-                onClick={() => {
-                  setThinkingPickerOpen(false)
-                  setModelPickerOpen(!modelPickerOpen)
-                }}
-              />
-            ) : null}
-            {canCompose ? (
-              <ComposerMetrics isRunning={isRunning} />
-            ) : null}
-          </>
-        }
+      <ComposerBelowContextStrip
+        isRunning={isRunning}
+        canCompose={canCompose}
+        canSendMessages={canSendMessages}
+        model={model}
+        thinkingLevel={thinkingLevel}
+        modelPickerOpen={modelPickerOpen}
+        onToggleModelPicker={() => {
+          setThinkingPickerOpen(false)
+          setModelPickerOpen(!modelPickerOpen)
+        }}
       />
       <ImageLightbox
         src={previewImage?.dataUrl ?? null}

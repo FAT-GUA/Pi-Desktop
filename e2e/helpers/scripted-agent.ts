@@ -198,7 +198,7 @@ export type Seen = {
   canvasToolChars: number
   messageChars: number
 }
-export type Step = { waitFor?: Promise<void>; tool?: { name: string; args: unknown }; text?: string; /** Hold the reply this long (to observe the running state). */ delayMs?: number; /** Fail the request with this HTTP status (and `text` as the error message). */ errorStatus?: number }
+export type Step = { waitFor?: Promise<void>; tool?: { name: string; args: unknown }; text?: string; /** Incrementally streamed text chunks; each may wait before it is sent. */ stream?: { text: string; delayMs?: number }[]; /** Keep the response open after its text was sent, before finishing. */ holdMs?: number; /** Hold the reply this long (to observe the running state). */ delayMs?: number; /** Fail the request with this HTTP status (and `text` as the error message). */ errorStatus?: number }
 /** Next step given the user's first message and the tool results so far (oldest first). */
 export type Script = (firstUser: string, toolTexts: string[], lastUser: string) => Step
 
@@ -249,8 +249,15 @@ export function startScriptedModel(script: Script, seen: Seen[]): http.Server {
     const send = (delta: unknown, finish: string | null = null) =>
       res.write(`data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 0, model: request.model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`)
     send({ role: 'assistant', content: '' })
+    if (step.stream) {
+      for (const chunk of step.stream) {
+        if (chunk.delayMs) await new Promise((r) => setTimeout(r, chunk.delayMs))
+        if (chunk.text) send({ content: chunk.text })
+      }
+    }
     if (step.text) send({ content: step.text })
     if (step.tool) send({ tool_calls: [{ index: 0, id: `call_${toolTexts.length + 1}`, type: 'function', function: { name: step.tool.name, arguments: JSON.stringify(step.tool.args) } }] })
+    if (step.holdMs) await new Promise((r) => setTimeout(r, step.holdMs))
     send({}, step.tool ? 'tool_calls' : 'stop')
     res.write(`data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 0, model: request.model, choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 } })}\n\n`)
     res.write('data: [DONE]\n\n')

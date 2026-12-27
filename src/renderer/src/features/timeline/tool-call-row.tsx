@@ -135,8 +135,17 @@ function ToolCallRowImpl({
   const isRunning = item.toolPhase === 'start' || item.toolPhase === 'update'
   const hasToolBody = !!(item.toolOutput || item.toolDetails || item.toolArgs || item.toolDetail)
   const autoExpanded = autoExpandedInBudget && agentRunning && isCurrentRun && hasToolBody
+  // Once the live-run budget auto-opens a row, keep it open until the run settles so
+  // newer tools pushing it out of the budget never collapse it mid-turn.
+  const [autoExpandedLatched, setAutoExpandedLatched] = useState(false)
+  useEffect(() => {
+    if (autoExpanded) setAutoExpandedLatched(true)
+    else if (!agentRunning) setAutoExpandedLatched(false)
+  }, [autoExpanded, agentRunning])
+  const autoExpandedNow =
+    autoExpanded || (autoExpandedLatched && agentRunning && isCurrentRun && hasToolBody)
   const expanded =
-    localExpanded ?? rememberedExpanded ?? autoExpanded
+    localExpanded ?? rememberedExpanded ?? autoExpandedNow
   const mcpTool = useMemo(
     () => (resolveAdapterToolCardTemplate(item.toolName) ? null : resolveMcpTool(item.toolName, item.toolDetails, item.toolArgs)),
     [item.toolName, item.toolDetails, item.toolArgs],

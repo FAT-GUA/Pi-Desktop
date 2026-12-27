@@ -30,6 +30,7 @@ import { prepareAdapterCatalog, installAdapterCatalog } from '../extension-compa
 import { codemodeStatsExtension } from './worker-codemode-stats.js'
 import { usageMetricsExtension } from './worker-usage-metrics.js'
 import { loadLlamaBuiltinExtension } from './worker-llama-extension.js'
+import { createDeepSeekOAuthExtension } from '../main/deepseek-oauth.js'
 
 
 
@@ -294,6 +295,17 @@ const modelSelectSyncExtension: InlineExtension = {
   },
 }
 
+export function workerExtensionFactories(sdk: unknown, llamaExt: InlineExtension[] = []): InlineExtension[] {
+  return [
+    ...piBuiltinExtensions(sdk),
+    ...llamaExt,
+    modelSelectSyncExtension,
+    codemodeStatsExtension,
+    usageMetricsExtension,
+    createDeepSeekOAuthExtension(() => st.activeSdkPath) as InlineExtension,
+  ]
+}
+
 function buildRuntimeFactory(): CreateAgentSessionRuntimeFactory {
   const sdk = st.sdk!
   return async ({ cwd, agentDir, sessionManager, sessionStartEvent }) => {
@@ -306,7 +318,7 @@ function buildRuntimeFactory(): CreateAgentSessionRuntimeFactory {
       agentDir,
       resourceLoaderOptions: {
         eventBus: st.sharedEventBus!,
-        extensionFactories: [...piBuiltinExtensions(sdk), ...llamaExt, modelSelectSyncExtension, codemodeStatsExtension, usageMetricsExtension],
+        extensionFactories: workerExtensionFactories(sdk, llamaExt),
         extensionsOverride: (result) => decorateQuestionnaireTools(result, cwd, () => st.uiBridge),
         skillsOverride: applySkillsOverride as never,
       },

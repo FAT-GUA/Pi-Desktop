@@ -11,13 +11,15 @@ export * from './active-sdk-models-core'
 export function listCatalogModelsWithSdk(
   sdk: unknown,
   agentDir = resolveActiveAgentDir(),
+  sdkEntryPath?: string | null,
 ): Promise<readonly ModelEntry[]> {
-  return listCatalogModelsCore(sdk, agentDir)
+  return listCatalogModelsCore(sdk, agentDir, sdkEntryPath)
 }
 
 export function listAvailableModelsWithSdk(
   sdk: unknown,
   agentDir = resolveActiveAgentDir(),
+  sdkEntryPath?: string | null,
 ): Promise<readonly ModelEntry[]> {
-  return listAvailableModelsCore(sdk, agentDir)
+  return listAvailableModelsCore(sdk, agentDir, sdkEntryPath)
 }

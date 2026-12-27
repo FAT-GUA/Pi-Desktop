@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { errorMessage } from '@shared/error-message'
 import { workerManager } from '../../worker-manager'
 import { resolveActiveAgentDir } from '../../agent-dir'
+import { resolveActiveSdk } from '../../sdk-loader'
 import { isWslRuntimeActive } from '../../wsl/runtime-config'
 import { getActiveSdkModule } from '../sdk-session'
 import {
@@ -26,8 +27,16 @@ import {
 async function runtime() {
   // Under WSL the credentials live in the distro; Main would write the Windows auth.json.
   if (isWslRuntimeActive()) throw new Error('WSL_UNSUPPORTED')
-  const sdk = await getActiveSdkModule(app.getPath('userData'))
-  return createAuthRuntime(sdk, resolveActiveAgentDir())
+  const userDataDir = app.getPath('userData')
+  const sdk = await getActiveSdkModule(userDataDir)
+  let sdkEntryPath: string | null = null
+  try {
+    const active = resolveActiveSdk(userDataDir)
+    if (active.kind !== 'builtin' && active.entryPath) sdkEntryPath = active.entryPath
+  } catch {
+    /* Prefer the app-bundled pi-ai when the active SDK entry cannot be resolved. */
+  }
+  return createAuthRuntime(sdk, resolveActiveAgentDir(), sdkEntryPath)
 }
 
 /** Live workers keep their own model runtime: reload it so new credentials apply right away. */

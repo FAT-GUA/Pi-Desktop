@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { configStore } from './config-store'
+import { registerDeepSeekOAuthProvider } from './deepseek-oauth'
 import { applyPiNetworkProxy } from './pi-network-proxy'
 import { join } from 'node:path'
 
@@ -36,6 +37,7 @@ type Runtime = {
   getProviderAuthStatus(id: string): { configured: boolean; source?: string; label?: string }
   login(providerId: string, type: 'api_key' | 'oauth', interaction: unknown, options?: { getDeviceId?: () => string; agentName?: string }): Promise<unknown>
   logout(providerId: string): Promise<void>
+  refresh?(options?: { allowNetwork?: boolean }): Promise<unknown>
 }
 
 type RuntimeModule = { ModelRuntime?: { create?: (opts: Record<string, unknown>) => Promise<Runtime> } }
@@ -49,16 +51,31 @@ export type ProviderAuthRow = {
   source: string | null
 }
 
-export async function createAuthRuntime(sdk: unknown, agentDir: string): Promise<Runtime> {
+export async function createAuthRuntime(
+  sdk: unknown,
+  agentDir: string,
+  sdkEntryPath?: string | null,
+): Promise<Runtime> {
   applyPiNetworkProxy(agentDir)
   const create = (sdk as RuntimeModule).ModelRuntime?.create
   if (!create) throw new Error('SDK_UNSUPPORTED')
-  return create({
+  const runtime = await create({
     authPath: join(agentDir, 'auth.json'),
     modelsPath: join(agentDir, 'models.json'),
     allowModelNetwork: false,
     refreshOnCreate: false,
   })
+  try {
+    await registerDeepSeekOAuthProvider(runtime, { sdkEntryPath })
+  } catch (error) {
+    console.warn('[auth] DeepSeek OAuth provider registration skipped:', error instanceof Error ? error.message : String(error))
+  }
+  // `refreshOnCreate: false` keeps this runtime offline; an explicit offline refresh is
+  // still required so stored credentials are reflected in `getProviderAuthStatus`.
+  if (typeof runtime.refresh === 'function') {
+    await runtime.refresh({ allowNetwork: false })
+  }
+  return runtime
 }
 
 export function listProviderAuth(runtime: Runtime): ProviderAuthRow[] {

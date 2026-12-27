@@ -101,8 +101,8 @@ process.parentPort.on('message', async (event: { data?: PreviewRequest } | Previ
       const agentDir = String(message.payload.agentDir || '')
       const models: readonly ModelEntry[] =
         message.payload.scope === 'available'
-          ? await listAvailableModelsWithSdk(sdk, agentDir)
-          : await listCatalogModelsWithSdk(sdk, agentDir)
+          ? await listAvailableModelsWithSdk(sdk, agentDir, message.activeSdkPath)
+          : await listCatalogModelsWithSdk(sdk, agentDir, message.activeSdkPath)
       // Plain data only: runtime model objects may carry non-cloneable members.
       result = models.map((m) => ({
         id: m.id,
@@ -167,7 +167,10 @@ process.parentPort.on('message', async (event: { data?: PreviewRequest } | Previ
       const sdk = message.activeSdkPath
         ? await import(pathToFileURL(message.activeSdkPath).href)
         : await import('@earendil-works/pi-coding-agent')
-      result = await runPackageOp(sdk, message.payload as unknown as PackageOpRequest)
+      result = await runPackageOp(sdk, {
+        ...(message.payload as unknown as PackageOpRequest),
+        sdkEntryPath: (message.payload.sdkEntryPath as string | null | undefined) ?? message.activeSdkPath,
+      })
     } else if (message.type === 'pi.settings.get') {
       const sdk = message.activeSdkPath
         ? await import(pathToFileURL(message.activeSdkPath).href)

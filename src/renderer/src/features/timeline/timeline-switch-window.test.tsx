@@ -105,6 +105,16 @@ describe('timeline mounted window on session switch (D261-style)', () => {
     act(() => useUIStore.setState({ ...session, streamingAssistantId: 'reply' }))
     expect(container.querySelector('[data-item-id="question"]')).toBeNull()
     await nextFrames()
+    // While the turn is live, the full steady window stays mounted with flat activity
+    // (no mid-turn summaries) and both prose blocks visible.
+    expect(container.querySelectorAll('.tool-group-hit')).toHaveLength(0)
+    expect(container.querySelector('[data-item-id="question"]')).not.toBeNull()
+    expect(container.querySelector('[data-item-id="earlier-2"]')).not.toBeNull()
+    expect(container.querySelector('[data-item-id="earlier-0"]')).toBeNull()
+    expect(container.textContent).toContain('First pass')
+    expect(container.textContent).toContain('Final comparison')
+
+    act(() => useUIStore.setState({ streamingAssistantId: null }))
     const checkRecent = () => {
       expect(container.querySelector('[data-item-id="question"]')).not.toBeNull()
       expect(container.querySelector('[data-item-id="earlier-2"]')).not.toBeNull()
@@ -114,11 +124,10 @@ describe('timeline mounted window on session switch (D261-style)', () => {
       expect(container.textContent).toContain('Final comparison')
     }
     const group = () => container.querySelectorAll('.tool-group-hit')[1]
+    // Settlement folds the live activity into two summaries and restores the reading window.
     checkRecent()
     expect(group().getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(group())
-    act(() => useUIStore.setState({ streamingAssistantId: null }))
-    checkRecent()
     expect(group().getAttribute('aria-expanded')).toBe('true')
     act(() => useUIStore.setState(sessionState('/tmp/proj/other.jsonl', rows('other', 20))))
     act(() => useUIStore.setState(session))

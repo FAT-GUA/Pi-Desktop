@@ -55,6 +55,63 @@ function baseState(overrides: Record<string, unknown> = {}) {
 
 let scrollIntoView: ReturnType<typeof vi.fn>
 
+interface TrackedResizeObserver {
+  observed: Element
+  trigger: () => void
+}
+
+function installTrackedResizeObserver(): {
+  trigger: (target: Element) => void
+  restore: () => void
+} {
+  const originalGlobal = globalThis.ResizeObserver
+  const originalWindow = window.ResizeObserver
+  const tracked: TrackedResizeObserver[] = []
+  class FakeResizeObserver {
+    private active = true
+    private targets = new Set<Element>()
+    constructor(private cb: ResizeObserverCallback) {}
+    observe(target: Element): void {
+      this.targets.add(target)
+      tracked.push({
+        observed: target,
+        trigger: () => {
+          if (this.active && this.targets.has(target)) this.cb([], this as unknown as ResizeObserver)
+        },
+      })
+    }
+    unobserve(target: Element): void {
+      this.targets.delete(target)
+    }
+    disconnect(): void {
+      this.active = false
+      this.targets.clear()
+    }
+  }
+  globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver
+  window.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver
+  return {
+    trigger: (target) => {
+      for (const entry of tracked) {
+        if (entry.observed === target) entry.trigger()
+      }
+    },
+    restore: () => {
+      globalThis.ResizeObserver = originalGlobal
+      window.ResizeObserver = originalWindow
+    },
+  }
+}
+
+function mockContentHeight(initialHeight: number): { set: (height: number) => void } {
+  const content = document.querySelector('[data-pi-slot="timeline-column"]') as HTMLElement
+  if (!content) throw new Error('timeline content column not rendered')
+  let height = initialHeight
+  content.getBoundingClientRect = () =>
+    ({ top: 0, bottom: height, left: 0, right: 1000, width: 1000, height, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+  return { set: (next) => { height = next } }
+}
+
 beforeEach(() => {
   useUIStore.setState(baseState())
   vi.mocked(ipcClient.invoke).mockClear()
@@ -89,34 +146,77 @@ function mockScrollPane(height = 6000, clientHeight = 800): HTMLElement {
 }
 
 describe('stream end + session switch-back follow behavior', () => {
-  it('re-engages follow and pins to the latest when the stream ends while the user is near the bottom', async () => {
-    // User watched history earlier (a view jump detached follow) but the viewport
-    // is back at the bottom when the turn ends.
-    useUIStore.setState(
-      baseState({
-        timelineItems: diskChunk(TAIL_START, TOTAL),
-        historyLoadedCount: TOTAL - TAIL_START + 1,
-        streamingAssistantId: 'item-60',
-      }),
-    )
-    render(<Timeline />)
-    const pane = mockScrollPane(6000, 800)
-    pane.scrollTop = 5860 // 140px from the bottom — inside TIMELINE_NEAR_BOTTOM_PX
+  it('re-engages follow on stream end and pins when finalized content grows while near the bottom', async () => {
+    const ro = installTrackedResizeObserver()
+    try {
+      // User watched history earlier (a view jump detached follow) but the viewport
+      // is back near the bottom when the turn ends.
+      useUIStore.setState(
+        baseState({
+          timelineItems: diskChunk(TAIL_START, TOTAL),
+          historyLoadedCount: TOTAL - TAIL_START + 1,
+          streamingAssistantId: 'item-60',
+        }),
+      )
+      render(<Timeline />)
+      const pane = mockScrollPane(6000, 800)
+      const content = mockContentHeight(5800)
+      const contentEl = document.querySelector('[data-pi-slot="timeline-column"]') as HTMLElement
+      await flushRaf()
 
-    // Detach follow the same way a view jump does.
-    const { requestTimelineViewEntry } = await import('./timeline-view-jump')
-    act(() => requestTimelineViewEntry('entry-50'))
-    await flushRaf(2)
+      // Detach follow the same way a view jump does.
+      const { requestTimelineViewEntry } = await import('./timeline-view-jump')
+      act(() => requestTimelineViewEntry('entry-50'))
+      await flushRaf(2)
+      pane.scrollTop = 5860 // 140px from the bottom — inside TIMELINE_NEAR_BOTTOM_PX
 
-    // Turn finalizes: streaming stops and content grows (scrollHeight +200).
-    act(() => {
-      useUIStore.setState({ streamingAssistantId: null })
-    })
-    Object.defineProperty(pane, 'scrollHeight', { configurable: true, get: () => 6200 })
-    await flushRaf()
+      // Turn finalizes: streaming stops, then the finalized content grows (+200).
+      act(() => {
+        useUIStore.setState({ streamingAssistantId: null })
+      })
+      content.set(6000)
+      Object.defineProperty(pane, 'scrollHeight', { configurable: true, get: () => 6200 })
+      act(() => ro.trigger(contentEl))
+      await flushRaf()
 
-    // The viewport must be pinned to the NEW bottom (6200), not left at 5860.
-    expect(pane.scrollTop).toBe(6200)
+      // Stream end re-engages follow; the observed growth pins to the NEW bottom (6200).
+      expect(pane.scrollTop).toBe(6200)
+    } finally {
+      ro.restore()
+    }
+  })
+
+  it('does not pin to the bottom when stream-end collapsing shrinks content', async () => {
+    const ro = installTrackedResizeObserver()
+    try {
+      useUIStore.setState(
+        baseState({
+          timelineItems: diskChunk(TAIL_START, TOTAL),
+          historyLoadedCount: TOTAL - TAIL_START + 1,
+          streamingAssistantId: 'item-60',
+        }),
+      )
+      render(<Timeline />)
+      const pane = mockScrollPane(6000, 800)
+      const content = mockContentHeight(5800)
+      const contentEl = document.querySelector('[data-pi-slot="timeline-column"]') as HTMLElement
+      await flushRaf()
+      pane.scrollTop = 5860
+      await flushRaf()
+      // Stream settles and the auto-collapsed content shrinks: the browser clamps
+      // naturally, no stream-end/ResizeObserver pin should pull to the bottom.
+      act(() => {
+        useUIStore.setState({ streamingAssistantId: null })
+      })
+      content.set(5200)
+      Object.defineProperty(pane, 'scrollHeight', { configurable: true, get: () => 5400 })
+      act(() => ro.trigger(contentEl))
+      pane.scrollTop = 4600
+      await flushRaf()
+      expect(pane.scrollTop).toBe(4600)
+    } finally {
+      ro.restore()
+    }
   })
 
   it('re-anchors to the latest when a switched-back session finishes loading', async () => {

@@ -22,6 +22,7 @@ import {
   resolveCatalogModels,
 } from '../../active-sdk-models'
 import { augmentModelsWithGoogleAiPlan } from '../../google-ai-plan/service'
+import { registerDeepSeekOAuthProvider } from '../../deepseek-oauth'
 
 /**
  * SDK model listing runs in the preview utility process: importing the SDK on the main process
@@ -173,6 +174,11 @@ export function registerModelRuntimeHandlers(): void {
         authPath: join(agentDir, 'auth.json'),
         modelsPath: join(agentDir, 'models.json'),
       })
+      try {
+        await registerDeepSeekOAuthProvider(runtime)
+      } catch (error) {
+        console.warn('[IPC] DeepSeek OAuth provider registration skipped:', error instanceof Error ? error.message : String(error))
+      }
       if (typeof runtime.refresh !== 'function') return { ok: false, error: 'REFRESH_UNSUPPORTED' }
       await runtime.refresh({ force: true, ...(provider ? { providers: [provider] } : {}) })
       if (workerManager.isRunning) await workerManager.reloadModels().catch(() => undefined)

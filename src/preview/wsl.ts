@@ -119,8 +119,8 @@ async function handleRequest(message: WslPreviewRequest): Promise<void> {
       const agentDir = String(message.agentDir || sdk.getAgentDir())
       const models: readonly ModelEntry[] =
         message.scope === 'available'
-          ? await listAvailableModelsWithSdk(sdk, agentDir)
-          : await listCatalogModelsWithSdk(sdk, agentDir)
+          ? await listAvailableModelsWithSdk(sdk, agentDir, message.sdkPath)
+          : await listCatalogModelsWithSdk(sdk, agentDir, message.sdkPath)
       result = models.map((m) => ({
         id: m.id,
         name: m.name,
@@ -173,6 +173,7 @@ async function handleRequest(message: WslPreviewRequest): Promise<void> {
         agentDir: String(m.agentDir || sdk.getAgentDir()),
         source: typeof m.source === 'string' ? m.source : undefined,
         local: m.local === true,
+        sdkEntryPath: message.sdkPath,
       })
       result = {
         ...out,

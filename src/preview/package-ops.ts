@@ -4,6 +4,7 @@
  * one settings.json and one install folder.
  */
 import { join } from 'node:path'
+import { registerDeepSeekOAuthProvider } from '../main/deepseek-oauth'
 
 export type PackageOp = 'list' | 'install' | 'remove' | 'update' | 'checkUpdates' | 'refreshModels'
 
@@ -15,6 +16,8 @@ export type PackageOpRequest = {
   local?: boolean
   /** argv of the app-managed npm CLI; overrides settings.npmCommand without persisting it. */
   npmCommand?: string[]
+  /** Active pi-coding-agent entry path, used to locate its pi-ai peer in the preview process. */
+  sdkEntryPath?: string | null
 }
 
 export type ConfiguredPackageRow = {
@@ -92,7 +95,11 @@ function throwSettingsErrors(settings: SettingsManagerLike, scope: 'global' | 'p
   if (errors.length > 0) throw errors[0].error instanceof Error ? errors[0].error : new Error(String(errors[0].error))
 }
 
-async function refreshModelCatalogs(sdk: SdkLike, agentDir: string): Promise<PackageOpResult> {
+async function refreshModelCatalogs(
+  sdk: SdkLike,
+  agentDir: string,
+  sdkEntryPath?: string | null,
+): Promise<PackageOpResult> {
   if (!sdk.ModelRuntime?.create) throw new Error('SDK_UNSUPPORTED')
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 15_000)
@@ -103,6 +110,14 @@ async function refreshModelCatalogs(sdk: SdkLike, agentDir: string): Promise<Pac
       allowModelNetwork: false,
       signal: controller.signal,
     })
+    try {
+      await registerDeepSeekOAuthProvider(runtime, { sdkEntryPath })
+    } catch (error) {
+      console.warn(
+        '[Package] DeepSeek OAuth provider registration skipped:',
+        error instanceof Error ? error.message : String(error),
+      )
+    }
     const result = await runtime.refresh({ allowNetwork: true, force: true, signal: controller.signal })
     if (result.aborted) throw new Error('MODELS_REFRESH_TIMEOUT')
     const warnings: string[] = []
@@ -124,7 +139,7 @@ export async function runPackageOp(sdkModule: unknown, req: PackageOpRequest): P
   const sdk = sdkModule as SdkLike
   const agentDir = req.agentDir || sdk.getAgentDir?.() || ''
   const cwd = req.cwd || process.cwd()
-  if (req.op === 'refreshModels') return refreshModelCatalogs(sdk, agentDir)
+  if (req.op === 'refreshModels') return refreshModelCatalogs(sdk, agentDir, req.sdkEntryPath)
 
   const source = String(req.source ?? '').trim()
   const local = req.local === true

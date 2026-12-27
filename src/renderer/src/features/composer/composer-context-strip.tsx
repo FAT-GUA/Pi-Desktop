@@ -31,9 +31,13 @@ interface BranchRef {
 
 export function ComposerContextStrip({
   placement = 'below',
+  extraLeft,
+  extraCenter,
   extraRight,
 }: {
   placement?: Exclude<ComposerContextPosition, 'hidden'>
+  extraLeft?: ReactNode
+  extraCenter?: ReactNode
   extraRight?: ReactNode
 }) {
   const { t } = useTranslation()
@@ -568,12 +572,36 @@ export function ComposerContextStrip({
     )
   }
 
+  if (placement === 'below') {
+    return (
+      <div
+        data-pi-slot="composer-context-strip"
+        className={cn(
+          'composer-context-strip-grid pointer-events-auto min-h-7 w-full items-center gap-2 mt-1 text-[11.5px] text-foreground-secondary',
+          isTray
+            ? 'rounded-lg border border-border/60 bg-[var(--bg-1)]/75 px-2.5 py-1'
+            : 'px-1.5 py-0.5',
+        )}
+      >
+        <div className="composer-context-strip-left flex min-w-0 max-w-full items-center justify-self-start gap-1.5 overflow-hidden">
+          {uiCustom.composerContextSwapped ? rightControls : <>{extraLeft}{leftControls}</>}
+        </div>
+        <div className="composer-context-strip-center flex min-w-0 items-center justify-center justify-self-center">
+          {extraCenter}
+        </div>
+        <div className="composer-context-strip-right flex min-w-0 max-w-full items-center justify-end justify-self-end gap-1.5 overflow-hidden">
+          {uiCustom.composerContextSwapped ? <>{extraLeft}{leftControls}</> : rightControls}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div
       data-pi-slot="composer-context-strip"
       className={cn(
         'pointer-events-auto flex min-h-7 w-full items-center justify-between gap-2 text-[11.5px] text-foreground-secondary',
-        placement === 'above' ? 'mb-1.5' : 'mt-1',
+        'mb-1.5',
         isTray
           ? 'rounded-lg border border-border/60 bg-[var(--bg-1)]/75 px-2.5 py-1'
           : 'px-1.5 py-0.5',

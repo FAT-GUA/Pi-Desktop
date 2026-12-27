@@ -42,6 +42,7 @@ import { assertWslSdkAvailable } from '../../wsl/sdk-resolve'
 import { sessionPreviewProcess } from '../../session-preview-process'
 import { flattenRawPiSettings } from '../../../worker/pi-settings-snapshot'
 import { cleanupObsoleteGoogleAiPlanExtension } from '../../google-ai-plan/service'
+import { registerDeepSeekOAuthProvider } from '../../deepseek-oauth'
 import { mainLabel } from '@shared/main-labels'
 import { getMainUiLanguage } from '@shared/main-language'
 
@@ -174,6 +175,11 @@ export function registerPiSdkHandlers(): void {
         allowModelNetwork: false,
         refreshOnCreate: false,
       })
+      try {
+        await registerDeepSeekOAuthProvider(runtime)
+      } catch (error) {
+        console.warn('[IPC] DeepSeek OAuth provider registration skipped:', error instanceof Error ? error.message : String(error))
+      }
       const provider = runtime.getProvider?.(providerId)
       const firstModel = provider?.getModels?.()[0]
       const baseUrl = provider?.baseUrl || firstModel?.baseUrl || ''
@@ -183,9 +189,13 @@ export function registerPiSdkHandlers(): void {
       for (const [k, v] of Object.entries(resolved?.auth?.headers || {})) {
         if (typeof v === 'string') authHeaders[k] = v
       }
+      // DeepSeek OAuth authenticates with x-dsh-auth-token; never fall back to a Bearer token.
+      const usesDeepSeekAccountToken = Object.keys(authHeaders).some(
+        (name) => name.toLowerCase() === 'x-dsh-auth-token',
+      )
       const fetched = await fetchRemoteModelIds({
         baseUrl,
-        apiKey: resolved?.auth?.apiKey,
+        apiKey: usesDeepSeekAccountToken ? undefined : resolved?.auth?.apiKey,
         authHeader: true,
         headers: authHeaders,
       })

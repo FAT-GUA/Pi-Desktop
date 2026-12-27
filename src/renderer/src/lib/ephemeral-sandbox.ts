@@ -3,6 +3,7 @@ import { useUIStore } from '@renderer/stores/ui-store'
 import { selectViewSession } from '@renderer/stores/session-state'
 import { materializePendingNewSession } from '@renderer/lib/new-session'
 import { beginSessionNavigation, getSessionNavigationToken, isSessionNavigationCurrent } from '@renderer/lib/session-navigation'
+import { requestTimelineBottomAnchor } from '@renderer/features/timeline/timeline-bottom-anchor'
 import { sessionPreviewText } from '@shared/session-preview-text'
 
 export function titleFromFirstMessage(text: string, maxLen = 48): string {
@@ -40,6 +41,15 @@ export async function finalizeEphemeralSandboxOnFirstSend(
     }
     store.setWorkspace(box.path)
     store.adoptViewSessionState(draftState)
+    // Timeline stays mounted across the draft -> sandbox switch; anchor once React has committed
+    // the workspace adoption so the optimistic first turn lands against a real scroll pane.
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        if (isSessionNavigationCurrent(navigationToken)) requestTimelineBottomAnchor('message-sent')
+      })
+    } else if (isSessionNavigationCurrent(navigationToken)) {
+      requestTimelineBottomAnchor('message-sent')
+    }
     origin = { state: useUIStore.getState(), navigationToken }
   }
 

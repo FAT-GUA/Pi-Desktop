@@ -1,4 +1,5 @@
 import type { TimelineItem } from '@renderer/stores/ui-store-types'
+import { cancelScheduledTimelineScrollToBottom } from './timeline-follow-scroll'
 
 const TIMELINE_TURN_COMPLETION_TOP_INSET_PX = 16
 
@@ -45,6 +46,9 @@ export function scrollTimelinePromptIntoView(
   const maxScrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
   const target = Math.min(maxScrollTop, Math.max(0, scroller.scrollTop + offset - inset))
   if (target >= scroller.scrollTop) return false
+  // A queued pin-to-bottom (ResizeObserver/stream settle) would fight the smooth
+  // prompt jump once follow is released, so cancel it right before scrolling.
+  cancelScheduledTimelineScrollToBottom(scroller)
   if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top: target, behavior })
   else scroller.scrollTop = target
   return true

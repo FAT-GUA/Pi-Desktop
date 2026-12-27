@@ -45,6 +45,7 @@ import { loadViewRevealChunk } from './timeline-view-jump-load'
 import {
   TIMELINE_LOAD_OLDER_SCROLL_TOP_PX,
   TIMELINE_STREAM_TAIL_PAD_PX,
+  cancelScheduledTimelineScrollToBottom,
   scheduleTimelineScrollToBottom,
   useTimelineLiveFollow,
 } from './timeline-follow-scroll'
@@ -105,15 +106,17 @@ function usePrefersReducedMotion(): boolean {
 const SmoothAssistantMarkdown = memo(function SmoothAssistantMarkdown({
   text,
   streaming,
+  deferCodeFold = false,
 }: {
   text: string
   streaming: boolean
+  deferCodeFold?: boolean
 }) {
   const reduced = usePrefersReducedMotion()
   const displayText = useSmoothText(text, streaming, !reduced)
   return (
     <Suspense fallback={<p className="whitespace-pre-wrap break-words">{displayText}</p>}>
-      <MarkdownView streaming={streaming}>{displayText}</MarkdownView>
+      <MarkdownView streaming={streaming} deferCodeFold={deferCodeFold}>{displayText}</MarkdownView>
     </Suspense>
   )
 })
@@ -131,6 +134,7 @@ const TimelineItemBase = memo(function TimelineItem({
   /** Mid-turn prose blocks float actions over the bottom edge without adding vertical gap. */
   floatingMessageActions = false,
   midTurnProse = false,
+  liveTurn = false,
   isEditing = false,
   editDisabled = false,
   onStartEdit,
@@ -144,6 +148,8 @@ const TimelineItemBase = memo(function TimelineItem({
   showMessageActions?: boolean
   floatingMessageActions?: boolean
   midTurnProse?: boolean
+  /** Row belongs to the live turn: defer automatic folding that would shrink live content. */
+  liveTurn?: boolean
   isEditing?: boolean
   editDisabled?: boolean
   onStartEdit?: (itemId: string) => void
@@ -388,7 +394,11 @@ const TimelineItemBase = memo(function TimelineItem({
               streaming && 'assistant-stream-live',
             )}
           >
-            <SmoothAssistantMarkdown text={String(item.text ?? '')} streaming={streaming} />
+            <SmoothAssistantMarkdown
+              text={String(item.text ?? '')}
+              streaming={streaming}
+              deferCodeFold={liveTurn}
+            />
           </div>
         ) : isInterrupted && !hasText ? (
           <div className="text-[12px] timeline-text-quiet">
@@ -568,6 +578,32 @@ function rowStructureKey(row: TimelineItem): string {
   return `${row.id}:${row.type}:${row.sessionEntryId ?? ''}:${row.timestamp ?? 0}`
 }
 
+/**
+ * Latest turn completion lookup. `waiting` means the reply row has not landed in
+ * the store yet (retry on the next items update); an error/aborted/empty/incomplete
+ * reply is terminal and must never trigger a completion jump.
+ */
+function resolveTurnCompletion(items: readonly TimelineItem[]): { promptId: string | null; waiting: boolean } {
+  const promptId = findSettledTurnPromptId(items)
+  if (promptId) return { promptId, waiting: false }
+  let userIndex = -1
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i]?.type === 'user-message') {
+      userIndex = i
+      break
+    }
+  }
+  if (userIndex < 0) return { promptId: null, waiting: false }
+  let hasAssistant = false
+  let hasError = false
+  for (let i = userIndex + 1; i < items.length; i++) {
+    const item = items[i]
+    if (item?.type === 'assistant-message') hasAssistant = true
+    if (item?.type === 'error') hasError = true
+  }
+  return { promptId: null, waiting: !hasAssistant && !hasError }
+}
+
 export function Timeline() {
   const items = useUIStore((s) => s.timelineItems)
   const streamingAssistantId = useUIStore((s) => s.streamingAssistantId)
@@ -673,6 +709,9 @@ export function Timeline() {
   const lastTailId = items[items.length - 1]?.id
   // contentEpoch intentionally ignores raw stream text length — height growth is observed.
   const contentEpoch = `${lastTailId ?? ''}:${renderCount}:${historySessionFile ?? ''}`
+  // While a completion jump is pending/executing, automatic follow pins stay off so
+  // ResizeObserver growth / stream-end recovery cannot pull the viewport back down.
+  const completionPinPausedRef = useRef(false)
   const { followLiveRef, syncFollowFromScroll, onUserScrollIntent, noteUserScroll } = useTimelineLiveFollow(
     scrollRef,
     contentRef,
@@ -682,39 +721,118 @@ export function Timeline() {
       streamingTailLen: 0, // Compatibility only; ResizeObserver tracks actual growth.
       contentEpoch,
       agentRunning,
+      liveTurnActive: isSessionTurnLive,
+      autoPinPausedRef: completionPinPausedRef,
     },
   )
   useTimelineBottomAnchorController(scrollRef, followLiveRef, historySessionFile)
 
   // Turn-completion reading position: when a reply the reader was following
   // finishes, bring its prompt to the top so the answer reads from the start.
-  const wasTurnLiveRef = useRef(false)
-  const wasFollowingAtLiveRef = useRef(false)
+  // Seed the live tracker with the mount state: a draft/first turn can already be
+  // live when Timeline first commits, and its settle must still count as a completion.
+  const wasTurnLiveRef = useRef(isSessionTurnLive)
+  const wasFollowingAtLiveRef = useRef(isSessionTurnLive)
+  const pendingCompletionPromptRef = useRef<string | null>(null)
+  const awaitingCompletionRef = useRef(false)
+  const completionFrameRef = useRef<number | null>(null)
+  const completionSessionRef = useRef(historySessionFile ?? null)
+  const clearPendingCompletion = useCallback(() => {
+    pendingCompletionPromptRef.current = null
+    awaitingCompletionRef.current = false
+    completionPinPausedRef.current = false
+    if (completionFrameRef.current != null) {
+      cancelAnimationFrame(completionFrameRef.current)
+      completionFrameRef.current = null
+    }
+  }, [])
   useEffect(() => {
+    if (completionSessionRef.current !== (historySessionFile ?? null)) {
+      completionSessionRef.current = historySessionFile ?? null
+      wasTurnLiveRef.current = isSessionTurnLive
+      wasFollowingAtLiveRef.current = followLiveRef.current
+      clearPendingCompletion()
+      return
+    }
     if (isSessionTurnLive) {
       wasTurnLiveRef.current = true
       wasFollowingAtLiveRef.current = followLiveRef.current
+      clearPendingCompletion()
       return
     }
-    if (!wasTurnLiveRef.current) return
-    wasTurnLiveRef.current = false
-    const wasFollowing = followLiveRef.current || wasFollowingAtLiveRef.current
-    if (!wasFollowing || readOnlySubagentPreview) return
-    const promptId = findSettledTurnPromptId(items)
+    if (wasTurnLiveRef.current) {
+      wasTurnLiveRef.current = false
+      const wasFollowing = followLiveRef.current || wasFollowingAtLiveRef.current
+      if (wasFollowing && !readOnlySubagentPreview) {
+        const completion = resolveTurnCompletion(items)
+        if (completion.promptId) {
+          pendingCompletionPromptRef.current = completion.promptId
+          awaitingCompletionRef.current = false
+        } else if (completion.waiting) {
+          awaitingCompletionRef.current = true
+        } else {
+          clearPendingCompletion()
+        }
+      }
+    } else if (awaitingCompletionRef.current && !readOnlySubagentPreview) {
+      const completion = resolveTurnCompletion(items)
+      if (completion.promptId) {
+        pendingCompletionPromptRef.current = completion.promptId
+        awaitingCompletionRef.current = false
+      } else if (!completion.waiting) {
+        clearPendingCompletion()
+      }
+    }
+    const promptId = pendingCompletionPromptRef.current
     if (!promptId) return
+    if (!followLiveRef.current) {
+      clearPendingCompletion()
+      return
+    }
+    const el = scrollRef.current
+    if (!el) return
+    // Cancel any queued pin and block automatic pins until the prompt jump resolves.
+    cancelScheduledTimelineScrollToBottom(el)
+    completionPinPausedRef.current = true
+    if (completionFrameRef.current != null) {
+      cancelAnimationFrame(completionFrameRef.current)
+      completionFrameRef.current = null
+    }
     const frame = requestAnimationFrame(() => {
-      if (isSessionTurnLive || !followLiveRef.current) return
-      const el = scrollRef.current
+      if (completionFrameRef.current === frame) completionFrameRef.current = null
+      if (pendingCompletionPromptRef.current !== promptId) {
+        if (pendingCompletionPromptRef.current == null) clearPendingCompletion()
+        return
+      }
+      if (isSessionTurnLive) {
+        clearPendingCompletion()
+        return
+      }
+      if (!followLiveRef.current) {
+        clearPendingCompletion()
+        return
+      }
+      const scroller = scrollRef.current
       const content = contentRef.current
-      if (!el || !content) return
+      if (!scroller || !content) {
+        clearPendingCompletion()
+        return
+      }
       const behavior: ScrollBehavior = typeof window !== 'undefined' && typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-      if (scrollTimelinePromptIntoView(el, content, promptId, behavior)) {
-        followLiveRef.current = false
-      }
+      const scrolled = scrollTimelinePromptIntoView(scroller, content, promptId, behavior)
+      clearPendingCompletion()
+      if (scrolled) followLiveRef.current = false
     })
-    return () => cancelAnimationFrame(frame)
-  }, [isSessionTurnLive, items, readOnlySubagentPreview, followLiveRef])
+    completionFrameRef.current = frame
+    return () => {
+      if (completionFrameRef.current === frame) {
+        cancelAnimationFrame(frame)
+        completionFrameRef.current = null
+      }
+      completionPinPausedRef.current = false
+    }
+  }, [isSessionTurnLive, items, readOnlySubagentPreview, followLiveRef, historySessionFile, clearPendingCompletion])
 
   // When a session skeleton finishes loading (cold open / switch-back), the
   // session-enter anchor above may have run while scrollRef was still null
@@ -876,6 +994,8 @@ export function Timeline() {
     const onWheel = (e: WheelEvent) => {
       if (e.deltaY !== 0) {
         onUserScrollIntent(e.deltaY)
+        // A manual upward scroll cancels any pending completion jump as well.
+        if (e.deltaY < 0) clearPendingCompletion()
         // A pending view jump yields to the user's own scroll.
         viewSeqRef.current += 1
         viewLandedRef.current = null
@@ -903,7 +1023,7 @@ export function Timeline() {
       el.removeEventListener('keydown', onGesture)
       ro.disconnect()
     }
-  }, [hasWorkspace, onUserScrollIntent, noteUserScroll, historySessionFile, scrollNode])
+  }, [hasWorkspace, onUserScrollIntent, noteUserScroll, clearPendingCompletion, historySessionFile, scrollNode])
 
   useEffect(() => {
     if (!historySessionFile || historyLoading || items.length === 0) {
@@ -1148,6 +1268,7 @@ export function Timeline() {
     const el = scrollRef.current
     if (!el) return
     syncFollowFromScroll()
+    if (!followLiveRef.current) clearPendingCompletion()
     const storeState = useUIStore.getState()
     const canFetch = !!storeState.historySessionFile && storeState.historyLoadedCount < storeState.historyTotalCount
 
@@ -1177,7 +1298,7 @@ export function Timeline() {
     if (canReveal || canFetch) {
       loadMoreHistory()
     }
-  }, [followLiveRef, loadMoreHistory, syncFollowFromScroll])
+  }, [followLiveRef, loadMoreHistory, syncFollowFromScroll, clearPendingCompletion])
 
   const toolExpandSlots = useMemo(
     () =>
@@ -1299,6 +1420,7 @@ export function Timeline() {
       showMessageActions?: boolean
       floatingMessageActions?: boolean
       midTurnProse?: boolean
+      liveTurn?: boolean
       allowBootPlaceholder?: boolean
     },
   ) => {
@@ -1347,6 +1469,7 @@ export function Timeline() {
         showMessageActions={showMessageActions}
         floatingMessageActions={floatingMessageActions}
         midTurnProse={midTurnProse}
+        liveTurn={!!opts?.liveTurn}
         isEditing={activeEditingItemId === item.id}
         editDisabled={editDisabled}
         onStartEdit={onStartEditRow}
@@ -1528,6 +1651,7 @@ export function Timeline() {
                     showMessageActions: isLastProse || isMidTurnProse,
                     floatingMessageActions: isMidTurnProse,
                     midTurnProse: isMidTurnProse,
+                    liveTurn: isLiveTurn,
                     allowBootPlaceholder: isLiveTurn && bi === turn.blocks.length - 1,
                   })}
                 </Fragment>
@@ -1563,6 +1687,7 @@ export function Timeline() {
             showMessageActions: isOrphanLast || isOrphanMidProse,
             floatingMessageActions: isOrphanMidProse,
             midTurnProse: isOrphanMidProse,
+            liveTurn: isSessionTurnLive,
             allowBootPlaceholder: isSessionTurnLive && i === displayItems.length - 1,
           })
         })}
@@ -1579,6 +1704,13 @@ export function Timeline() {
               ? TIMELINE_STREAM_TAIL_PAD_PX
               : 16,
         }}
+        aria-hidden
+      />
+      {/* Runtime shrink compensation: height is driven by --timeline-live-shrink-spacer
+          from useTimelineLiveFollow so live-turn content shrink never lowers scrollHeight. */}
+      <div
+        className="timeline-live-shrink-spacer"
+        data-pi-slot="timeline-live-shrink-spacer"
         aria-hidden
       />
       </div>

@@ -8,6 +8,7 @@ import {
   type ModelAuthProjection,
   type ModelAuthProjectionRuntime,
 } from '@shared/model-auth-projection'
+import { registerDeepSeekOAuthProvider } from './deepseek-oauth'
 
 export type ModelEntry = {
   id: string
@@ -147,9 +148,21 @@ export async function resolveAvailableModels(input: {
   return []
 }
 
+async function registerCustomProviders(runtime: unknown, sdkEntryPath?: string | null): Promise<void> {
+  try {
+    await registerDeepSeekOAuthProvider(runtime, { sdkEntryPath })
+  } catch (error) {
+    console.warn(
+      '[models] DeepSeek OAuth provider registration skipped:',
+      error instanceof Error ? error.message : String(error),
+    )
+  }
+}
+
 export async function listCatalogModelsWithSdk(
   sdk: unknown,
   agentDir: string,
+  sdkEntryPath?: string | null,
 ): Promise<readonly ModelEntry[]> {
   const module = sdk as ActiveModelSdk
   if (hasModernRuntime(module)) {
@@ -157,6 +170,7 @@ export async function listCatalogModelsWithSdk(
       modelsPath: join(agentDir, 'models.json'),
       allowModelNetwork: false,
     })
+    await registerCustomProviders(runtime, sdkEntryPath)
     if (runtime.getModels) {
       return projectModelCatalog(runtime, await runtime.getModels())
     }
@@ -180,6 +194,7 @@ export async function listCatalogModelsWithSdk(
 export async function listAvailableModelsWithSdk(
   sdk: unknown,
   agentDir: string,
+  sdkEntryPath?: string | null,
 ): Promise<readonly ModelEntry[]> {
   const module = sdk as ActiveModelSdk
   if (hasModernRuntime(module)) {
@@ -187,6 +202,7 @@ export async function listAvailableModelsWithSdk(
       modelsPath: join(agentDir, 'models.json'),
       allowModelNetwork: true,
     })
+    await registerCustomProviders(runtime, sdkEntryPath)
     if (runtime.getAvailable) return runtime.getAvailable()
     return runtime.getAvailableSnapshot?.() ?? []
   }

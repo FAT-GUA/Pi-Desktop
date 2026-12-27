@@ -857,6 +857,12 @@
     from { opacity: 0; transform: translateY(4px) scale(0.985); }
     to { opacity: 1; transform: none; }
   }
+  /* Bottom composer context strip: stable three-column grid keeps TPS left,
+     the context ring centered in the full row, and the model strip right. */
+  .composer-context-strip-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
   .composer-context-ring circle {
     fill: none;
     stroke-width: 2;
@@ -1922,6 +1928,14 @@
     margin-inline: auto;
     padding-inline: 1rem;
     box-sizing: border-box;
+  }
+  /* 运行期收缩补偿占位：由 useTimelineLiveFollow 写入 --timeline-live-shrink-spacer，
+     保证 live turn 内任何组件高度收缩都不会降低 scrollHeight（只向下跟随）。 */
+  .timeline-live-shrink-spacer {
+    height: var(--timeline-live-shrink-spacer, 0px);
+    width: 100%;
+    flex-shrink: 0;
+    pointer-events: none;
   }
   @media (min-width: 768px) {
     .chat-content-column {

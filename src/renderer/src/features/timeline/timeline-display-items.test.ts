@@ -285,6 +285,54 @@ describe('buildTimelineDisplayItems — flat until prose seals', () => {
     expect(afterSettled.map((b) => b.kind)).toEqual(['single', 'tool-group'])
   })
 
+  it('keeps live-turn thinking/tool segments flat past prose while earlier settled turns stay collapsed', () => {
+    const items: TimelineRawItem[] = [
+      user('u-old', 'old'),
+      thinking('th-old', 'old plan'),
+      tool('t-old', 'read'),
+      assistant('a-old', 'old answer'),
+      user('u-live', 'live'),
+      thinking('th-live', 'live plan'),
+      tool('t-live', 'read'),
+      assistant('a-mid', 'mid answer'),
+      tool('t-live-2', 'edit'),
+      assistant('a-final', 'final answer'),
+    ]
+    const live = buildTimelineDisplayItems(items, { turnSettled: false, keepLiveTurnOpen: true })
+    expect(live.map((b) => (b.kind === 'single' ? b.item.id : b.kind))).toEqual([
+      'u-old',
+      'tool-group',
+      'a-old',
+      'u-live',
+      'th-live',
+      't-live',
+      'a-mid',
+      't-live-2',
+      'a-final',
+    ])
+    // The historical turn keeps its sealed summary during the live turn.
+    expect(live[1].kind === 'tool-group' && live[1].tools.map((r) => r.id)).toEqual(['t-old'])
+
+    const settled = buildTimelineDisplayItems(items, { turnSettled: true, keepLiveTurnOpen: false })
+    expect(settled.map((b) => b.kind)).toEqual([
+      'single',
+      'tool-group',
+      'single',
+      'single',
+      'tool-group',
+      'single',
+      'tool-group',
+      'single',
+    ])
+    if (settled[4].kind === 'tool-group') {
+      expect(settled[4].tools.map((r) => r.id)).toEqual(['t-live'])
+      expect(settled[4].thinkingText).toContain('live plan')
+    }
+    if (settled[6].kind === 'tool-group') {
+      expect(settled[6].tools.map((r) => r.id)).toEqual(['t-live-2'])
+    }
+  })
+
   it('keeps orphan thinking as single when no tools follow', () => {
     const blocks = buildTimelineDisplayItems([
       user('u1', 'hi'),

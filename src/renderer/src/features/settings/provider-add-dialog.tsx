@@ -53,6 +53,7 @@ export function ProviderAddDialog({
   const [apiKey, setApiKey] = useState('')
   const [showKey, setShowKey] = useState(false)
   const [authRows, setAuthRows] = useState<Array<{ id: string; name?: string; apiKey?: string | null; oauth?: string | null; configured?: boolean; source?: string | null }>>([])
+  const [authLoading, setAuthLoading] = useState(true)
   const keyInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -64,6 +65,8 @@ export function ProviderAddDialog({
     setBaseUrl(initialPreset.config.baseUrl || '')
     setApiKey(initialPreset.config.apiKey || '')
     setShowKey(false)
+    setAuthRows([])
+    setAuthLoading(true)
     const timer = window.setTimeout(() => keyInputRef.current?.focus(), 20)
     return () => window.clearTimeout(timer)
   }, [open])
@@ -71,11 +74,16 @@ export function ProviderAddDialog({
   useEffect(() => {
     if (!open || category === 'custom') return
     let alive = true
+    setAuthLoading(true)
     void Promise.resolve(ipcClient.invoke('auth.providers'))
       .then((res: { providers?: Array<{ id: string; name?: string; apiKey?: string | null; oauth?: string | null; configured?: boolean; source?: string | null }> }) => {
-        if (alive && Array.isArray(res?.providers)) setAuthRows(res.providers)
+        if (!alive) return
+        if (Array.isArray(res?.providers)) setAuthRows(res.providers)
+        setAuthLoading(false)
       })
-      .catch(() => {})
+      .catch(() => {
+        if (alive) setAuthLoading(false)
+      })
     return () => { alive = false }
   }, [open, category])
 
@@ -100,6 +108,21 @@ export function ProviderAddDialog({
     ? allocateProviderKey(existingProviders, `${keyValidation.key}-custom`)
     : ''
   const missingBaseUrl = !baseUrl.trim()
+  const visibleAuthRows =
+    category === 'custom'
+      ? []
+      : authRows
+          .filter((row) => {
+            if (existingProviders[row.id] || row.configured) return false
+            return category === 'subscription' ? !!row.oauth : !!row.apiKey
+          })
+          .slice()
+          .sort((a, b) => Number(!!b.configured) - Number(!!a.configured) || (a.name || a.id).localeCompare(b.name || b.id))
+  const authEmptyText = authLoading
+    ? t('models.authProvidersLoading')
+    : category === 'subscription'
+      ? t('models.subscriptionsEmpty')
+      : t('models.apiKeyProvidersEmpty')
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -123,6 +146,14 @@ export function ProviderAddDialog({
         : t('models.providerKeyInvalid')
       : null
 
+  const handleCategoryChange = (next: ProviderPresetCategory) => {
+    setCategory(next)
+    if (next !== 'custom') {
+      setAuthLoading(true)
+      setAuthRows([])
+    }
+  }
+
   return createPortal(
     <div
       role="dialog"
@@ -134,11 +165,12 @@ export function ProviderAddDialog({
       }}
     >
       <form
+        data-testid="provider-add-form"
         onSubmit={handleSubmit}
         onMouseDown={(e) => e.stopPropagation()}
-        className="overlay-panel flex max-h-[86vh] w-full max-w-[540px] flex-col overflow-hidden rounded-xl border border-border/85 bg-background shadow-2xl"
+        className="overlay-panel flex h-[min(86vh,520px)] max-h-[86vh] w-full max-w-[540px] flex-col overflow-hidden rounded-xl border border-border/85 bg-background shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-3">
           <div>
             <h3 className="text-[14px] font-semibold text-foreground">{t('models.addDialogTitle')}</h3>
             <p className="mt-0.5 text-[11.5px] text-muted-foreground">{t('models.addDialogSubtitle')}</p>
@@ -167,7 +199,7 @@ export function ProviderAddDialog({
                 className={segCompact}
                 label={t('models.addProviderTypeLabel')}
                 value={category}
-                onChange={setCategory}
+                onChange={handleCategoryChange}
                 options={(['custom', 'subscription', 'apikey'] as const).map((id) => ({
                   id,
                   label: t(`models.presetCategory.${id}`),
@@ -179,15 +211,17 @@ export function ProviderAddDialog({
               // Keep the rail hit area inside each row's px-2.5 padding, clear of the action button.
               <OverlayScrollHost
                 className="[--scrollbar-rail-hit:0.625rem]"
-                scrollClassName="max-h-[260px] space-y-1 pt-0.5"
+                scrollClassName="min-h-[260px] max-h-[260px] space-y-1"
               >
-                {(category === 'subscription'
-                  ? authRows.filter((row) => !!row.oauth && !existingProviders[row.id] && !row.configured)
-                  : authRows.filter((row) => !!row.apiKey && !existingProviders[row.id] && !row.configured)
-                )
-                  .slice()
-                  .sort((a, b) => Number(!!b.configured) - Number(!!a.configured) || (a.name || a.id).localeCompare(b.name || b.id))
-                  .map((row) => (
+                {authLoading || visibleAuthRows.length === 0 ? (
+                  <div
+                    data-testid="provider-auth-empty"
+                    className="flex min-h-[260px] flex-col items-center justify-center px-2 py-4 text-center text-[12px] text-muted-foreground"
+                  >
+                    {authEmptyText}
+                  </div>
+                ) : (
+                  visibleAuthRows.map((row) => (
                     <div key={row.id} className="flex items-center gap-2 rounded-lg border border-border/60 px-2.5 py-1.5">
                       <ProviderIcon id={row.id} size={20} />
                       <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', row.configured ? 'bg-emerald-500/80' : 'bg-foreground/15')} />
@@ -211,10 +245,8 @@ export function ProviderAddDialog({
                         {category === 'subscription' ? t('models.sdkSignInOAuth') : t('models.sdkAddProvider')}
                       </button>
                     </div>
-                  ))}
-                {authRows.length === 0 ? (
-                  <div className="px-2 py-4 text-center text-[12px] text-muted-foreground">{t('models.authProvidersLoading')}</div>
-                ) : null}
+                  ))
+                )}
               </OverlayScrollHost>
             ) : null}
           </div>
@@ -334,25 +366,30 @@ export function ProviderAddDialog({
           ) : null}
         </OverlayScrollHost>
 
-        {category === 'custom' ? (
-        <div className="flex items-center justify-between gap-2 border-t border-border/60 bg-[var(--bg-1)]/35 px-4 py-2.5">
-          <span className="text-[11px] text-muted-foreground">{t('models.zeroPollutionHint')}</span>
-          <div className="flex items-center gap-1.5">
+        <div
+          data-testid="provider-add-footer"
+          className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-t border-border/60 bg-[var(--bg-1)]/35 px-4"
+        >
+          <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+            {category === 'custom' ? t('models.zeroPollutionHint') : ''}
+          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
             <button type="button" className={btnOutline} onClick={onClose}>
               {t('models.close')}
             </button>
-            <button
-              type="submit"
-              data-testid="confirm-add-provider-btn"
-              disabled={!keyValidation.ok || missingBaseUrl}
-              className={cn(btnPrimary, 'disabled:opacity-45')}
-            >
-              <Plus className="mr-1 inline h-3 w-3" strokeWidth={2} />
-              {t('models.confirmCreateProvider')}
-            </button>
+            {category === 'custom' ? (
+              <button
+                type="submit"
+                data-testid="confirm-add-provider-btn"
+                disabled={!keyValidation.ok || missingBaseUrl}
+                className={cn(btnPrimary, 'disabled:opacity-45')}
+              >
+                <Plus className="mr-1 inline h-3 w-3" strokeWidth={2} />
+                {t('models.confirmCreateProvider')}
+              </button>
+            ) : null}
           </div>
         </div>
-        ) : null}
       </form>
     </div>,
     document.body,

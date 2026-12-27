@@ -447,7 +447,7 @@ export default function App() {
 
   const isHomeMode =
     !currentSessionId && timelineItemCount === 0 && !ephemeralSandboxDraft && !historyLoading
-  const showHome = (isHomeMode || ephemeralSandboxDraft) && view === 'main'
+  const showHome = isHomeMode && view === 'main'
 
   const activeSessionTitle = useMemo(() => {
     if (showHome || !currentSessionId) return undefined

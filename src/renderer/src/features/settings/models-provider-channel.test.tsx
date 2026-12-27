@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ipcClient } from '@renderer/lib/ipc-client'
+import { useCliDialogStore } from '@renderer/features/cli/cli-dialog-store'
 import {
   PROVIDER_PRESETS,
   clonePresetConfig,
@@ -18,6 +19,7 @@ vi.mock('@renderer/lib/ipc-client', () => ({
 
 afterEach(() => {
   cleanup()
+  useCliDialogStore.getState().close()
 })
 
 describe('Zero-pollution model channel presets, creation & rename', () => {
@@ -96,7 +98,7 @@ describe('Zero-pollution model channel presets, creation & rename', () => {
     expect(screen.getByRole('button', { name: 'Custom' })).toHaveAttribute('aria-pressed', 'false')
     const list = (await screen.findByText('Vendor 9')).closest('.overlay-scroll-pane')!
     expect(body).toContainElement(list.parentElement)
-    expect(list).toHaveClass('max-h-[260px]', 'overflow-y-auto')
+    expect(list).toHaveClass('min-h-[260px]', 'max-h-[260px]', 'overflow-y-auto')
 
     // jsdom has no layout; provide the pane measurements used by the real overlay rail.
     Object.defineProperties(list, { clientHeight: { value: 260 }, scrollHeight: { value: 520 } })
@@ -110,6 +112,154 @@ describe('Zero-pollution model channel presets, creation & rename', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Custom' }))
     expect(list).not.toBeInTheDocument()
     expect(screen.getByTestId('new-provider-key-input')).toBeInTheDocument()
+  })
+
+  it('keeps the dialog frame and footer identical across Custom, Subscription and API Key', async () => {
+    const providers = [
+      { id: 'oauth-vendor', name: 'OAuth Vendor', oauth: 'OAuth', apiKey: null, configured: false },
+      { id: 'key-vendor', name: 'Key Vendor', oauth: null, apiKey: 'Key', configured: false },
+    ]
+    vi.mocked(ipcClient.invoke).mockReset().mockResolvedValue({ providers })
+    const onClose = vi.fn()
+    render(<ProviderAddDialog open existingProviders={{}} onConfirm={vi.fn()} onClose={onClose} />)
+
+    const form = screen.getByTestId('provider-add-form')
+    expect(form).toHaveClass(
+      'h-[min(86vh,520px)]',
+      'max-h-[86vh]',
+      'w-full',
+      'max-w-[540px]',
+      'flex-col',
+      'overflow-hidden',
+    )
+    const header = form.firstElementChild as HTMLElement
+    expect(header).toHaveClass('shrink-0')
+    const bodyHost = form.children[1] as HTMLElement
+    expect(bodyHost).toHaveClass('flex', 'flex-col', 'min-h-0', 'flex-1')
+    const footer = screen.getByTestId('provider-add-footer')
+    expect(footer).toHaveClass('h-[52px]', 'shrink-0', 'items-center', 'justify-between')
+    expect(footer.parentElement).toBe(form)
+    expect(footer).toBe(form.lastElementChild)
+    expect(within(footer).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual([
+      'Close',
+      'Create Provider',
+    ])
+    expect(screen.getByTestId('confirm-add-provider-btn')).toBeInTheDocument()
+
+    for (const [category, rowText] of [
+      ['Subscription', 'OAuth Vendor'],
+      ['API Key', 'Key Vendor'],
+    ] as const) {
+      fireEvent.click(screen.getByRole('button', { name: category }))
+      const row = await screen.findByText(rowText)
+      expect(screen.getByTestId('provider-add-form')).toBe(form)
+      expect(screen.getByTestId('provider-add-footer')).toBe(footer)
+      expect(footer).toHaveClass('h-[52px]', 'shrink-0', 'items-center', 'justify-between')
+      expect(within(footer).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Close'])
+      expect(screen.queryByTestId('confirm-add-provider-btn')).toBeNull()
+      expect(screen.queryByTestId('new-provider-key-input')).toBeNull()
+      const list = row.closest('.overlay-scroll-pane')!
+      expect(list).toHaveClass('min-h-[260px]', 'max-h-[260px]', 'overflow-y-auto')
+      expect(bodyHost).toContainElement(list.parentElement!)
+    }
+
+    fireEvent.click(within(footer).getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Custom' }))
+    expect(screen.getByTestId('provider-add-form')).toBe(form)
+    expect(screen.getByTestId('provider-add-footer')).toBe(footer)
+    expect(screen.getByTestId('confirm-add-provider-btn')).toBeInTheDocument()
+    expect(screen.getByTestId('new-provider-key-input')).toBeInTheDocument()
+  })
+
+  it.each(['Subscription', 'API Key'])('keeps the %s list height stable while loading and empty', async (category) => {
+    let resolveProviders!: (value: unknown) => void
+    const pending = new Promise((resolve) => {
+      resolveProviders = resolve
+    })
+    vi.mocked(ipcClient.invoke).mockReset().mockReturnValueOnce(pending)
+    render(<ProviderAddDialog open existingProviders={{}} onConfirm={vi.fn()} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: category }))
+
+    const loading = await screen.findByText('Loading…')
+    const list = loading.closest('.overlay-scroll-pane')!
+    expect(list).toHaveClass('min-h-[260px]', 'max-h-[260px]', 'overflow-y-auto')
+    expect(loading.closest('[data-testid="provider-auth-empty"]')).toHaveClass(
+      'flex',
+      'min-h-[260px]',
+      'items-center',
+      'justify-center',
+      'text-center',
+    )
+    expect(screen.getByTestId('provider-add-footer')).toBeInTheDocument()
+
+    await act(async () => {
+      resolveProviders({ providers: [] })
+    })
+    const emptyText = await screen.findByText(
+      category === 'Subscription' ? 'No OAuth subscription providers found' : 'No API key providers found',
+    )
+    expect(emptyText.closest('.overlay-scroll-pane')).toBe(list)
+    expect(emptyText.closest('[data-testid="provider-auth-empty"]')).toHaveClass(
+      'min-h-[260px]',
+      'items-center',
+      'justify-center',
+    )
+  })
+
+  it('keeps custom validation, footer close and keyboard/focus behavior working', async () => {
+    const onClose = vi.fn()
+    render(
+      <ProviderAddDialog
+        open
+        existingProviders={{ cpa: { baseUrl: 'https://cpa.example/v1' } }}
+        onConfirm={vi.fn()}
+        onClose={onClose}
+      />,
+    )
+    const keyInput = screen.getByTestId('new-provider-key-input')
+    const urlInput = screen.getByTestId('new-provider-baseurl-input')
+    const confirm = screen.getByTestId('confirm-add-provider-btn')
+    const footer = screen.getByTestId('provider-add-footer')
+
+    await waitFor(() => expect(keyInput).toHaveFocus())
+    expect(confirm).toBeDisabled()
+    fireEvent.change(keyInput, { target: { value: 'bad key!' } })
+    expect(screen.getByText(/Use letters, digits/)).toBeInTheDocument()
+    expect(confirm).toBeDisabled()
+    fireEvent.change(keyInput, { target: { value: 'cpa' } })
+    expect(screen.getByText(/already exists/)).toBeInTheDocument()
+    expect(confirm).toBeDisabled()
+    fireEvent.change(keyInput, { target: { value: 'newapi' } })
+    fireEvent.change(urlInput, { target: { value: 'https://example.test/v1' } })
+    expect(confirm).toBeEnabled()
+
+    fireEvent.click(within(footer).getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows DeepSeek OAuth in the subscription list and starts its OAuth login', async () => {
+    vi.mocked(ipcClient.invoke).mockResolvedValueOnce({
+      providers: [
+        { id: 'deepseek-oauth', name: 'DeepSeek OAuth', oauth: 'Sign in with DeepSeek', apiKey: null, configured: false },
+        { id: 'configured-oauth', name: 'Configured OAuth', oauth: 'OAuth', apiKey: null, configured: true },
+      ],
+    })
+    render(<ProviderAddDialog open existingProviders={{}} onConfirm={vi.fn()} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Subscription' }))
+    expect(await screen.findByText('DeepSeek OAuth')).toBeInTheDocument()
+    expect(screen.getByText('Sign in with DeepSeek')).toBeInTheDocument()
+    expect(screen.queryByText('configured-oauth')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(useCliDialogStore.getState().dialog).toEqual({
+      kind: 'auth',
+      mode: 'login',
+      providerId: 'deepseek-oauth',
+      authType: 'oauth',
+    })
   })
 
   it('displays clean provider ID (never "自定义中转") when name is blank, and renames provider ID in-place', () => {

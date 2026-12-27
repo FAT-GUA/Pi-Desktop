@@ -79,10 +79,13 @@ function CodeBlock({
   className,
   children,
   streaming,
+  deferFold,
 }: {
   className?: string
   children?: React.ReactNode
   streaming?: boolean
+  /** Live turn: keep long code expanded by default; folding waits for settlement. */
+  deferFold?: boolean
 }) {
   const { t } = useTranslation()
   const surfaceRef = useRef<HTMLDivElement>(null)
@@ -94,10 +97,11 @@ function CodeBlock({
   const code = String(children ?? '').replace(/\n$/, '')
   const lines = useMemo(() => code.split('\n'), [code])
   const lineCount = lines.length
-  const needsFold = !streaming && lineCount > CODE_FOLD_THRESHOLD_LINES
-  const expanded = userExpanded ?? !needsFold
-  const isCollapsed = needsFold && !expanded
-  const isExpandedFoldable = needsFold && expanded
+  const foldable = !streaming && lineCount > CODE_FOLD_THRESHOLD_LINES
+  const autoFold = foldable && !deferFold
+  const expanded = userExpanded ?? !autoFold
+  const isCollapsed = foldable && !expanded
+  const isExpandedFoldable = foldable && expanded
   const visibleCode = isCollapsed
     ? lines.slice(0, CODE_FOLD_THRESHOLD_LINES).join('\n')
     : code
@@ -205,7 +209,7 @@ function CodeBlock({
           </pre>
         )}
       </div>
-      {needsFold && (
+      {foldable && (
         <button
           type="button"
           onClick={() => (expanded ? handleCollapse() : setUserExpanded(true))}
@@ -239,15 +243,16 @@ function useMarkdownPlugins(source: string): { remarkPlugins: Pluggable[]; rehyp
 
 type MarkdownRenderEnv = {
   streaming: boolean
+  deferCodeFold?: boolean
   baseDirectory?: string
 }
 
-const MarkdownRenderContext = createContext<MarkdownRenderEnv>({ streaming: false })
+const MarkdownRenderContext = createContext<MarkdownRenderEnv>({ streaming: false, deferCodeFold: false })
 /** True inside a Markdown link's text, where a file link would nest one link in another. */
 const InsideLinkContext = createContext(false)
 
 function MarkdownCode({ className: cn2, children: ch, ...rest }: ComponentPropsWithoutRef<'code'>) {
-  const { streaming, baseDirectory } = useContext(MarkdownRenderContext)
+  const { streaming, deferCodeFold, baseDirectory } = useContext(MarkdownRenderContext)
   const insideLink = useContext(InsideLinkContext)
   const lang = /language-([\w-]+)/.exec(cn2 || '')?.[1]?.toLowerCase() || ''
   const rawText = String(ch ?? '')
@@ -269,7 +274,7 @@ function MarkdownCode({ className: cn2, children: ch, ...rest }: ComponentPropsW
     return <code {...rest}>{ch}</code>
   }
   return (
-    <CodeBlock className={cn2} streaming={streaming}>
+    <CodeBlock className={cn2} streaming={streaming} deferFold={deferCodeFold}>
       {ch}
     </CodeBlock>
   )
@@ -369,12 +374,15 @@ const MarkdownView = memo(function MarkdownView({
   children,
   className,
   streaming,
+  deferCodeFold,
   baseDirectory,
 }: {
   children: string
   className?: string
   /** 流式：增量顶层块缓存，不跨句/跨表硬切，结束后原地保持同一棵块树避免卸载闪烁 */
   streaming?: boolean
+  /** Live turn: defer automatic code-block folding so mid-turn content never shrinks. */
+  deferCodeFold?: boolean
   /** Relative links in a file preview resolve from that file's directory. */
   baseDirectory?: string
 }) {
@@ -383,8 +391,8 @@ const MarkdownView = memo(function MarkdownView({
   const useBlockStreamTree = !!streaming || wasStreamingRef.current
 
   const renderEnv = useMemo<MarkdownRenderEnv>(
-    () => ({ streaming: !!streaming, baseDirectory }),
-    [streaming, baseDirectory],
+    () => ({ streaming: !!streaming, deferCodeFold: !!deferCodeFold, baseDirectory }),
+    [streaming, deferCodeFold, baseDirectory],
   )
 
   const markdown = useMemo(

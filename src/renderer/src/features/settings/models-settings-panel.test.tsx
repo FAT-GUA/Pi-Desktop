@@ -376,6 +376,30 @@ describe('ModelsSettingsPanel', () => {
     expect(dirtyIds()).toEqual([])
   })
 
+  it('shows a stored DeepSeek OAuth credential from the auth snapshot after reopening settings', async () => {
+    authRaw = JSON.stringify({
+      'deepseek-oauth': {
+        type: 'oauth',
+        access: 'fixture-dsh-token',
+        refresh: '',
+        expires: 4102444800000,
+      },
+    })
+    listSettings.mockResolvedValue([
+      {
+        ...subscription,
+        provider: 'deepseek-oauth',
+        id: 'deepseek-flash',
+        name: 'DeepSeek V4.1 Flash',
+        auth: { supported: true, configured: false },
+      },
+    ])
+    render(<ModelsSettingsPanel />)
+    fireEvent.click(await screen.findByText('deepseek-oauth'))
+    expect(await screen.findByTestId('oauth-provider-auth-btn-deepseek-oauth')).toBeInTheDocument()
+    expect(screen.getByText('OAuth · stored')).toBeInTheDocument()
+  })
+
   it('opens general sign-in and provider-specific OAuth without toggling the expanded card (#162)', async () => {
     listSettings.mockResolvedValue([subscription])
     render(<ModelsSettingsPanel />)
