@@ -114,7 +114,7 @@ describe('Zero-pollution model channel presets, creation & rename', () => {
     expect(screen.getByTestId('new-provider-key-input')).toBeInTheDocument()
   })
 
-  it('keeps the dialog frame and footer identical across Custom, Subscription and API Key', async () => {
+  it('keeps the dialog frame compact and identical across Custom, Subscription and API Key', async () => {
     const providers = [
       { id: 'oauth-vendor', name: 'OAuth Vendor', oauth: 'OAuth', apiKey: null, configured: false },
       { id: 'key-vendor', name: 'Key Vendor', oauth: null, apiKey: 'Key', configured: false },
@@ -125,21 +125,30 @@ describe('Zero-pollution model channel presets, creation & rename', () => {
 
     const form = screen.getByTestId('provider-add-form')
     expect(form).toHaveClass(
-      'h-[min(86vh,520px)]',
-      'max-h-[86vh]',
+      'max-h-[min(86vh,520px)]',
       'w-full',
       'max-w-[540px]',
       'flex-col',
       'overflow-hidden',
     )
+    expect(form).not.toHaveClass('h-[min(86vh,520px)]')
     const header = form.firstElementChild as HTMLElement
     expect(header).toHaveClass('shrink-0')
-    const bodyHost = form.children[1] as HTMLElement
+    const bodyRegion = screen.getByTestId('provider-add-body')
+    expect(bodyRegion).toHaveClass('flex', 'h-[322px]', 'min-h-0', 'flex-col')
+    expect(bodyRegion).toBe(form.children[1])
+    expect(bodyRegion).toBe(form.lastElementChild)
+    const tabs = screen.getByTestId('provider-add-tabs')
+    expect(tabs).toHaveClass('flex', 'shrink-0', 'items-center', 'justify-between', 'gap-2')
+    expect(tabs).toBe(bodyRegion.children[0])
+    const bodyHost = bodyRegion.children[1] as HTMLElement
     expect(bodyHost).toHaveClass('flex', 'flex-col', 'min-h-0', 'flex-1')
+    expect(bodyHost).not.toContainElement(tabs)
     const footer = screen.getByTestId('provider-add-footer')
-    expect(footer).toHaveClass('h-[52px]', 'shrink-0', 'items-center', 'justify-between')
-    expect(footer.parentElement).toBe(form)
-    expect(footer).toBe(form.lastElementChild)
+    expect(footer).toHaveClass('items-center', 'justify-between', 'py-2.5')
+    expect(footer).not.toHaveClass('h-[52px]')
+    expect(footer.parentElement).toBe(bodyRegion)
+    expect(footer).toBe(bodyRegion.lastElementChild)
     expect(within(footer).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual([
       'Close',
       'Create Provider',
@@ -153,9 +162,10 @@ describe('Zero-pollution model channel presets, creation & rename', () => {
       fireEvent.click(screen.getByRole('button', { name: category }))
       const row = await screen.findByText(rowText)
       expect(screen.getByTestId('provider-add-form')).toBe(form)
-      expect(screen.getByTestId('provider-add-footer')).toBe(footer)
-      expect(footer).toHaveClass('h-[52px]', 'shrink-0', 'items-center', 'justify-between')
-      expect(within(footer).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Close'])
+      expect(screen.getByTestId('provider-add-body')).toBe(bodyRegion)
+      expect(bodyRegion).toHaveClass('h-[322px]')
+      expect(screen.getByTestId('provider-add-tabs')).toBe(tabs)
+      expect(screen.queryByTestId('provider-add-footer')).toBeNull()
       expect(screen.queryByTestId('confirm-add-provider-btn')).toBeNull()
       expect(screen.queryByTestId('new-provider-key-input')).toBeNull()
       const list = row.closest('.overlay-scroll-pane')!
@@ -163,14 +173,18 @@ describe('Zero-pollution model channel presets, creation & rename', () => {
       expect(bodyHost).toContainElement(list.parentElement!)
     }
 
-    fireEvent.click(within(footer).getByRole('button', { name: 'Close' }))
-    expect(onClose).toHaveBeenCalledTimes(1)
-
     fireEvent.click(screen.getByRole('button', { name: 'Custom' }))
     expect(screen.getByTestId('provider-add-form')).toBe(form)
-    expect(screen.getByTestId('provider-add-footer')).toBe(footer)
+    expect(screen.getByTestId('provider-add-body')).toBe(bodyRegion)
+    const restoredFooter = screen.getByTestId('provider-add-footer')
+    expect(restoredFooter).toHaveClass('items-center', 'justify-between', 'py-2.5')
+    expect(restoredFooter.parentElement).toBe(bodyRegion)
+    expect(restoredFooter).toBe(bodyRegion.lastElementChild)
     expect(screen.getByTestId('confirm-add-provider-btn')).toBeInTheDocument()
     expect(screen.getByTestId('new-provider-key-input')).toBeInTheDocument()
+
+    fireEvent.click(within(restoredFooter).getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it.each(['Subscription', 'API Key'])('keeps the %s list height stable while loading and empty', async (category) => {
@@ -192,7 +206,7 @@ describe('Zero-pollution model channel presets, creation & rename', () => {
       'justify-center',
       'text-center',
     )
-    expect(screen.getByTestId('provider-add-footer')).toBeInTheDocument()
+    expect(screen.queryByTestId('provider-add-footer')).toBeNull()
 
     await act(async () => {
       resolveProviders({ providers: [] })

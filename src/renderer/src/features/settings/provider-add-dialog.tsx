@@ -168,7 +168,7 @@ export function ProviderAddDialog({
         data-testid="provider-add-form"
         onSubmit={handleSubmit}
         onMouseDown={(e) => e.stopPropagation()}
-        className="overlay-panel flex h-[min(86vh,520px)] max-h-[86vh] w-full max-w-[540px] flex-col overflow-hidden rounded-xl border border-border/85 bg-background shadow-2xl"
+        className="overlay-panel flex max-h-[min(86vh,520px)] w-full max-w-[540px] flex-col overflow-hidden rounded-xl border border-border/85 bg-background shadow-2xl"
       >
         <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-3">
           <div>
@@ -185,28 +185,33 @@ export function ProviderAddDialog({
           </button>
         </div>
 
-        <OverlayScrollHost
-          className="flex min-h-0 flex-1 flex-col"
-          scrollClassName="min-h-0 space-y-3.5 px-4 py-3.5"
+        <div
+          data-testid="provider-add-body"
+          className="flex h-[322px] min-h-0 shrink flex-col"
         >
-          {/* Quick Protocol / Vendor Presets */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11.5px] font-medium text-foreground-secondary">
-                {t('models.addProviderTypeLabel')}
-              </span>
-              <Seg<ProviderPresetCategory>
-                className={segCompact}
-                label={t('models.addProviderTypeLabel')}
-                value={category}
-                onChange={handleCategoryChange}
-                options={(['custom', 'subscription', 'apikey'] as const).map((id) => ({
-                  id,
-                  label: t(`models.presetCategory.${id}`),
-                }))}
-              />
-            </div>
+          <div
+            data-testid="provider-add-tabs"
+            className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-1.5"
+          >
+            <span className="text-[11.5px] font-medium text-foreground-secondary">
+              {t('models.addProviderTypeLabel')}
+            </span>
+            <Seg<ProviderPresetCategory>
+              className={segCompact}
+              label={t('models.addProviderTypeLabel')}
+              value={category}
+              onChange={handleCategoryChange}
+              options={(['custom', 'subscription', 'apikey'] as const).map((id) => ({
+                id,
+                label: t(`models.presetCategory.${id}`),
+              }))}
+            />
+          </div>
 
+          <OverlayScrollHost
+            className="flex min-h-0 flex-1 flex-col"
+            scrollClassName="min-h-0 space-y-3 px-4 py-2"
+          >
             {category !== 'custom' ? (
               // Keep the rail hit area inside each row's px-2.5 padding, clear of the action button.
               <OverlayScrollHost
@@ -248,10 +253,7 @@ export function ProviderAddDialog({
                   ))
                 )}
               </OverlayScrollHost>
-            ) : null}
-          </div>
-
-          {category === 'custom' ? (
+            ) : (
           <>
           {/* Primary Identity Fields: Channel ID (Key) + Optional Display Name */}
           <div className="grid gap-2.5 sm:grid-cols-2">
@@ -363,32 +365,31 @@ export function ProviderAddDialog({
             </div>
           </div>
           </>
-          ) : null}
-        </OverlayScrollHost>
+            )}
+          </OverlayScrollHost>
 
-        <div
-          data-testid="provider-add-footer"
-          className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-t border-border/60 bg-[var(--bg-1)]/35 px-4"
-        >
-          <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
-            {category === 'custom' ? t('models.zeroPollutionHint') : ''}
-          </span>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button type="button" className={btnOutline} onClick={onClose}>
-              {t('models.close')}
-            </button>
-            {category === 'custom' ? (
-              <button
-                type="submit"
-                data-testid="confirm-add-provider-btn"
-                disabled={!keyValidation.ok || missingBaseUrl}
-                className={cn(btnPrimary, 'disabled:opacity-45')}
-              >
-                <Plus className="mr-1 inline h-3 w-3" strokeWidth={2} />
-                {t('models.confirmCreateProvider')}
-              </button>
-            ) : null}
-          </div>
+          {category === 'custom' ? (
+            <div
+              data-testid="provider-add-footer"
+              className="flex items-center justify-between gap-2 border-t border-border/60 bg-[var(--bg-1)]/35 px-4 py-2.5"
+            >
+              <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{t('models.zeroPollutionHint')}</span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button type="button" className={btnOutline} onClick={onClose}>
+                  {t('models.close')}
+                </button>
+                <button
+                  type="submit"
+                  data-testid="confirm-add-provider-btn"
+                  disabled={!keyValidation.ok || missingBaseUrl}
+                  className={cn(btnPrimary, 'disabled:opacity-45')}
+                >
+                  <Plus className="mr-1 inline h-3 w-3" strokeWidth={2} />
+                  {t('models.confirmCreateProvider')}
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       </form>
     </div>,

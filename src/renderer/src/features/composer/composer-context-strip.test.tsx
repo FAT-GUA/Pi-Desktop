@@ -87,8 +87,8 @@ function makeMetrics(): ReturnType<typeof useComposerMetrics> {
   }
 }
 
-function renderBelow(swapped = false) {
-  setUiCustomization({ composerContextSwapped: swapped })
+function renderBelow(swapped = false, overrides: Partial<typeof DEFAULT_UI_CUSTOMIZATION> = {}) {
+  setUiCustomization({ composerContextSwapped: swapped, ...overrides })
   const metrics = makeMetrics()
   render(
     <ComposerContextStrip
@@ -100,52 +100,85 @@ function renderBelow(swapped = false) {
   )
 }
 
-describe('ComposerContextStrip below three-column layout', () => {
-  it('places tokens/s and project controls in the left zone, context center, model right', async () => {
+describe('ComposerContextStrip below right-aligned group layout', () => {
+  it('keeps tokens/s, context and model adjacent on the right while project controls stay left', async () => {
     renderBelow()
 
     const strip = stripContainer()
-    expect(strip).toHaveClass('composer-context-strip-grid')
-    const [left, center, right] = Array.from(strip.children) as HTMLElement[]
+    expect(strip).toHaveClass('flex', 'min-w-0', 'w-full', 'items-center', 'justify-between', 'gap-2')
+    expect(strip).not.toHaveClass('composer-context-strip-grid')
+    const [left, right] = Array.from(strip.children) as HTMLElement[]
+    expect(strip.children).toHaveLength(2)
 
-    expect(left).toHaveClass('composer-context-strip-left', 'justify-self-start', 'min-w-0', 'overflow-hidden')
-    expect(center).toHaveClass('composer-context-strip-center', 'justify-self-center', 'min-w-0')
-    expect(right).toHaveClass('composer-context-strip-right', 'justify-self-end', 'min-w-0', 'overflow-hidden')
+    expect(left).toHaveClass(
+      'composer-context-strip-left',
+      'flex',
+      'min-w-0',
+      'max-w-full',
+      'items-center',
+      'gap-1.5',
+      'overflow-hidden',
+    )
+    expect(right).toHaveClass(
+      'composer-context-strip-right',
+      'flex',
+      'min-w-0',
+      'max-w-full',
+      'items-center',
+      'justify-end',
+      'gap-1.5',
+      'overflow-hidden',
+    )
 
     const tps = document.querySelector('[data-pi-slot="composer-tps"]') as HTMLElement
+    const ring = document.querySelector('[data-pi-slot="composer-context-ring"]') as HTMLElement
+    const model = screen.getByTestId('model-slot')
     const picker = screen.getByTestId('project-picker')
-    expect(left.contains(tps)).toBe(true)
-    expect(left.contains(picker)).toBe(true)
-    expect(tps.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-
-    expect(center.contains(document.querySelector('[data-pi-slot="composer-context-ring"]'))).toBe(true)
-    expect(right.contains(screen.getByTestId('model-slot'))).toBe(true)
+    expect(left).toContainElement(picker)
+    expect(left).not.toContainElement(tps)
+    expect(right).toContainElement(tps)
+    expect(right).toContainElement(ring)
+    expect(right).toContainElement(model)
+    expect(tps.compareDocumentPosition(ring) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(ring.compareDocumentPosition(model) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     const branch = await screen.findByTestId('branch-trigger')
-    expect(right.contains(branch)).toBe(true)
-    expect(branch.compareDocumentPosition(screen.getByTestId('model-slot')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(right).toContainElement(branch)
+    expect(branch.compareDocumentPosition(model) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     await waitFor(() => {
       expect(document.querySelector('[data-pi-slot="composer-worktree-btn"]')).toBeInTheDocument()
     })
     const worktree = document.querySelector('[data-pi-slot="composer-worktree-btn"]') as HTMLElement
-    expect(left.contains(worktree)).toBe(true)
+    expect(left).toContainElement(worktree)
     expect(picker.compareDocumentPosition(worktree) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('swaps left and right content while keeping the context ring centered', async () => {
+  it('swaps left and right groups while keeping tokens/s, context and model adjacent', async () => {
     renderBelow(true)
 
-    const [left, center, right] = Array.from(stripContainer().children) as HTMLElement[]
+    const [metricsGroup, projectGroup] = Array.from(stripContainer().children) as HTMLElement[]
+    expect(metricsGroup).toHaveClass('composer-context-strip-right', 'justify-end', 'gap-1.5')
+    expect(projectGroup).toHaveClass('composer-context-strip-left', 'gap-1.5')
+
     const branch = await screen.findByTestId('branch-trigger')
-    expect(left).toContainElement(branch)
-    expect(left).toContainElement(screen.getByTestId('model-slot'))
-    expect(center).toContainElement(document.querySelector('[data-pi-slot="composer-context-ring"]'))
-    expect(right).toContainElement(document.querySelector('[data-pi-slot="composer-tps"]'))
-    expect(right).toContainElement(screen.getByTestId('project-picker'))
+    const tps = document.querySelector('[data-pi-slot="composer-tps"]') as HTMLElement
+    const ring = document.querySelector('[data-pi-slot="composer-context-ring"]') as HTMLElement
+    const model = screen.getByTestId('model-slot')
+    expect(metricsGroup).toContainElement(branch)
+    expect(metricsGroup).toContainElement(tps)
+    expect(metricsGroup).toContainElement(ring)
+    expect(metricsGroup).toContainElement(model)
+    expect(projectGroup).toContainElement(screen.getByTestId('project-picker'))
+    expect(tps.compareDocumentPosition(ring) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(ring.compareDocumentPosition(model) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('keeps placement="above" on the legacy two-sided flex layout', async () => {
+  it('keeps tray styling on the below layout and placement="above" on the legacy two-sided flex layout', async () => {
+    renderBelow(false, { composerContextStyle: 'tray' })
+    expect(stripContainer()).toHaveClass('rounded-lg', 'border', 'border-border/60', 'px-2.5', 'py-1')
+    cleanup()
+
     setUiCustomization({ composerContextPosition: 'above' })
     render(
       <ComposerContextStrip
@@ -158,7 +191,7 @@ describe('ComposerContextStrip below three-column layout', () => {
 
     const strip = stripContainer()
     expect(strip).not.toHaveClass('composer-context-strip-grid')
-    expect(strip).toHaveClass('justify-between')
+    expect(strip).toHaveClass('justify-between', 'mb-1.5')
     expect(strip).toContainElement(screen.getByTestId('project-picker'))
     expect(strip).toContainElement(screen.getByTestId('model-slot'))
     expect(screen.queryByTestId('context-slot')).not.toBeInTheDocument()

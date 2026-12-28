@@ -857,12 +857,6 @@
     from { opacity: 0; transform: translateY(4px) scale(0.985); }
     to { opacity: 1; transform: none; }
   }
-  /* Bottom composer context strip: stable three-column grid keeps TPS left,
-     the context ring centered in the full row, and the model strip right. */
-  .composer-context-strip-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  }
   .composer-context-ring circle {
     fill: none;
     stroke-width: 2;

@@ -50,7 +50,13 @@ describe('ComposerMetricsInline split parts', () => {
 
     expect(screen.getByText('42 tps')).toBeInTheDocument()
     expect(document.querySelector('[data-pi-slot="composer-tps"]')).toBeInTheDocument()
-    expect(document.querySelector('[data-pi-slot="composer-metrics"]')).toBeInTheDocument()
+    expect(document.querySelector('[data-pi-slot="composer-metrics"]')).toHaveClass(
+      'composer-metrics-inline',
+      'flex',
+      'shrink-0',
+      'items-center',
+      'gap-1.5',
+    )
     expect(document.querySelector('[data-pi-slot="composer-context-ring"]')).not.toBeInTheDocument()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
@@ -74,6 +80,13 @@ describe('ComposerMetricsInline split parts', () => {
 
     expect(screen.getByRole('img')).toBeInTheDocument()
     expect(document.querySelector('[data-pi-slot="composer-context-ring"]')).toBeInTheDocument()
+    expect(document.querySelector('[data-pi-slot="composer-metrics"]')).toHaveClass(
+      'composer-metrics-inline',
+      'flex',
+      'shrink-0',
+      'items-center',
+      'gap-1.5',
+    )
     expect(document.querySelector('[data-pi-slot="composer-tps"]')).not.toBeInTheDocument()
     expect(screen.getByRole('img').getAttribute('title')).toContain('composer:contextRing')
   })
