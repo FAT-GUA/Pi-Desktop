@@ -198,6 +198,15 @@ export function handleCloseDecisionShown(): void {
   if (closeDecisionPending) clearDecisionAckTimer()
 }
 
+/**
+ * App update restart: the installer already replaced the binary on disk, so a
+ * blocked quit or close-decision prompt would leave the old process running.
+ * Bypass both the hide guard and the close-decision prompt for this quit only.
+ */
+export function allowQuitForAppUpdate(): void {
+  forceQuit = true
+}
+
 /** Test-only reset of module-level guard state. */
 export function __resetWindowCloseGuardForTest(): void {
   forceQuit = false

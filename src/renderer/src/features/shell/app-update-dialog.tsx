@@ -90,6 +90,9 @@ export function AppUpdateDialog({
     if (progress.phase === 'error') {
       return t('update:downloadFailed', { error: progress.error || '' })
     }
+    if (progress.phase === 'installing') {
+      return t('update:installing')
+    }
     if (progress.phase === 'launching' || progress.phase === 'done') {
       return t('update:launchingInstaller')
     }

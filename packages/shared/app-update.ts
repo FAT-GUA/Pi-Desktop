@@ -35,7 +35,7 @@ export type AppUpdateCheckResult =
   | { status: 'error' }
 
 export type AppUpdateDownloadProgress = {
-  phase: 'downloading' | 'launching' | 'done' | 'error'
+  phase: 'downloading' | 'installing' | 'launching' | 'done' | 'error'
   receivedBytes: number
   totalBytes: number
   /** 0–100 when total known, else -1 */

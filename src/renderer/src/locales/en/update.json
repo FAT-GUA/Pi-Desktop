@@ -10,6 +10,7 @@
   "updating": "Updating…",
   "downloading": "Downloading…",
   "downloadingPercent": "Downloading {{percent}}%",
+  "installing": "Installing update…",
   "launchingInstaller": "Launching installer…",
   "downloadFailed": "Download failed: {{error}}"
 }

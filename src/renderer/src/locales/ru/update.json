@@ -10,6 +10,7 @@
   "updating": "Обновление…",
   "downloading": "Загрузка…",
   "downloadingPercent": "Загрузка {{percent}} %",
+  "installing": "Установка обновления…",
   "launchingInstaller": "Запускается установщик…",
   "downloadFailed": "Загрузка не удалась: {{error}}"
 }

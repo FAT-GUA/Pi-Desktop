@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppUpdateAvailableInfo } from '@shared/app-update'
 
@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   translate: vi.fn((key: string, values?: Record<string, unknown>) =>
     values ? `${key}:${JSON.stringify(values)}` : key,
   ),
+  progressListener: null as ((payload: unknown) => void) | null,
 }))
 
 vi.mock('react-i18next', () => ({
@@ -16,7 +17,10 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@renderer/lib/ipc-client', () => ({
   ipcClient: { invoke: mocks.invoke },
-  onAppUpdateDownloadProgress: vi.fn(() => () => {}),
+  onAppUpdateDownloadProgress: vi.fn((cb: (payload: unknown) => void) => {
+    mocks.progressListener = cb
+    return () => {}
+  }),
 }))
 
 import { AppUpdateDialog } from './app-update-dialog'
@@ -44,6 +48,8 @@ const rpmInfo: AppUpdateAvailableInfo = {
 beforeEach(() => {
   mocks.invoke.mockReset()
   mocks.invoke.mockResolvedValue({ ok: true })
+  mocks.translate.mockClear()
+  mocks.progressListener = null
 })
 
 describe('AppUpdateDialog Linux rpm download', () => {
@@ -58,5 +64,22 @@ describe('AppUpdateDialog Linux rpm download', () => {
         fileName: 'Pi-Desktop-0.5.8-x86_64.rpm',
       }),
     )
+  })
+
+  it('should_show_installing_label_during_rpm_install_phase', async () => {
+    render(<AppUpdateDialog info={rpmInfo} onDismiss={vi.fn()} />)
+
+    act(() => {
+      mocks.progressListener?.({
+        phase: 'installing',
+        receivedBytes: 100,
+        totalBytes: 100,
+        percent: 100,
+        fileName: 'Pi-Desktop-0.5.8-x86_64.rpm',
+      })
+    })
+
+    expect(screen.getByText('update:installing')).toBeInTheDocument()
+    expect(mocks.translate).toHaveBeenCalledWith('update:installing')
   })
 })

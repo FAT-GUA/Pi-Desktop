@@ -10,6 +10,7 @@
   "updating": "更新中…",
   "downloading": "ダウンロード中…",
   "downloadingPercent": "ダウンロード中（{{percent}}%）",
+  "installing": "アップデートをインストール中…",
   "launchingInstaller": "インストーラーを起動中…",
   "downloadFailed": "ダウンロードできませんでした：{{error}}"
 }

@@ -45,6 +45,7 @@ import {
   handleCloseDecision,
   handleCloseDecisionShown,
   guardAppQuit,
+  allowQuitForAppUpdate,
   setRunningTerminalsProbe,
   __resetWindowCloseGuardForTest,
 } from './window-close-guard'
@@ -372,6 +373,27 @@ describe('window-close-guard', () => {
       handleCloseDecision('now')
       expect(appMock.quit).toHaveBeenCalled()
       expect(guardAppQuit(makeEvent())).toBe(true)
+    })
+
+    it('allows the updater restart quit while a turn is running', () => {
+      workerState.hasActiveTurns = true
+      allowQuitForAppUpdate()
+
+      const e = makeEvent()
+      expect(guardAppQuit(e)).toBe(true)
+      expect(e.preventDefault).not.toHaveBeenCalled()
+      expect(winMock.instance.webContents.send).not.toHaveBeenCalled()
+    })
+
+    it('bypasses close-to-tray once the updater restart quit starts', () => {
+      installWindowCloseGuard(winMock.instance as never, true)
+      allowQuitForAppUpdate()
+
+      const event = makeEvent()
+      closeHandler?.(event)
+
+      expect(event.preventDefault).not.toHaveBeenCalled()
+      expect(winMock.instance.hide).not.toHaveBeenCalled()
     })
   })
 })

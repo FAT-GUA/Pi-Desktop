@@ -10,6 +10,7 @@
   "updating": "更新中…",
   "downloading": "下载中…",
   "downloadingPercent": "下载中 {{percent}}%",
+  "installing": "正在安装更新…",
   "launchingInstaller": "正在启动安装程序…",
   "downloadFailed": "下载失败：{{error}}"
 }
