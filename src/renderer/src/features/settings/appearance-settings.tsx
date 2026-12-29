@@ -174,7 +174,7 @@ export function AppearanceSettings() {
               onClick={() => {
                 window.dispatchEvent(new CustomEvent('pi-desktop:open-live-theme-studio', { detail: { theme: draft.customTheme } }))
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--brand)]/40 bg-[var(--brand)]/10 px-3 text-[12.5px] font-medium text-foreground transition-colors hover:bg-[var(--brand)]/16"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--brand)]/40 bg-[var(--brand)]/10 px-3 text-[12.5px] font-medium text-foreground transition-colors hover:bg-[color-mix(in_srgb,var(--brand)_16%,transparent)]"
             >
               <Sparkles className="h-3.5 w-3.5 text-[var(--brand)]" />
               <span>{t('settings:appearance.workbench.openLiveStudio')}</span>

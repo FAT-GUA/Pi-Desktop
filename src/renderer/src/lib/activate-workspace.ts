@@ -8,7 +8,7 @@ import { PENDING_NEW_SESSION_ID } from '@renderer/lib/session-ids'
 import { chooseWorkspaceSession, type WorkspaceSessionChoice } from '@renderer/lib/workspace-session-choice'
 import { captureVisibleLiveSessionTimeline } from '@renderer/lib/capture-live-session-timeline'
 import { fetchWorkerLiveSnapshot } from '@renderer/lib/session-worker-sync'
-import { focusSessionSync } from '@renderer/lib/session-shell'
+import { focusSessionSync, getSessionView, isSessionHydrating } from '@renderer/lib/session-shell'
 import { sessionFilesEqual } from '@renderer/lib/session-file-key'
 import { isSubagentSessionPreview } from '@renderer/lib/subagent-session-preview'
 import { enterBlankSession, resetBlankSessionProjection } from '@renderer/lib/blank-session-transition'
@@ -50,8 +50,8 @@ export async function activateWorkspace(path: string, options?: ActivateWorkspac
 
   // Every branch below points the view at its target synchronously (no frame in between), so the
   // leaving session's state is never cleared here — it keeps it for switch-back.
-  store.setHistoryLoading(true)
-
+  // Loading is decided by focusSessionSync (cache hit → false, cold → skeleton true) or by the
+  // unknown-target branch below; never pre-set true here to avoid a transient true→false commit.
   const sameProject = workspacePathsEqual(store.currentWorkspace, path)
   if (!sameProject) {
     console.log('[activateWorkspace] workspace change', store.currentWorkspace, '->', path)
@@ -69,6 +69,7 @@ export async function activateWorkspace(path: string, options?: ActivateWorkspac
    * - Target unknown → clear + historyLoading until list/pick resolves.
    */
   if (openingSession) {
+    if (!(getSessionView(options!.sessionFile)?.items.length)) store.setHistoryLoading(true)
     focusSessionSync(options!.sessionId!, options!.sessionFile!)
   } else if (options?.preferHome) {
     enterBlankSession('pending-project')
@@ -207,8 +208,30 @@ export async function switchSessionInPlace(sessionId: string, sessionFile?: stri
     sessionFilesEqual(store.historySessionFile, file) &&
     !isSubagentSessionPreview(store.subagentSessionGroup, file)
   ) {
-    store.markSessionViewed(file)
-    return
+    const view = getSessionView(file)
+    const runtimeRunning = Object.entries(store.sessionRuntimeRunning ?? {}).some(
+      ([key, running]) => running && sessionFilesEqual(key, file),
+    )
+    const workerRunning =
+      store.workerLiveSnapshot.status === 'running' &&
+      sessionFilesEqual(store.workerLiveSnapshot.sessionFile, file)
+    const live =
+      view?.runUI === 'running' ||
+      view?.streamingAssistantId != null ||
+      view?.optimisticPendingUserText != null ||
+      view?.agentTurnBootstrapping === true ||
+      runtimeRunning ||
+      workerRunning
+    const loadFailed = !!store.historyLoadError || view?.phase === 'error'
+    // A previously failed, cancelled, or evicted current session has no usable rows yet:
+    // clicking it again must rehydrate instead of silently returning to an empty view.
+    const loaded = view?.phase === 'ready' || view?.phase === 'cached'
+    if (!live && !isSessionHydrating(file) && (loadFailed || !loaded)) {
+      // Fall through to the normal switch/hydrate path below.
+    } else {
+      store.markSessionViewed(file)
+      return
+    }
   }
 
   const navToken = beginSessionNavigation()
@@ -222,9 +245,7 @@ export async function switchSessionInPlace(sessionId: string, sessionFile?: stri
 
   // focusSessionSync below re-points the view synchronously; clearing here would wipe the
   // leaving session's own state (its in-flight turn markers), not just the display.
-  store.setHistoryLoading(true)
-
-  // Immediate paint: cache hit → timeline; cold → skeleton (never blank empty-chat).
+  // It also owns historyLoading: cache hit → false, cold → skeleton true (no transient true→false).
   focusSessionSync(sessionId, file)
 
   await openSessionIntoWorker(sessionId, file, navToken, { workerReady: true })

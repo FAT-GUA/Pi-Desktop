@@ -145,7 +145,7 @@ export function PromptsSettingsPanel({ active = true }: { active?: boolean }) {
                             <div className="flex items-center gap-1.5">
                               <span className="text-base font-medium">{display.name}</span>
                               {p.inSystemContext ? (
-                                <span className="shrink-0 rounded bg-brand/12 px-1 py-0.5 text-2xs text-brand">
+                                <span className="shrink-0 rounded bg-[color-mix(in_srgb,var(--brand)_12%,transparent)] px-1 py-0.5 text-2xs text-brand">
                                   {t('settings:prompts.perTurnSystem')}
                                 </span>
                               ) : null}

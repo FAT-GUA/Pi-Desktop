@@ -4,7 +4,7 @@ import { isAbsoluteLocalPath } from './file-kind'
 import { MarkdownLink } from './markdown-link'
 
 /** A detected path rendered as a file link: the file name for an absolute path, the path as written otherwise. */
-export function FilePathLink({ path, baseDirectory, className }: { path: string; baseDirectory?: string; className?: string }) {
+export function FilePathLink({ path, baseDirectory, candidateRoots, className }: { path: string; baseDirectory?: string; candidateRoots?: string[]; className?: string }) {
   const { t } = useTranslation()
   const bare = path.replace(/:\d+(?::\d+)?$/, '')
   const label = isAbsoluteLocalPath(bare) ? bare.split(/[/\\]/).pop() || bare : bare
@@ -12,6 +12,7 @@ export function FilePathLink({ path, baseDirectory, className }: { path: string;
     <MarkdownLink
       href={path}
       baseDirectory={baseDirectory}
+      candidateRoots={candidateRoots}
       data-pi-slot="timeline-file-link"
       aria-label={t('timeline:link.fileLabel', { name: label })}
       className={cn('text-primary hover:underline', className)}

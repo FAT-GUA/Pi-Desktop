@@ -419,7 +419,9 @@ describe('ModelsSettingsPanel', () => {
     ['API Key', 'key-vendor', 'oauth-vendor', 'Add', 'api_key'],
   ])('offers only unconfigured %s providers alongside the custom form', async (category, id, other, action, authType) => {
     render(<ModelsSettingsPanel />)
-    fireEvent.click(await screen.findByTestId('open-add-provider-btn'))
+    const openAddProvider = await screen.findByTestId('open-add-provider-btn')
+    expect(openAddProvider).toHaveClass('settings-btn-primary')
+    fireEvent.click(openAddProvider)
     const dialog = within(screen.getByRole('dialog'))
     expect(dialog.getByRole('button', { name: 'Custom' })).toBeInTheDocument()
     expect(dialog.getByTestId('new-provider-key-input')).toBeInTheDocument()

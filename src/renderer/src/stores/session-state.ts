@@ -19,6 +19,8 @@ export interface SessionState {
   streamingAssistantId: string | null
   historyTotalCount: number
   historyLoadedCount: number
+  /** Retryable hydrate failure for this session; null once a load succeeds. */
+  historyLoadError: string | null
   olderUserAnchors?: TimelineUserAnchor[]
   runState: RunState
   workerLiveSnapshot: WorkerLiveSnapshot
@@ -42,6 +44,7 @@ export const SESSION_FIELDS: readonly SessionField[] = [
   'streamingAssistantId',
   'historyTotalCount',
   'historyLoadedCount',
+  'historyLoadError',
   'olderUserAnchors',
   'runState',
   'workerLiveSnapshot',
@@ -67,6 +70,7 @@ export const KEYED_SESSION_FIELDS: ReadonlySet<SessionField> = new Set<SessionFi
   'streamingAssistantId',
   'historyTotalCount',
   'historyLoadedCount',
+  'historyLoadError',
   'olderUserAnchors',
   // Run state: a switch shows the target session's own run, never the previous one's.
   'runState',
@@ -92,6 +96,7 @@ export function emptySessionState(key: string): SessionState {
     streamingAssistantId: null,
     historyTotalCount: 0,
     historyLoadedCount: 0,
+    historyLoadError: null,
     runState: IDLE_RUN,
     workerLiveSnapshot: { sessionId: null, sessionFile: null, status: 'idle' },
     optimisticPendingUserText: null,

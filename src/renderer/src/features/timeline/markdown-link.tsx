@@ -49,10 +49,13 @@ function previewText(value?: string): string | undefined {
   return textarea.value
 }
 
-export function MarkdownLink({ href, children, baseDirectory, ...props }: ComponentPropsWithoutRef<'a'> & { baseDirectory?: string }) {
+export function MarkdownLink({ href, children, baseDirectory, candidateRoots, ...props }: ComponentPropsWithoutRef<'a'> & { baseDirectory?: string; candidateRoots?: string[] }) {
   const { t } = useTranslation()
   const workspaceRoot = useUIStore((store) => store.currentWorkspace)
   const filePath = href ? localFilePathFromHref(href, baseDirectory ?? workspaceRoot) : null
+  // Keep relative destinations unexpanded so mentioned/base directories can be tried first.
+  const rawFilePath = href ? localFilePathFromHref(href) : null
+  const fileOptions = { baseDir: baseDirectory, candidateRoots }
   const previewId = useId()
   const anchor = useRef<HTMLAnchorElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -143,12 +146,14 @@ export function MarkdownLink({ href, children, baseDirectory, ...props }: Compon
   const openFile = async (external = false) => {
     close()
     restoreFocus()
-    if (filePath) await openTimelineFile(filePath, localFileLineFromHref(href ?? ''), external)
+    const target = rawFilePath ?? filePath
+    if (target) await openTimelineFile(target, localFileLineFromHref(href ?? ''), external, fileOptions)
   }
   const revealFile = async () => {
     close()
     restoreFocus()
-    if (filePath) await revealTimelineFile(filePath)
+    const target = rawFilePath ?? filePath
+    if (target) await revealTimelineFile(target, fileOptions)
   }
   const activate = (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault()

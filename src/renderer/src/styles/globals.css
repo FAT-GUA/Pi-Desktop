@@ -1512,7 +1512,7 @@
   }
   .dark .row-hover:hover,
   .dark .sidebar-project-hit:hover,
-  .dark .chrome-icon-btn:hover {
+  :where(.dark) .chrome-icon-btn:hover {
     background-color: var(--bg-hover);
   }
   .dark .nav-row .sidebar-project-hit:hover {
@@ -2197,6 +2197,18 @@
     .timeline-settle-veil { transition: none; }
     .timeline-settle-line { animation: none; }
   }
+  /* Cold-open loader handoff: fade the message content itself in once (no second skeleton). */
+  /* Opacity only: any transform here shifts content (and bottom-pinned scroll) at the handoff. */
+  @keyframes timeline-content-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  .timeline-content-fade-in {
+    animation: timeline-content-fade-in 80ms ease-out both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .timeline-content-fade-in { animation: none; }
+  }
 
   /* Inline streaming caret attached to the trailing prose line (zero extra vertical height / zero collapse jump). */
   .prose-chat-streaming > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
@@ -2411,6 +2423,20 @@
   }
   .settings-chip:active {
     transform: scale(0.97);
+  }
+  .settings-chip.settings-btn-primary {
+    transition:
+      background-color var(--motion-fast) ease,
+      transform var(--motion-fast) ease,
+      box-shadow var(--motion-fast) ease,
+      opacity var(--motion-fast) ease;
+  }
+  .settings-chip.settings-btn-primary:not(:disabled):hover {
+    background-color: hsl(var(--primary) / 0.9);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--foreground) 12%, transparent);
+  }
+  .settings-chip.settings-btn-primary:not(:disabled):active {
+    transform: scale(0.96);
   }
   .settings-catalog-shell {
     transition: border-color var(--motion-fast) ease;

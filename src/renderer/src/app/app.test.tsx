@@ -45,8 +45,8 @@ vi.mock('@renderer/features/split/split-view', () => ({
 vi.mock('@renderer/features/timeline/timeline', () => ({
   Timeline: () => <div data-testid="timeline" />,
 }))
-vi.mock('@renderer/components/app/project-home-view', () => ({
-  ProjectHomeView: () => <div data-testid="project-home-view" />,
+vi.mock('@renderer/features/usage/home-usage-overview', () => ({
+  HomeUsageOverview: () => <div data-testid="home-usage-overview" />,
 }))
 vi.mock('@renderer/features/composer/composer', () => ({
   Composer: () => <div data-testid="composer" />,
@@ -151,6 +151,10 @@ function resetStore(overrides: Record<string, unknown> = {}) {
     ephemeralSandboxDraft: false,
     pendingNewSessionPlaceholder: false,
     historyLoading: false,
+    optimisticPendingUserText: null,
+    streamingAssistantId: null,
+    runState: { status: 'idle', toolCount: 0, errorCount: 0 },
+    agentTurnBootstrapping: false,
     sessions: [],
     sessionsWorkspace: null,
     recentProjects: [],
@@ -174,19 +178,66 @@ describe('App main view home vs Timeline routing', () => {
     cleanup()
   })
 
-  it('renders Timeline for an ephemeral standalone draft instead of ProjectHomeView', async () => {
+  it('renders ProjectHomeView and the usage overview for a clean ephemeral standalone draft', async () => {
     resetStore({
       ephemeralSandboxDraft: true,
       currentSessionId: '__ephemeral_draft__',
       currentWorkspace: null,
+      historySessionFile: null,
       timelineItems: [],
+      historyLoading: false,
+      runState: { status: 'idle', toolCount: 0, errorCount: 0 },
+      optimisticPendingUserText: null,
+      streamingAssistantId: null,
+      agentTurnBootstrapping: false,
+    })
+    render(<App />)
+
+    expect(await screen.findByTestId('home-usage-overview')).toBeInTheDocument()
+    expect(document.querySelector('.project-home-view')).toBeInTheDocument()
+    expect(screen.queryByTestId('timeline')).toBeNull()
+    expect(screen.getByTestId('composer-dock')).toHaveAttribute('data-hero', 'true')
+    expect(screen.queryByTestId('timeline-scrubber')).toBeNull()
+  })
+
+  it.each([
+    ['optimistic pending user text', { optimisticPendingUserText: 'hello' }],
+    ['streaming assistant', { streamingAssistantId: 'opt-asst-1' }],
+    ['non-idle run state', { runState: { status: 'running', toolCount: 0, errorCount: 0 } }],
+    ['agent turn bootstrapping', { agentTurnBootstrapping: true }],
+    ['history loading', { historyLoading: true }],
+  ])('renders Timeline while the first ephemeral message is active (%s)', (_label, overrides) => {
+    resetStore({
+      ephemeralSandboxDraft: true,
+      currentSessionId: '__ephemeral_draft__',
+      currentWorkspace: null,
+      historySessionFile: null,
+      timelineItems: [],
+      ...overrides,
     })
     render(<App />)
 
     expect(screen.getByTestId('timeline')).toBeInTheDocument()
-    expect(screen.queryByTestId('project-home-view')).toBeNull()
+    expect(screen.queryByTestId('home-usage-overview')).toBeNull()
+    expect(document.querySelector('.project-home-view')).toBeNull()
     expect(screen.getByTestId('composer-dock')).toHaveAttribute('data-hero', 'false')
     expect(screen.getByTestId('timeline-scrubber')).toBeInTheDocument()
+  })
+
+  it('keeps Timeline for an existing non-empty project session', async () => {
+    resetStore({
+      currentWorkspace: '/proj',
+      currentSessionId: 'session-1',
+      historySessionFile: '/sessions/session-1.jsonl',
+      timelineItems: [{ id: 'm1', type: 'user-message', text: 'hi', timestamp: 1 }],
+      historyLoading: false,
+    })
+    render(<App />)
+
+    expect(screen.getByTestId('timeline')).toBeInTheDocument()
+    expect(screen.queryByTestId('home-usage-overview')).toBeNull()
+    expect(document.querySelector('.project-home-view')).toBeNull()
+    expect(screen.getByTestId('composer-dock')).toHaveAttribute('data-hero', 'false')
   })
 
   it('renders Timeline for a project new-session draft with the docked composer', async () => {
@@ -199,7 +250,8 @@ describe('App main view home vs Timeline routing', () => {
     render(<App />)
 
     expect(screen.getByTestId('timeline')).toBeInTheDocument()
-    expect(screen.queryByTestId('project-home-view')).toBeNull()
+    expect(screen.queryByTestId('home-usage-overview')).toBeNull()
+    expect(document.querySelector('.project-home-view')).toBeNull()
     expect(screen.getByTestId('composer-dock')).toHaveAttribute('data-hero', 'false')
   })
 
@@ -212,7 +264,8 @@ describe('App main view home vs Timeline routing', () => {
     })
     rerender(<App />)
 
-    expect(await screen.findByTestId('project-home-view')).toBeInTheDocument()
+    expect(await screen.findByTestId('home-usage-overview')).toBeInTheDocument()
+    expect(document.querySelector('.project-home-view')).toBeInTheDocument()
     expect(screen.queryByTestId('timeline')).toBeNull()
     expect(screen.getByTestId('composer-dock')).toHaveAttribute('data-hero', 'true')
     expect(screen.queryByTestId('timeline-scrubber')).toBeNull()

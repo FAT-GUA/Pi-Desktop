@@ -266,7 +266,7 @@ export function PiPackagesSection({ workspaceId, onChanged }: { workspaceId: str
                 <button
                   type="button"
                   // Quiet until hovered; red once it is asking to confirm.
-                  className={cn(btnCompact, confirming ? 'bg-destructive/10 text-destructive ring-1 ring-destructive/40' : 'hover:bg-destructive/10 hover:text-destructive')}
+                  className={cn(btnCompact, confirming ? 'bg-destructive/10 text-destructive ring-1 ring-destructive/40' : 'hover:!bg-destructive/10 hover:!text-destructive')}
                   disabled={anyBusy}
                   onClick={() => remove(pkg)}
                   onBlur={() => setConfirmRemove((cur) => (cur === key ? null : cur))}

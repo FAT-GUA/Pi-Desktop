@@ -40,7 +40,10 @@ export async function reloadCurrentSessionData(): Promise<{ ok: boolean; error?:
   try {
     const hist = await loadSessionHistoryWithRetry(sessionFile, { bindPending: false, alignWorkerOnRetry: false })
     if (!stillCurrent()) return { ok: true }
-    if (hist.error) return { ok: false, error: hist.error }
+    if (hist.error) {
+      useUIStore.setState({ historyLoadError: hist.error || 'session history load failed' })
+      return { ok: false, error: hist.error }
+    }
     flushAllStreamPendingSync()
     const before = useUIStore.getState()
     const prevLoaded = before.historyLoadedCount
@@ -59,6 +62,7 @@ export async function reloadCurrentSessionData(): Promise<{ ok: boolean; error?:
       ? Math.min(totalCount, Math.max(diskCount, prevLoaded + Math.max(0, totalCount - prevTotal)))
       : diskCount
     useUIStore.getState().setHistoryMeta(totalCount, nextLoaded, sessionFile, hist.olderUserAnchors)
+    useUIStore.setState({ historyLoadError: null })
     bumpSessionHydrateEpoch(sessionFile)
     captureVisibleLiveSessionTimeline()
     await applyComposerDisplayMeta(sessionMeta)
@@ -69,7 +73,9 @@ export async function reloadCurrentSessionData(): Promise<{ ok: boolean; error?:
     return { ok: true }
   } catch (e: unknown) {
     console.error('[reloadCurrentSessionData]', e)
-    return { ok: false, error: (e instanceof Error ? e.message : String(e)) || i18n.t('common:sessionReload.failed') }
+    const message = (e instanceof Error ? e.message : String(e)) || i18n.t('common:sessionReload.failed')
+    if (stillCurrent()) useUIStore.setState({ historyLoadError: message })
+    return { ok: false, error: message }
   } finally {
     if (stillCurrent()) useUIStore.getState().setHistoryLoading(false)
   }

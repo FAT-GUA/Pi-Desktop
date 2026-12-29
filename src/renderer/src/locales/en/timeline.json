@@ -65,6 +65,8 @@
   "retryFailed": "Retry failed",
   "runError": "Error",
   "historyIncomplete": "History incomplete",
+  "historyLoadFailed": "Could not load this session",
+  "historyLoadFailedHint": "The conversation history failed to load. Reload, or click the session again.",
   "historyIncompleteHint": "About {{count}} records, timeline empty. Refresh or switch session.",
   "newChat": "New chat",
   "firstMessageHint": "Type your first message below",

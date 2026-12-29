@@ -111,6 +111,7 @@ export const useUIStore = create<UIState>()(
     }),
   historyTotalCount: 0,
   historyLoadedCount: 0,
+  historyLoadError: null,
   historySessionFile: null,
   historyLoading: false,
   setHistoryMeta: (total, loaded, sessionFile, olderUserAnchors) => {

@@ -235,6 +235,8 @@ describe('Zero-pollution model channel presets, creation & rename', () => {
     const keyInput = screen.getByTestId('new-provider-key-input')
     const urlInput = screen.getByTestId('new-provider-baseurl-input')
     const confirm = screen.getByTestId('confirm-add-provider-btn')
+    expect(confirm).toHaveClass('settings-btn-primary')
+    expect(confirm).not.toHaveClass('hover:opacity-92')
     const footer = screen.getByTestId('provider-add-footer')
 
     await waitFor(() => expect(keyInput).toHaveFocus())

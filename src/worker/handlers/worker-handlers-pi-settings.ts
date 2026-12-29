@@ -7,6 +7,19 @@ import { piSettingsSnapshot, refreshSettingsManager } from '../pi-settings-snaps
 import { widenHttpConnectTimeout } from '../worker-http-connect.js'
 import { st } from '../worker-runtime.js'
 
+type GlobalSettingsReader = { getGlobalSettings?: () => Record<string, unknown> }
+
+/** Rebuild the worker dispatcher from the latest saved network settings; needs a loaded SDK. */
+function applyWorkerNetworkConfig(timeoutMs: unknown, proxyUrl: unknown): void {
+  if (!st.sdk) return
+  try {
+    const entry = st.activeSdkPath ? preferUnpackedAsarPath(st.activeSdkPath) : resolveBuiltinSdkEntry()
+    widenHttpConnectTimeout(entry, timeoutMs, proxyUrl)
+  } catch (e: unknown) {
+    console.warn('[Worker] Could not apply the HTTP connect timeout:', errorMessage(e))
+  }
+}
+
 export async function handleGetpisettings(msg: WorkerIncomingMessage, reply: WorkerReply): Promise<void> {
         try {
           if (!st.sdk) {
@@ -30,6 +43,8 @@ export async function handleSetpisettings(msg: WorkerIncomingMessage, reply: Wor
             ?? st.sdk!.SettingsManager.create(st.currentCwd || process.cwd(), st.sdk!.getAgentDir())
           const patch = msg.patch || {}
           await applyPiSettingsPatch(sm, patch)
+          const globalCfg = (sm as unknown as GlobalSettingsReader).getGlobalSettings?.()
+          applyWorkerNetworkConfig(globalCfg?.httpConnectTimeoutMs, globalCfg?.httpProxy)
           reply({ type: 'setPiSettings-done', ok: true })
         } catch (e: unknown) {
           reply({ type: 'error', error: `setPiSettings failed: ${errorMessage(e)}` })
@@ -42,8 +57,9 @@ export async function handleApplyhttpconnecttimeout(msg: WorkerIncomingMessage, 
   // A worker still loading its SDK reads the saved value at the end of init.
   if (st.sdk) {
     try {
-      const entry = st.activeSdkPath ? preferUnpackedAsarPath(st.activeSdkPath) : resolveBuiltinSdkEntry()
-      widenHttpConnectTimeout(entry, msg.timeoutMs)
+      const globalCfg = (st.session?.settingsManager as GlobalSettingsReader | undefined)?.getGlobalSettings?.()
+      const proxyUrl = typeof msg.httpProxy === 'string' ? msg.httpProxy : globalCfg?.httpProxy
+      applyWorkerNetworkConfig(msg.timeoutMs, proxyUrl)
     } catch (e: unknown) {
       console.warn('[Worker] Could not apply the HTTP connect timeout:', errorMessage(e))
     }

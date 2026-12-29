@@ -32,6 +32,18 @@ function openUrl(url: string): void {
   if (/^https?:\/\//i.test(url)) void ipcClient.invoke('shell.openExternal', { url })
 }
 
+const AUTH_NEXT_MAX_RETRIES = 2
+const AUTH_NEXT_RETRY_DELAY_MS = 150
+
+function errorText(error: unknown): string {
+  if (error instanceof Error) return error.message
+  return String(error ?? '')
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 function EventLine({ event }: { event: LoginEvent }) {
   const { t } = useTranslation()
   if (event.type === 'auth_url') {
@@ -132,11 +144,13 @@ export function ProviderAuthDialog({ providerId, authType, onClose }: { provider
   const [error, setError] = useState<string | null>(null)
   const [flow, setFlow] = useState<{ loginId: string; provider: string; events: LoginEvent[]; prompt: Step | null } | null>(null)
   const liveRef = useRef<string | null>(null)
+  const mountedRef = useRef(true)
   const autoStartedRef = useRef(false)
   const activeProviderIdRef = useRef<string | null>(null)
 
   const load = useCallback(async () => {
     const res = await ipcClient.invoke('auth.providers').catch((e: unknown) => ({ ok: false, error: String(e) }))
+    if (!mountedRef.current) return
     if (!res?.ok) {
       setError(res?.error === 'WSL_UNSUPPORTED' ? t('composer:cli.auth.wsl') : res?.error || '')
       setRows([])
@@ -148,16 +162,68 @@ export function ProviderAuthDialog({ providerId, authType, onClose }: { provider
   useEffect(() => {
     void load()
     return () => {
-      if (liveRef.current) void ipcClient.invoke('auth.cancel', { loginId: liveRef.current })
+      if (liveRef.current) void ipcClient.invoke('auth.cancel', { loginId: liveRef.current }).catch(() => undefined)
     }
   }, [load])
 
+  useEffect(
+    () => () => {
+      mountedRef.current = false
+      liveRef.current = null
+    },
+    [],
+  )
+
   const pump = useCallback(
     async (loginId: string, provider: string) => {
-      while (liveRef.current === loginId) {
-        const res = await ipcClient.invoke('auth.next', { loginId }).catch(() => null)
-        const step = res?.step as Step | undefined
-        if (!step || liveRef.current !== loginId) return
+      const isLive = () => mountedRef.current && liveRef.current === loginId
+      const fail = (description: string) => {
+        if (!isLive()) return
+        liveRef.current = null
+        setFlow(null)
+        toast.error(t('composer:cli.auth.loginFailed'), { description })
+        if (providerId) setError(description)
+        void ipcClient.invoke('auth.cancel', { loginId }).catch(() => undefined)
+        void load()
+      }
+
+      while (isLive()) {
+        let res: { ok?: boolean; error?: unknown; step?: Step } | undefined
+        let lastError = ''
+        let step: Step | undefined
+        for (let retry = 0; ; retry++) {
+          try {
+            res = (await ipcClient.invoke('auth.next', { loginId })) as typeof res
+            lastError = ''
+          } catch (e: unknown) {
+            res = undefined
+            lastError = errorText(e)
+          }
+          if (!isLive()) return
+          const envelopeFailed =
+            res?.ok === false ||
+            (res?.error !== undefined && res?.error !== null && String(res.error).trim() !== '')
+          if (envelopeFailed) {
+            const description =
+              (res?.error !== undefined && res?.error !== null && String(res.error).trim()) ||
+              lastError ||
+              t('composer:cli.auth.loginFailed')
+            fail(description)
+            return
+          }
+          if (res?.step) {
+            step = res.step
+            break
+          }
+          const description = lastError || 'auth.next returned no step'
+          if (retry >= AUTH_NEXT_MAX_RETRIES) {
+            fail(description)
+            return
+          }
+          await sleep(AUTH_NEXT_RETRY_DELAY_MS)
+          if (!isLive()) return
+        }
+        if (!step) return
         if (step.kind === 'idle') continue
         if (step.kind === 'event') {
           setFlow((f) => (f && f.loginId === loginId ? { ...f, events: [...f.events, step.event] } : f))

@@ -29,6 +29,7 @@ function baseMirror() {
     streamingAssistantId: s.streamingAssistantId,
     historyTotalCount: 0,
     historyLoadedCount: 0,
+    historyLoadError: s.historyLoadError,
     runState: s.runState,
     workerLiveSnapshot: s.workerLiveSnapshot,
     optimisticPendingUserText: null as string | null,
@@ -140,5 +141,27 @@ describe('useUIStore session mirror', () => {
 
   it('selects an empty frozen state when no session entry exists', () => {
     expect(selectViewSession({ sessionStates: {}, viewSessionKey: 'missing' })).toBe(EMPTY_SESSION_STATE)
+  })
+
+  it('setSessionRunState skips identical run state and keeps defaults in sync without replacing the entry', () => {
+    useUIStore.setState({ historySessionFile: 'C:/w/a.jsonl', currentSessionId: 'a' })
+    useUIStore.getState().setSessionRunState('C:/w/a.jsonl', { model: 'openai/gpt', thinkingLevel: 'high' })
+    const entryAfterChange = selectViewSession(useUIStore.getState())
+    expect(entryAfterChange.runState).toMatchObject({ model: 'openai/gpt', thinkingLevel: 'high' })
+
+    let commits = 0
+    const unsubscribe = useUIStore.subscribe(() => {
+      commits += 1
+    })
+    useUIStore.getState().setSessionRunState('C:/w/a.jsonl', { model: 'openai/gpt', thinkingLevel: 'high' })
+    unsubscribe()
+    expect(commits).toBe(0)
+    expect(selectViewSession(useUIStore.getState())).toBe(entryAfterChange)
+
+    useUIStore.setState({ lastModel: 'other/model', lastThinking: 'low' })
+    useUIStore.getState().setSessionRunState('C:/w/a.jsonl', { model: 'openai/gpt', thinkingLevel: 'high' })
+    expect(selectViewSession(useUIStore.getState())).toBe(entryAfterChange)
+    expect(useUIStore.getState().lastModel).toBe('openai/gpt')
+    expect(useUIStore.getState().lastThinking).toBe('high')
   })
 })

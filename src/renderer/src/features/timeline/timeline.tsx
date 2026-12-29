@@ -47,11 +47,13 @@ import {
   TIMELINE_STREAM_TAIL_PAD_PX,
   cancelScheduledTimelineScrollToBottom,
   scheduleTimelineScrollToBottom,
+  scrollTimelineToBottom,
   useTimelineLiveFollow,
 } from './timeline-follow-scroll'
 import { useSessionChrome } from '@renderer/lib/session-chrome'
 import { useExtensionUIStore } from '@renderer/stores/extension-ui-store'
 import {
+  cancelTimelineBottomAnchor,
   requestTimelineBottomAnchor,
   useTimelineBottomAnchorController,
 } from './timeline-bottom-anchor'
@@ -74,8 +76,6 @@ import { pickAutoExpandedToolIds } from './timeline-tool-expand-policy'
 import { groupDisplayBlocksByTurn } from './timeline-turn-groups'
 import { TurnActivityBlock } from './turn-activity-block'
 import { findSettledTurnPromptId, scrollTimelinePromptIntoView } from './timeline-turn-completion'
-import { TimelineSettleVeil, type TimelineSettlePhase } from './timeline-settle-veil'
-import { createTimelineSettleState, reduceTimelineSettle, TIMELINE_VEIL_FADE_MS } from './timeline-settle'
 import { shouldShowTimelineHonestyBanner } from '@renderer/lib/timeline-honesty'
 import { reloadCurrentSessionData } from '@renderer/lib/reload-current-session-data'
 import { EmptyState } from '@renderer/components/ui/empty-state'
@@ -85,6 +85,9 @@ import { UserMessageBubble } from './user-message-content'
 import { TimelineSelectionToolbar } from './timeline-selection-toolbar'
 
 const MarkdownView = lazy(() => import('./markdown-view'))
+
+/** Opacity-only entry fade applied on the content column's first rendered frame. */
+export const TIMELINE_CONTENT_ENTER_MS = 80
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() =>
@@ -617,6 +620,7 @@ export function Timeline() {
   const isEphemeralEmpty = ephemeralDraft && !currentWorkspace
   const historyTotalCount = useUIStore((s) => s.historyTotalCount)
   const historyLoadedCount = useUIStore((s) => s.historyLoadedCount)
+  const historyLoadError = useUIStore((s) => s.historyLoadError)
   const historySessionFile = useUIStore((s) => s.historySessionFile)
   const readOnlySubagentPreview = useUIStore((s) =>
     isSubagentSessionPreview(s.subagentSessionGroup, s.historySessionFile),
@@ -674,10 +678,26 @@ export function Timeline() {
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
 
-  // Long-session settle veil: keep the first painted transcript covered until
-  // markdown/code blocks stop changing scroll geometry, then fade out.
-  const [settlePhase, setSettlePhase] = useState<TimelineSettlePhase>('off')
-  const settledSessionRef = useRef<string | null>(null)
+  /**
+   * Session-entry bottom anchor: every switch into a (historical) session opens at the
+   * latest content. Armed on session change / initial mount, cleared by any real user
+   * scroll intent or an explicit message-view jump (which owns the viewport itself).
+   */
+  const sessionEntryBottomPendingRef = useRef(false)
+  const explicitViewJumpRef = useRef(false)
+  const clearSessionEntryBottom = useCallback(() => {
+    sessionEntryBottomPendingRef.current = false
+  }, [])
+  const armSessionEntryBottom = useCallback(() => {
+    sessionEntryBottomPendingRef.current = true
+  }, [])
+  const pendingAnchorRef = useRef<ViewportScrollAnchor | null>(null)
+  const settleGuardCleanupRef = useRef<(() => void) | null>(null)
+  const clearSettleGuard = useCallback(() => {
+    settleGuardCleanupRef.current?.()
+    settleGuardCleanupRef.current = null
+  }, [])
+
   const canQuote = useUIStore((s) => {
     const canCompose = !!s.currentWorkspace || s.ephemeralSandboxDraft
     if (!canCompose) return false
@@ -723,9 +743,17 @@ export function Timeline() {
       agentRunning,
       liveTurnActive: isSessionTurnLive,
       autoPinPausedRef: completionPinPausedRef,
+      sessionKey: historySessionFile ?? null,
+      suppressSessionDetachRef: sessionEntryBottomPendingRef,
     },
   )
-  useTimelineBottomAnchorController(scrollRef, followLiveRef, historySessionFile)
+  const sessionReadyKey = `${historySessionFile ?? ''}:${historyLoading ? 1 : 0}:${items.length > 0 ? 1 : 0}:${historyTotalCount > 0 ? 1 : 0}`
+  useTimelineBottomAnchorController(scrollRef, followLiveRef, historySessionFile, {
+    contentRef,
+    sessionReadyKey,
+    blockSessionAnchorRef: explicitViewJumpRef,
+    autoPinPausedRef: completionPinPausedRef,
+  })
 
   // Turn-completion reading position: when a reply the reader was following
   // finishes, bring its prompt to the top so the answer reads from the start.
@@ -842,10 +870,11 @@ export function Timeline() {
   useEffect(() => {
     const wasLoading = prevHistoryLoadingRef.current
     prevHistoryLoadingRef.current = historyLoading
-    if (wasLoading && !historyLoading && historySessionFile) {
+    if (wasLoading && !historyLoading && historySessionFile && !explicitViewJumpRef.current) {
+      armSessionEntryBottom()
       requestTimelineBottomAnchor('session-enter')
     }
-  }, [historyLoading, historySessionFile])
+  }, [historyLoading, historySessionFile, armSessionEntryBottom])
 
   // View-jump listener: the tree side only dispatches an entry id; reveal logic
   // lives here because the viewport (renderCount / scrollRef / items) is local.
@@ -859,14 +888,17 @@ export function Timeline() {
       viewSeqRef.current += 1
       viewLandedRef.current = null
       viewTailSnapshotRef.current = useUIStore.getState().timelineItems.at(-1) ?? null
-      // A view jump is a navigation away from the leaf: detach live-follow so the
-      // follow controller never pins the viewport back to the bottom after the reveal.
+      // A view jump is a navigation away from the leaf: detach live-follow and cancel
+      // any session-entry bottom anchor so the reveal target is not pulled back down.
+      explicitViewJumpRef.current = true
+      clearSessionEntryBottom()
+      cancelTimelineBottomAnchor()
       followLiveRef.current = false
       setViewTarget(entryId)
     }
     window.addEventListener(TIMELINE_VIEW_ENTRY_EVENT, onViewEntry)
     return () => window.removeEventListener(TIMELINE_VIEW_ENTRY_EVENT, onViewEntry)
-  }, [followLiveRef])
+  }, [followLiveRef, clearSessionEntryBottom])
 
   // Reveal a pending view target: scroll when rendered, expand the virtual
   // window when loaded, or fetch a bounded read-only chunk when not loaded.
@@ -881,6 +913,8 @@ export function Timeline() {
       const row = el.querySelector(`[data-session-entry-id="${escaped}"]`)
       if (row) {
         followLiveRef.current = false
+        pendingAnchorRef.current = null
+        clearSettleGuard()
         row.scrollIntoView(VIEW_JUMP_SCROLL)
         window.dispatchEvent(new Event('timeline-scroll'))
         viewSeqRef.current += 1
@@ -909,6 +943,8 @@ export function Timeline() {
         : null
       if (anchor) {
         followLiveRef.current = false
+        pendingAnchorRef.current = null
+        clearSettleGuard()
         anchor.scrollIntoView(VIEW_JUMP_SCROLL)
         window.dispatchEvent(new Event('timeline-scroll'))
         viewSeqRef.current += 1
@@ -947,6 +983,22 @@ export function Timeline() {
         })
     }
   }, [viewTarget, renderCount, items, historySessionFile])
+
+  // Keeping the landed view-jump target stable while the window grows (older rows are
+  // prepended above it) — the default bottom anchor must not win over an explicit jump.
+  useLayoutEffect(() => {
+    const landed = viewLandedRef.current
+    if (!landed || !explicitViewJumpRef.current) return
+    if (viewSeqRef.current !== landed.seq) return
+    const el = scrollRef.current
+    if (!el) return
+    const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(landed.entryId) : landed.entryId
+    const row = el.querySelector(`[data-session-entry-id="${escaped}"]`)
+    if (!row) return
+    pendingAnchorRef.current = null
+    clearSettleGuard()
+    row.scrollIntoView(VIEW_JUMP_SCROLL)
+  }, [renderCount, visibleItems.length, historySessionFile, clearSettleGuard])
 
   // Self-heal: a view jump that already landed must survive a store replacement
   // that drops its target (late hydrate bind, focus re-bind, …). When the landed
@@ -994,9 +1046,17 @@ export function Timeline() {
     const onWheel = (e: WheelEvent) => {
       if (e.deltaY !== 0) {
         onUserScrollIntent(e.deltaY)
-        // A manual upward scroll cancels any pending completion jump as well.
-        if (e.deltaY < 0) clearPendingCompletion()
-        // A pending view jump yields to the user's own scroll.
+        // A manual upward scroll cancels any pending completion jump / session-entry bottom.
+        if (e.deltaY < 0) {
+          clearPendingCompletion()
+          clearSessionEntryBottom()
+        }
+        // A pending/landed view jump yields to the user's own scroll.
+        if (explicitViewJumpRef.current) {
+          explicitViewJumpRef.current = false
+          pendingAnchorRef.current = null
+          clearSettleGuard()
+        }
         viewSeqRef.current += 1
         viewLandedRef.current = null
         setViewTarget(null)
@@ -1023,59 +1083,8 @@ export function Timeline() {
       el.removeEventListener('keydown', onGesture)
       ro.disconnect()
     }
-  }, [hasWorkspace, onUserScrollIntent, noteUserScroll, clearPendingCompletion, historySessionFile, scrollNode])
+  }, [hasWorkspace, onUserScrollIntent, noteUserScroll, clearPendingCompletion, clearSessionEntryBottom, clearSettleGuard, historySessionFile, scrollNode])
 
-  useEffect(() => {
-    if (!historySessionFile || historyLoading || items.length === 0) {
-      setSettlePhase('off')
-      return
-    }
-    if (settledSessionRef.current === historySessionFile) return
-    setSettlePhase('covering')
-  }, [historySessionFile, historyLoading, items.length])
-
-  useEffect(() => {
-    if (settlePhase !== 'covering') return
-    const el = scrollRef.current
-    if (!el) {
-      setSettlePhase('off')
-      return
-    }
-    let state = createTimelineSettleState(performance.now())
-    let raf = 0
-    const sample = (now: number) => {
-      const step = reduceTimelineSettle(
-        state,
-        { scrollHeight: el.scrollHeight, clientHeight: el.clientHeight },
-        now,
-      )
-      state = step.state
-      if (step.settled) {
-        setSettlePhase('leaving')
-        return
-      }
-      raf = requestAnimationFrame(sample)
-    }
-    raf = requestAnimationFrame(sample)
-    return () => cancelAnimationFrame(raf)
-  }, [settlePhase, historySessionFile])
-
-  useEffect(() => {
-    if (settlePhase !== 'leaving') return
-    const timer = window.setTimeout(() => {
-      settledSessionRef.current = historySessionFile
-      setSettlePhase('off')
-    }, TIMELINE_VEIL_FADE_MS)
-    return () => window.clearTimeout(timer)
-  }, [settlePhase, historySessionFile])
-
-  useEffect(() => {
-    settledSessionRef.current = null
-    setSettlePhase('off')
-  }, [historySessionFile])
-
-  const pendingAnchorRef = useRef<ViewportScrollAnchor | null>(null)
-  const settleGuardCleanupRef = useRef<(() => void) | null>(null)
   const renderCountRef = useRef(renderCount)
   renderCountRef.current = renderCount
   const windowTurnsRef = useRef(windowTurns)
@@ -1083,11 +1092,6 @@ export function Timeline() {
 
   const [fetchingOlder, setFetchingOlder] = useState(false)
   const olderLoadSeqRef = useRef(0)
-
-  const clearSettleGuard = useCallback(() => {
-    settleGuardCleanupRef.current?.()
-    settleGuardCleanupRef.current = null
-  }, [])
 
   useEffect(() => clearSettleGuard, [clearSettleGuard])
 
@@ -1186,6 +1190,53 @@ export function Timeline() {
 
   const visibleHeadId = visibleItems[0]?.id ?? null
 
+  // Session switch resets viewport bookkeeping BEFORE any anchor restore effect can see a
+  // stale anchor from the previous session, and arms the bottom anchor for the new one.
+  const prevLayoutSessionRef = useRef<string | null | undefined>(undefined)
+  useLayoutEffect(() => {
+    const nextSessionFile = historySessionFile ?? null
+    const previousSessionFile = prevLayoutSessionRef.current
+    if (previousSessionFile === nextSessionFile) return
+    prevLayoutSessionRef.current = nextSessionFile
+    // A real session switch drops any explicit view jump from the leaving session.
+    // First hydration (null → file) preserves a view jump requested during the skeleton.
+    if (previousSessionFile != null) explicitViewJumpRef.current = false
+    pendingAnchorRef.current = null
+    clearSettleGuard()
+    olderLoadSeqRef.current += 1
+    setFetchingOlder(false)
+    if (!nextSessionFile || explicitViewJumpRef.current) {
+      clearSessionEntryBottom()
+    } else {
+      armSessionEntryBottom()
+    }
+  }, [historySessionFile, clearSettleGuard, clearSessionEntryBottom, armSessionEntryBottom])
+
+  // Every content/window/layout commit during session entry pins to the latest row before
+  // paint. This covers cold loads whose skeleton mounted before items, window growth, late
+  // history completion (historyTotalCount/items arriving later) and async layout updates.
+  useLayoutEffect(() => {
+    if (!sessionEntryBottomPendingRef.current || explicitViewJumpRef.current) return
+    if (completionPinPausedRef.current) return
+    if (!historySessionFile || items.length === 0) return
+    if (!followLiveRef.current) return
+    const el = scrollRef.current
+    if (!el) return
+    cancelScheduledTimelineScrollToBottom(el)
+    scrollTimelineToBottom(el)
+  }, [
+    historySessionFile,
+    historyLoading,
+    items.length,
+    visibleItems.length,
+    visibleHeadId,
+    historyTotalCount,
+    historyLoadedCount,
+    windowTurns,
+    rowBudget,
+    followLiveRef,
+  ])
+
   // Restore scroll anchor ONLY when the actually mounted DOM slice (`visibleItems`) prepends rows —
   // never prematurely on a store buffer update whose rows are still hidden outside the window.
   useLayoutEffect(() => {
@@ -1225,19 +1276,28 @@ export function Timeline() {
       viewSeqRef.current += 1
       viewLoadRef.current = null
       viewLandedRef.current = null
+      explicitViewJumpRef.current = false
       setViewTarget(null)
     }
-    followLiveRef.current = true
+    const preserveViewJump = prevFile == null && explicitViewJumpRef.current
+    if (preserveViewJump) {
+      // An explicit view jump requested during initial loading owns the viewport.
+      followLiveRef.current = false
+      clearSessionEntryBottom()
+    } else {
+      followLiveRef.current = true
+      armSessionEntryBottom()
+    }
     const bottomFrame = requestAnimationFrame(() => {
       const el = scrollRef.current
-      if (el && followLiveRef.current) scheduleTimelineScrollToBottom(el)
+      if (el && followLiveRef.current && !explicitViewJumpRef.current) scheduleTimelineScrollToBottom(el)
     })
     // Grow to the steady window once the small first commit has painted; anchor the viewport so
     // rows added above do not move what the user is looking at.
     let growFrame = requestAnimationFrame(() => {
       growFrame = requestAnimationFrame(() => {
         const el = scrollRef.current
-        if (el) pendingAnchorRef.current = captureViewportAnchor(el)
+        if (el && !explicitViewJumpRef.current) pendingAnchorRef.current = captureViewportAnchor(el)
         setWindowTurns((turns) => Math.max(turns, useUIStore.getState().timelineVisibleTurns), steadyRows)
       })
     })
@@ -1245,7 +1305,7 @@ export function Timeline() {
       cancelAnimationFrame(bottomFrame)
       cancelAnimationFrame(growFrame)
     }
-  }, [historySessionFile, followLiveRef, setWindowTurns, clearSettleGuard])
+  }, [historySessionFile, followLiveRef, setWindowTurns, clearSettleGuard, armSessionEntryBottom, clearSessionEntryBottom])
 
   // Auto-fill only an actually underfilled viewport, at most once per navigation.
   // A duplicate/error response must not start an effect → cache → render loop.
@@ -1268,7 +1328,10 @@ export function Timeline() {
     const el = scrollRef.current
     if (!el) return
     syncFollowFromScroll()
-    if (!followLiveRef.current) clearPendingCompletion()
+    if (!followLiveRef.current) {
+      clearPendingCompletion()
+      clearSessionEntryBottom()
+    }
     const storeState = useUIStore.getState()
     const canFetch = !!storeState.historySessionFile && storeState.historyLoadedCount < storeState.historyTotalCount
 
@@ -1298,7 +1361,7 @@ export function Timeline() {
     if (canReveal || canFetch) {
       loadMoreHistory()
     }
-  }, [followLiveRef, loadMoreHistory, syncFollowFromScroll, clearPendingCompletion])
+  }, [followLiveRef, loadMoreHistory, syncFollowFromScroll, clearPendingCompletion, clearSessionEntryBottom])
 
   const toolExpandSlots = useMemo(
     () =>
@@ -1371,12 +1434,35 @@ export function Timeline() {
     !!historySessionFile &&
     items.length === 0 &&
     historyTotalCount > 0
+  const historyLoadFailed =
+    !historyLoading &&
+    !!historySessionFile &&
+    items.length === 0 &&
+    !!historyLoadError
 
   if (items.length === 0) {
     // Skeleton ONLY while explicitly loading. Do not treat "empty after rewind to first
     // message" (historyTotalCount=0, session still selected) as loading — that was a stuck spinner.
     if (historyLoading) {
       return <SessionOpenLoadingView key={historySessionFile ?? 'loading'} />
+    }
+    if (historyLoadFailed) {
+      // A failed hydrate is not an empty conversation: keep a retry affordance instead of
+      // showing the new-chat placeholder (which made a session look empty until re-opened).
+      return (
+        <EmptyState
+          title={t('timeline:historyLoadFailed')}
+          description={t('timeline:historyLoadFailedHint')}
+        >
+          <button
+            type="button"
+            className="mt-2 rounded-md border border-border/50 px-3 py-1.5 text-[12px] text-foreground-secondary hover:bg-[var(--bg-hover)] hover:text-foreground"
+            onClick={() => void reloadCurrentSessionData()}
+          >
+            {t('timeline:honestyReload')}
+          </button>
+        </EmptyState>
+      )
     }
     if (historyLoadMiss) {
       return (
@@ -1402,6 +1488,7 @@ export function Timeline() {
     )
   }
 
+  const contentAnimateKey = `session-${historySessionFile ?? 'none'}:${items.length > 0 ? 'content' : 'empty'}`
   const hiddenInMemory = Math.max(0, segments.history.length - renderCount)
   const hiddenOnServer = Math.max(0, historyTotalCount - historyLoadedCount)
   const hiddenCount = hiddenOnServer + hiddenInMemory
@@ -1537,19 +1624,22 @@ export function Timeline() {
 
   return (
     <div ref={containerRef} data-pi-slot="timeline-viewport" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-    <TimelineSettleVeil phase={settlePhase} />
     <OverlayScrollHost
       className="timeline-scroll-viewport timeline-scroll-with-dock min-h-0 flex-1 w-full"
       scrollClassName="timeline-scroll-with-dock-pane w-full"
       showRailOnHostHover
+      showOnPassiveScroll={false}
       scrollRef={scrollRef}
       onScroll={handleScroll}
     >
       <div
         ref={contentRef}
         data-pi-slot="timeline-column"
-        key={historySessionFile || 'timeline'}
-        className="chat-content-column py-4"
+        key={contentAnimateKey}
+        className={cn(
+          'chat-content-column py-4',
+          !!historySessionFile && items.length > 0 && 'timeline-content-fade-in',
+        )}
       >
       {(hiddenCount > 0 || historyLoading || fetchingOlder) && (
         <button

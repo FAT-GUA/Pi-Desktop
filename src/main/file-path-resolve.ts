@@ -108,85 +108,170 @@ export interface ResolveFileResult {
   fuzzy: boolean
 }
 
+const CONTROL_RE = /[\u0000-\u001f]/
+
+function looksAbsolute(path: string): boolean {
+  return isAbsolute(path) || /^[a-zA-Z]:[/\\]/.test(path) || /^\\\\/.test(path)
+}
+
+function decodePercent(value: string): string {
+  if (!/%[0-9a-fA-F]{2}/.test(value)) return value
+  try {
+    const decoded = decodeURIComponent(value)
+    return decoded && !CONTROL_RE.test(decoded) ? decoded : value
+  } catch {
+    return value
+  }
+}
+
+/** Priority: explicit tool/session roots, then the current workspace. Ignore invalid roots. */
+function collectRoots(workspaceRoot?: string, extraRoots?: string | string[]): string[] {
+  const roots: string[] = []
+  const add = (value: unknown) => {
+    if (typeof value !== 'string') return
+    const trimmed = value.trim()
+    if (!trimmed || CONTROL_RE.test(trimmed) || !looksAbsolute(trimmed)) return
+    const normalized = normalize(trimmed)
+    if (!roots.includes(normalized)) roots.push(normalized)
+  }
+  if (Array.isArray(extraRoots)) {
+    for (const root of extraRoots.slice(0, 8)) add(root)
+  } else if (extraRoots) add(extraRoots)
+  add(workspaceRoot)
+  return roots
+}
+
+function candidatePaths(normalized: string, roots: string[]): string[] {
+  const out: string[] = []
+  const add = (path: string) => {
+    if (path && !out.includes(path)) out.push(path)
+  }
+  const variants = [normalized]
+  const decoded = decodePercent(normalized)
+  if (decoded !== normalized) variants.push(decoded)
+  if (looksAbsolute(normalized)) {
+    for (const variant of variants) add(variant)
+    return out
+  }
+  if (roots.length === 0) {
+    for (const variant of variants) add(variant)
+    return out
+  }
+  for (const root of roots) {
+    for (const variant of variants) {
+      try { add(normalize(join(root, variant))) } catch { /* ignore malformed candidate */ }
+    }
+  }
+  return out
+}
+
+async function matchInDirectory(parent: string, name: string): Promise<string | null> {
+  if (!(await isDir(parent))) return null
+  try {
+    const entries = await readdir(parent)
+    const lower = name.toLowerCase()
+    const exactCi = entries.find((e) => e.toLowerCase() === lower)
+    if (exactCi) {
+      const full = join(parent, exactCi)
+      if (await isFile(full)) return full
+    }
+    const prefix = name.replace(/\.\.\.|…/g, '').slice(0, 4)
+    if (prefix.length >= 3) {
+      const candidates = entries.filter((e) => e.toLowerCase().startsWith(prefix.toLowerCase()))
+      if (candidates.length === 1) {
+        const full = join(parent, candidates[0])
+        if (await isFile(full)) return full
+      }
+    }
+  } catch { /* ignore unreadable directory */ }
+  return null
+}
+
+async function findEllipsisMatch(candidate: string): Promise<string | null> {
+  const parts = candidate.split(/[/\\]/).filter(Boolean)
+  const rootPrefix = candidate.startsWith('/') ? '/' : ''
+  let existingPrefix = rootPrefix
+  let firstPatternIndex = 0
+  for (let i = 0; i < parts.length; i++) {
+    if (segmentPattern(parts[i])) {
+      firstPatternIndex = i
+      break
+    }
+    const next = rootPrefix === '/'
+      ? '/' + parts.slice(0, i + 1).join('/')
+      : parts.slice(0, i + 1).join('/')
+    if (await isDir(next)) {
+      existingPrefix = next
+      firstPatternIndex = i + 1
+    } else break
+  }
+  const out: Array<{ path: string; mtime: number }> = []
+  await findMatchingFiles(existingPrefix, parts.slice(firstPatternIndex), 0, 0, out)
+  if (!out.length) return null
+  out.sort((a, b) => b.mtime - a.mtime)
+  return out[0].path
+}
+
 /**
  * Resolve a file path that may have been shortened with `...` / `…` anywhere in its path
  * (models often abbreviate long file names or directories). Exact existing paths return as-is.
+ * Relative paths are resolved against explicit tool/session roots first, then the workspace.
  */
 export async function resolveExistingFilePath(
   input: string,
   workspaceRoot?: string,
+  extraRoots?: string | string[],
 ): Promise<ResolveFileResult> {
   const raw = String(input || '').trim()
-  if (!raw || /[\u0000-\u001f]/.test(raw)) return { exists: false, path: null, exact: false, fuzzy: false }
+  if (!raw || CONTROL_RE.test(raw)) return { exists: false, path: null, exact: false, fuzzy: false }
   const normalized = normalize(raw)
-  if (await isFile(normalized)) return { exists: true, path: normalized, exact: true, fuzzy: false }
+  const roots = collectRoots(workspaceRoot, extraRoots)
+  const candidates = candidatePaths(normalized, roots)
+
+  // Exact raw paths (absolute or resolved relative) win before any abbreviation search.
+  for (const candidate of candidates) {
+    if (await isFile(candidate)) return { exists: true, path: candidate, exact: true, fuzzy: false }
+  }
 
   // Ellipsis segments: walk from the deepest existing literal prefix.
-  const hasEllipsis = /\.\.\.|…/.test(normalized)
-  if (hasEllipsis) {
-    const parts = normalized.split(/[/\\]/).filter(Boolean)
-    const rootPrefix = normalized.startsWith('/') ? '/' : ''
-    let existingPrefix = rootPrefix
-    let firstPatternIndex = 0
-    for (let i = 0; i < parts.length; i++) {
-      if (segmentPattern(parts[i])) {
-        firstPatternIndex = i
-        break
-      }
-      const candidate = rootPrefix === '/'
-        ? '/' + [...parts.slice(0, i), parts[i]].join('/')
-        : [...parts.slice(0, i + 1)].join('/')
-      if (await isDir(candidate)) {
-        existingPrefix = candidate
-        firstPatternIndex = i + 1
-      } else break
+  if (candidates.some((candidate) => /\.\.\.|…/.test(candidate))) {
+    for (const candidate of candidates) {
+      if (!/\.\.\.|…/.test(candidate)) continue
+      const matched = await findEllipsisMatch(candidate)
+      if (matched) return { exists: true, path: matched, exact: false, fuzzy: true }
     }
-    const roots: string[] = [existingPrefix]
-    if (workspaceRoot && isAbsolute(workspaceRoot) && workspaceRoot !== existingPrefix) roots.push(workspaceRoot)
-    for (const root of roots) {
-      const out: Array<{ path: string; mtime: number }> = []
-      if (root === existingPrefix) {
-        await findMatchingFiles(existingPrefix, parts.slice(firstPatternIndex), 0, 0, out)
-      } else {
-        // Search from workspace for any suffix starting at the first pattern segment.
-        await findMatchingFiles(root, parts.slice(firstPatternIndex), 0, 0, out)
-      }
-      if (out.length) {
-        out.sort((a, b) => b.mtime - a.mtime)
-        return { exists: true, path: out[0].path, exact: false, fuzzy: true }
+    if (workspaceRoot && isAbsolute(workspaceRoot) && looksAbsolute(normalized)) {
+      const parts = normalized.split(/[/\\]/).filter(Boolean)
+      const firstPatternIndex = parts.findIndex((part) => segmentPattern(part) !== null)
+      if (firstPatternIndex >= 0) {
+        const out: Array<{ path: string; mtime: number }> = []
+        await findMatchingFiles(workspaceRoot, parts.slice(firstPatternIndex), 0, 0, out)
+        if (out.length) {
+          out.sort((a, b) => b.mtime - a.mtime)
+          return { exists: true, path: out[0].path, exact: false, fuzzy: true }
+        }
       }
     }
   }
 
-  // No ellipsis (or no match): look for a matching base name next to the path or in workspace.
-  const name = basename(raw)
+  // No ellipsis (or no match): look for a matching base name next to a candidate or in candidate roots.
+  const name = basename(decodePercent(normalized))
   if (name) {
-    const parent = dirname(normalized)
-    if (await isDir(parent)) {
-      try {
-        const entries = await readdir(parent)
-        const lower = name.toLowerCase()
-        const exactCi = entries.find((e) => e.toLowerCase() === lower)
-        if (exactCi) {
-          const full = join(parent, exactCi)
-          if (await isFile(full)) return { exists: true, path: full, exact: false, fuzzy: true }
-        }
-        const prefix = name.replace(/\.\.\.|…/g, '').slice(0, 4)
-        if (prefix.length >= 3) {
-          const candidates = entries.filter((e) => e.toLowerCase().startsWith(prefix.toLowerCase()))
-          if (candidates.length === 1) {
-            const full = join(parent, candidates[0])
-            if (await isFile(full)) return { exists: true, path: full, exact: false, fuzzy: true }
-          }
-        }
-      } catch { /* ignore */ }
+    for (const candidate of candidates) {
+      if (!looksAbsolute(candidate)) continue
+      const matched = await matchInDirectory(dirname(candidate), name)
+      if (matched) return { exists: true, path: matched, exact: false, fuzzy: true }
     }
-    if (workspaceRoot && isAbsolute(workspaceRoot) && await isDir(workspaceRoot)) {
-      const pattern = new RegExp(`^${escapeRegex(name.replace(/\.\.\.|…/g, '.*'))}$`, 'i')
-      const found = await searchByName(workspaceRoot, pattern, 4)
-      if (found.length) {
-        found.sort((a, b) => b.mtime - a.mtime)
-        return { exists: true, path: found[0].path, exact: false, fuzzy: true }
+    // Absolute paths must not be reinterpreted by name search in a project root they do not belong to.
+    if (!looksAbsolute(normalized)) {
+      for (const root of roots) {
+        if (!(await isDir(root))) continue
+        const pattern = new RegExp(`^${escapeRegex(name.replace(/\.\.\.|…/g, '.*'))}$`, 'i')
+        const found = await searchByName(root, pattern, 4)
+        if (found.length) {
+          found.sort((a, b) => b.mtime - a.mtime)
+          return { exists: true, path: found[0].path, exact: false, fuzzy: true }
+        }
       }
     }
   }

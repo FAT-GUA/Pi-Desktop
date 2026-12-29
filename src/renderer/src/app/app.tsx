@@ -23,6 +23,7 @@ import { handleNotificationOpenSession } from '@renderer/lib/notification-open-s
 import { requestTimelineViewEntry } from '@renderer/features/timeline/timeline-view-jump'
 
 import { activateWorkspace } from '@renderer/lib/activate-workspace'
+import { EPHEMERAL_DRAFT_SESSION_ID } from '@renderer/lib/session-ids'
 import { resolveProjectDisplayName } from '@shared/workspace-path'
 import { ensureWorkspaceWorkerOnBoot } from '@renderer/lib/ensure-workspace-worker'
 import { refreshComposerRunDisplay } from '@renderer/lib/composer-run-display'
@@ -414,6 +415,10 @@ export default function App() {
   const sessions = useUIStore((s) => s.sessions)
   const timelineItemCount = useUIStore((s) => s.timelineItems.length)
   const historyLoading = useUIStore((s) => s.historyLoading)
+  const optimisticPendingUserText = useUIStore((s) => s.optimisticPendingUserText)
+  const streamingAssistantId = useUIStore((s) => s.streamingAssistantId)
+  const runStateStatus = useUIStore((s) => s.runState.status)
+  const agentTurnBootstrapping = useUIStore((s) => s.agentTurnBootstrapping)
   const [sidebarReloading, setSidebarReloading] = useState(false)
 
   const handleOpenProject = async () => {
@@ -445,8 +450,21 @@ export default function App() {
     gitData?.isRepo === false ? ['review'] : undefined,
   )
 
-  const isHomeMode =
-    !currentSessionId && timelineItemCount === 0 && !ephemeralSandboxDraft && !historyLoading
+  const hasActiveDraftTurn =
+    Boolean(optimisticPendingUserText) ||
+    Boolean(streamingAssistantId) ||
+    runStateStatus !== 'idle' ||
+    agentTurnBootstrapping
+  const isBlankEphemeralDraftHome =
+    ephemeralSandboxDraft &&
+    (currentSessionId === null || currentSessionId === EPHEMERAL_DRAFT_SESSION_ID) &&
+    !historySessionFile &&
+    timelineItemCount === 0 &&
+    !historyLoading &&
+    !hasActiveDraftTurn
+  const isHomeMode = ephemeralSandboxDraft
+    ? isBlankEphemeralDraftHome
+    : !currentSessionId && timelineItemCount === 0 && !historyLoading
   const showHome = isHomeMode && view === 'main'
 
   const activeSessionTitle = useMemo(() => {

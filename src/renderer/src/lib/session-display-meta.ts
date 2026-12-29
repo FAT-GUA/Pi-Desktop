@@ -224,10 +224,23 @@ export async function applyComposerDisplayMeta(meta?: SessionDisplayMeta | null)
     normalizeThinkingLevel(cur.thinkingLevel) ??
     'off'
 
-  latest.setSessionRunState(sessionKey, {
-    model: finalModel,
-    thinkingLevel: finalThink,
-  })
+  // A cache-hit hydrate calls this again with unchanged meta; writing a fresh runState object
+  // would replace the session entry and cause a second visible commit. Skip when nothing changed
+  // (defaults lastModel/lastThinking are still synced if they drifted).
+  const runStateUnchanged =
+    (cur.model ?? undefined) === (finalModel ?? undefined) &&
+    (cur.thinkingLevel ?? undefined) === finalThink
+  const viewing = sessionKey === latest.viewSessionKey
+  const defaultsUnchanged =
+    !viewing ||
+    ((finalModel === undefined || latest.lastModel === finalModel) &&
+      latest.lastThinking === finalThink)
+  if (!runStateUnchanged || !defaultsUnchanged) {
+    latest.setSessionRunState(sessionKey, {
+      model: finalModel,
+      thinkingLevel: finalThink,
+    })
+  }
 
   if (sessionKey === useUIStore.getState().viewSessionKey) notifyModelFallback(meta?.modelFallbackMessage)
 }

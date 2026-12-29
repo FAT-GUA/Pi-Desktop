@@ -146,7 +146,13 @@ export function SidebarActiveSessionsDrawer() {
     async (entry: ActiveDrawerEntry) => {
       const file = entry.sessionFile
       showChatPage()
-      if (sessionFilesEqual(file, historySessionFile)) return
+      if (sessionFilesEqual(file, historySessionFile)) {
+        // Let the shell decide: a loaded current session is a no-op, while a failed/empty
+        // current session retries its hydrate on this click.
+        const current = findSession(file)
+        if (current?.sessionId) await switchSessionInPlace(current.sessionId, current.sessionFile || file)
+        return
+      }
 
       const match = findSession(file)
       const key = normalizeSessionFileKey(file) || file

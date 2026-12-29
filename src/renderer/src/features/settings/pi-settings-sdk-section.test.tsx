@@ -68,7 +68,10 @@ afterEach(() => cleanup())
 describe('PiSettingsSdkSection runtime/npm states', () => {
   it('shows only install npm with an explanation when npm is missing', () => {
     const { props } = renderSection()
-    expect(screen.getByRole('button', { name: '安装 npm' })).toBeInTheDocument()
+    const installNpm = screen.getByRole('button', { name: '安装 npm' })
+    expect(installNpm).toBeInTheDocument()
+    expect(installNpm).toHaveClass('settings-btn-primary')
+    expect(installNpm).not.toHaveClass('hover:opacity-92')
     expect(screen.queryByRole('button', { name: '安装运行时' })).toBeNull()
     expect(screen.queryByRole('button', { name: '升级运行时' })).toBeNull()
     expect(screen.queryByRole('button', { name: '卸载运行时' })).toBeNull()
@@ -90,7 +93,9 @@ describe('PiSettingsSdkSection runtime/npm states', () => {
     expect(screen.getByText(/npm 12.2.3/)).toBeInTheDocument()
     fireEvent.click(upgradeNpm)
     expect(props.onUpgradeNpm).toHaveBeenCalledOnce()
-    fireEvent.click(screen.getByRole('button', { name: '安装运行时' }))
+    const installRuntime = screen.getByRole('button', { name: '安装运行时' })
+    expect(installRuntime).toHaveClass('settings-btn-primary')
+    fireEvent.click(installRuntime)
     expect(props.onInstall).toHaveBeenCalledOnce()
   })
 
@@ -113,7 +118,9 @@ describe('PiSettingsSdkSection runtime/npm states', () => {
 
   it('shows upgrade runtime and uninstall runtime for an installed managed runtime', () => {
     renderSection({ sdkStatus: runtimeManaged })
-    expect(screen.getByRole('button', { name: '升级运行时' })).toBeInTheDocument()
+    const upgradeRuntime = screen.getByRole('button', { name: '升级运行时' })
+    expect(upgradeRuntime).toBeInTheDocument()
+    expect(upgradeRuntime).toHaveClass('settings-btn-primary')
     expect(screen.getByRole('button', { name: '卸载运行时' })).toBeEnabled()
     expect(screen.getByRole('button', { name: '卸载 npm' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '安装运行时' })).toBeNull()

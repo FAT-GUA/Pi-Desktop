@@ -5,9 +5,10 @@ import { widenHttpConnectTimeout } from '../worker/worker-http-connect'
 
 vi.mock('../worker/worker-http-connect', () => ({ widenHttpConnectTimeout: vi.fn(() => true) }))
 
-function settingsManager() {
+function settingsManager(globalSettings: Record<string, unknown> = {}) {
   return {
-    globalSettings: {},
+    globalSettings,
+    getGlobalSettings: () => globalSettings,
     markModified: vi.fn(),
     save: vi.fn(),
     flush: vi.fn(async () => {}),
@@ -68,6 +69,50 @@ describe('handleSetpisettings', () => {
     expect(setModel).not.toHaveBeenCalled()
     expect(reply).toHaveBeenCalledWith({ type: 'setPiSettings-done', ok: true })
   })
+
+  it('should_refresh_the_worker_network_config_with_the_saved_proxy_after_a_patch', async () => {
+    const manager = settingsManager()
+    st.sdk = {} as never
+    st.activeSdkPath = '/sdk/index.js'
+    st.session = { settingsManager: manager } as never
+    const reply = vi.fn()
+
+    await handleSetpisettings(
+      {
+        type: 'setPiSettings',
+        patch: { httpProxy: 'http://127.0.0.1:7890', httpConnectTimeoutMs: 45000 },
+      } as never,
+      reply,
+    )
+
+    expect(widenHttpConnectTimeout).toHaveBeenCalledWith('/sdk/index.js', 45000, 'http://127.0.0.1:7890')
+    expect(reply).toHaveBeenCalledWith({ type: 'setPiSettings-done', ok: true })
+  })
+
+  it('should_pass_undefined_proxy_after_clearing_http_proxy_in_a_patch', async () => {
+    const manager = settingsManager({ httpProxy: 'http://127.0.0.1:7890', httpConnectTimeoutMs: 45000 })
+    st.sdk = {} as never
+    st.activeSdkPath = '/sdk/index.js'
+    st.session = { settingsManager: manager } as never
+    const reply = vi.fn()
+
+    await handleSetpisettings({ type: 'setPiSettings', patch: { httpProxy: '' } } as never, reply)
+
+    expect(manager.globalSettings.httpProxy).toBeUndefined()
+    expect(widenHttpConnectTimeout).toHaveBeenCalledWith('/sdk/index.js', 45000, undefined)
+    expect(reply).toHaveBeenCalledWith({ type: 'setPiSettings-done', ok: true })
+  })
+
+  it('should_skip_network_refresh_without_a_loaded_sdk', async () => {
+    const manager = settingsManager()
+    st.session = { settingsManager: manager } as never
+    const reply = vi.fn()
+
+    await handleSetpisettings({ type: 'setPiSettings', patch: { httpProxy: 'http://127.0.0.1:7890' } } as never, reply)
+
+    expect(widenHttpConnectTimeout).not.toHaveBeenCalled()
+    expect(reply).toHaveBeenCalledWith({ type: 'setPiSettings-done', ok: true })
+  })
 })
 
 describe('handleApplyhttpconnecttimeout', () => {
@@ -78,7 +123,55 @@ describe('handleApplyhttpconnecttimeout', () => {
 
     await handleApplyhttpconnecttimeout({ type: 'applyHttpConnectTimeout', timeoutMs: 45000 } as never, reply)
 
-    expect(widenHttpConnectTimeout).toHaveBeenCalledWith('/sdk/index.js', 45000)
+    expect(widenHttpConnectTimeout).toHaveBeenCalledWith('/sdk/index.js', 45000, undefined)
+    expect(reply).toHaveBeenCalledWith({ type: 'applyHttpConnectTimeout-done', ok: true })
+  })
+
+  it('should_pass_the_saved_http_proxy_when_reapplying_the_timeout', async () => {
+    st.sdk = {} as never
+    st.activeSdkPath = '/sdk/index.js'
+    st.session = {
+      settingsManager: { getGlobalSettings: () => ({ httpProxy: 'http://127.0.0.1:7890' }) },
+    } as never
+    const reply = vi.fn()
+
+    await handleApplyhttpconnecttimeout({ type: 'applyHttpConnectTimeout', timeoutMs: 45000 } as never, reply)
+
+    expect(widenHttpConnectTimeout).toHaveBeenCalledWith('/sdk/index.js', 45000, 'http://127.0.0.1:7890')
+    expect(reply).toHaveBeenCalledWith({ type: 'applyHttpConnectTimeout-done', ok: true })
+  })
+
+  it('should_prefer_an_http_proxy_carried_by_the_message', async () => {
+    st.sdk = {} as never
+    st.activeSdkPath = '/sdk/index.js'
+    st.session = {
+      settingsManager: { getGlobalSettings: () => ({ httpProxy: 'http://saved:7890' }) },
+    } as never
+    const reply = vi.fn()
+
+    await handleApplyhttpconnecttimeout(
+      { type: 'applyHttpConnectTimeout', timeoutMs: 45000, httpProxy: 'http://msg:8080' } as never,
+      reply,
+    )
+
+    expect(widenHttpConnectTimeout).toHaveBeenCalledWith('/sdk/index.js', 45000, 'http://msg:8080')
+    expect(reply).toHaveBeenCalledWith({ type: 'applyHttpConnectTimeout-done', ok: true })
+  })
+
+  it('should_clear_the_managed_proxy_when_the_message_carries_an_empty_http_proxy', async () => {
+    st.sdk = {} as never
+    st.activeSdkPath = '/sdk/index.js'
+    st.session = {
+      settingsManager: { getGlobalSettings: () => ({ httpProxy: 'http://saved:7890' }) },
+    } as never
+    const reply = vi.fn()
+
+    await handleApplyhttpconnecttimeout(
+      { type: 'applyHttpConnectTimeout', timeoutMs: 45000, httpProxy: '' } as never,
+      reply,
+    )
+
+    expect(widenHttpConnectTimeout).toHaveBeenCalledWith('/sdk/index.js', 45000, '')
     expect(reply).toHaveBeenCalledWith({ type: 'applyHttpConnectTimeout-done', ok: true })
   })
 

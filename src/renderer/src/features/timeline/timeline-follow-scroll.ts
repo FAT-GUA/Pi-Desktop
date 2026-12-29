@@ -90,8 +90,18 @@ function measureContentHeight(el: HTMLElement): number {
   return rectHeight > 0 ? rectHeight : el.scrollHeight
 }
 
+/**
+ * Real content height: the measured column height **minus** the live compensation spacer
+ * (the spacer lives inside the column, so a raw measurement includes it). Subtracting it
+ * keeps the ResizeObserver feed stable across spacer writes — no recursion, no double count.
+ */
+function measureRealContentHeight(el: HTMLElement, spacerPx: number): number {
+  return Math.max(0, measureContentHeight(el) - Math.max(0, spacerPx))
+}
+
 function setLiveShrinkSpacer(el: HTMLElement, px: number): void {
-  const next = px > 0 ? Number(px.toFixed(2)) : 0
+  const clamped = px > 0 ? Math.min(TIMELINE_LIVE_SHRINK_SPACER_MAX_PX, px) : 0
+  const next = clamped > 0 ? Number(clamped.toFixed(2)) : 0
   el.style.setProperty(TIMELINE_LIVE_SHRINK_SPACER_VAR, `${next}px`)
 }
 
@@ -103,10 +113,14 @@ function setLiveShrinkSpacer(el: HTMLElement, px: number): void {
  * - User scroll within {@link TIMELINE_NEAR_BOTTOM_PX} of bottom → re-attach follow.
  * - While following: new tail / content **growth** → pin to bottom.
  * - Content shrink / auto-collapse never schedules a pin (avoids settle jumps).
- * - During a live turn while following, any content shrink is compensated by a
- *   spacer at the end of the content column so total scroll height never drops;
- *   the browser cannot clamp scrollTop upward. The spacer is cleared when the
- *   live turn settles, letting the completion jump run against real height.
+ * - During a live turn while following, shrinking content is compensated by a
+ *   **recyclable** spacer at the end of the content column: the hook tracks the peak
+ *   real content height seen in this live round and keeps `spacer = peak - real`, so
+ *   total height never drops below that peak (the browser cannot clamp scrollTop
+ *   upward). Later real growth immediately *consumes* the spacer, and a new peak zeroes
+ *   it — the spacer can never accumulate into a permanent blank that pushes the
+ *   conversation away from the composer.
+ * - Detaching (manual upward scroll) clears the spacer; a settled live turn resets it.
  * - **Never** force-follow merely because agent is running or streaming id is set
  *   (that was the bug: made upward scroll impossible during a turn).
  */
@@ -123,6 +137,13 @@ export function useTimelineLiveFollow(
     liveTurnActive?: boolean
     /** Suppress automatic pins while an intentional scroll (completion jump) owns the viewport. */
     autoPinPausedRef?: MutableRefObject<boolean>
+    /** Session identity for the viewport; resets per-session scroll bookkeeping on switch. */
+    sessionKey?: string | null
+    /**
+     * True while a session-entry bottom anchor owns the viewport. Passive layout/clamp
+     * scrolls during this window must not detach live follow; real user gestures still do.
+     */
+    suppressSessionDetachRef?: MutableRefObject<boolean>
   },
 ): {
   followLiveRef: MutableRefObject<boolean>
@@ -141,14 +162,70 @@ export function useTimelineLiveFollow(
   const prevAgentRunningRef = useRef(!!opts.agentRunning)
   const hasMountedRef = useRef(false)
   const autoPinPausedRef = opts.autoPinPausedRef
+  const suppressSessionDetachRef = opts.suppressSessionDetachRef
   const liveTurnActive = !!opts.liveTurnActive
   const liveTurnActiveRef = useRef(liveTurnActive)
   liveTurnActiveRef.current = liveTurnActive
   const liveShrinkSpacerRef = useRef(0)
+  /** Peak *real* content height seen in the current live follow round (excludes the spacer). */
+  const livePeakHeightRef = useRef<number | null>(null)
+  /** True while the previous observer sample was live+follow (peaks only live inside one such run). */
+  const compensationActiveRef = useRef(false)
+
+  /** Write the spacer (clamped) and keep the ref in sync; returns the applied height. */
+  const applyLiveCompensation = useCallback((el: HTMLElement, px: number): number => {
+    const clamped = px > 0 ? Math.min(TIMELINE_LIVE_SHRINK_SPACER_MAX_PX, px) : 0
+    if (Math.abs(clamped - liveShrinkSpacerRef.current) < 0.01) return liveShrinkSpacerRef.current
+    liveShrinkSpacerRef.current = clamped
+    setLiveShrinkSpacer(el, clamped)
+    return liveShrinkSpacerRef.current
+  }, [])
+
+  /** Drop compensation + peak: used on detach (manual scroll up), settle and remount. */
+  const releaseLiveCompensation = useCallback(
+    (el: HTMLElement | null) => {
+      livePeakHeightRef.current = null
+      compensationActiveRef.current = false
+      if (!el || liveShrinkSpacerRef.current <= 0) return
+      liveShrinkSpacerRef.current = 0
+      setLiveShrinkSpacer(el, 0)
+      // Releasing the spacer lowers scrollHeight; the browser may clamp scrollTop.
+      layoutDrivenScrollRef.current = true
+    },
+    [],
+  )
 
   const noteUserScroll = useCallback(() => {
     lastGestureAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now()
   }, [])
+
+  /**
+   * Single writer for follow state: any transition (detach, or re-attaching near the
+   * bottom) drops the compensation spacer and peak, so no blank tail gap and no stale
+   * peak survives across follow runs.
+   */
+  const assignFollow = useCallback(
+    (next: boolean) => {
+      if (next === followLiveRef.current) return
+      releaseLiveCompensation(observedContentRef.current)
+      followLiveRef.current = next
+    },
+    [followLiveRef, releaseLiveCompensation],
+  )
+
+  // Per-session bookkeeping: a switch replaces the DOM column under the same scroll pane.
+  // Reset the baseline in a layout effect (before paint / clamp scroll events) so stale
+  // positions or heights from the previous session cannot detach follow on the new one.
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    lastTopRef.current = el?.scrollTop ?? 0
+    lastScrollHeightRef.current = el && el.scrollHeight > 0 ? el.scrollHeight : null
+    layoutDrivenScrollRef.current = false
+    lastGestureAtRef.current = -Infinity
+    releaseLiveCompensation(contentRef.current)
+    layoutDrivenScrollRef.current = false
+    if (el) cancelScheduledTimelineScrollToBottom(el)
+  }, [opts.sessionKey, scrollRef, contentRef, releaseLiveCompensation])
 
   const syncFollowFromScroll = useCallback(() => {
     const el = scrollRef.current
@@ -169,43 +246,55 @@ export function useTimelineLiveFollow(
     if (gestureRecent) {
       layoutDrivenScrollRef.current = false
       if (movedUp && distanceFromBottom(el) > 0) {
-        followLiveRef.current = false
+        assignFollow(false)
+        if (suppressSessionDetachRef) suppressSessionDetachRef.current = false
         cancelScheduledTimelineScrollToBottom(el)
+        // Detached reader: drop the compensatory blank so the transcript has no stale tail gap.
+        releaseLiveCompensation(observedContentRef.current)
         return
       }
-      followLiveRef.current = isTimelineNearBottom(el)
+      assignFollow(isTimelineNearBottom(el))
       return
     }
     // Layout/programmatic scroll events (content shrink clamp, growth reflow, queued
     // pin) never flip follow on — a shrink clamp must not drop follow on the clamp
     // itself nor re-pin a detached reader. A sustained upward drag over stable geometry
     // (e.g. a slow scrollbar drag past the gesture window) still detaches follow.
+    // During a session-entry bottom anchor, a passive height-change scroll from the
+    // previous session's layout must not detach follow before the anchor lands.
+    if (suppressSessionDetachRef?.current && movedUp && heightChanged && distanceFromBottom(el) > 0) {
+      return
+    }
     if (layoutDrivenScrollRef.current) {
       if (movedUp && distanceFromBottom(el) > 0) {
-        followLiveRef.current = false
+        assignFollow(false)
         cancelScheduledTimelineScrollToBottom(el)
+        releaseLiveCompensation(observedContentRef.current)
       }
       return
     }
-    followLiveRef.current = isTimelineNearBottom(el)
-  }, [scrollRef])
+    assignFollow(isTimelineNearBottom(el))
+  }, [scrollRef, suppressSessionDetachRef, releaseLiveCompensation, assignFollow])
 
   /** Immediate detach on upward gesture; downward re-evaluates near-bottom. */
   const onUserScrollIntent = useCallback(
     (deltaY: number) => {
       noteUserScroll()
       if (deltaY < 0) {
-        followLiveRef.current = false
+        assignFollow(false)
         const el = scrollRef.current
         if (el) cancelScheduledTimelineScrollToBottom(el)
+        // A manual upward scroll owns the viewport: drop compensation + peak so the reader's
+        // position is anchored to real content, not to a blank tail spacer.
+        releaseLiveCompensation(observedContentRef.current)
         return
       }
       if (deltaY > 0) {
         const el = scrollRef.current
-        if (el) followLiveRef.current = isTimelineNearBottom(el)
+        if (el) assignFollow(isTimelineNearBottom(el))
       }
     },
-    [noteUserScroll, scrollRef],
+    [noteUserScroll, scrollRef, releaseLiveCompensation, assignFollow],
   )
 
   const pinIfFollowing = useCallback(() => {
@@ -222,11 +311,13 @@ export function useTimelineLiveFollow(
     const el = contentRef.current
     const hadSpacer = liveShrinkSpacerRef.current > 0
     liveShrinkSpacerRef.current = 0
+    livePeakHeightRef.current = null
+    compensationActiveRef.current = false
     if (hadSpacer) layoutDrivenScrollRef.current = true
     if (!el) return
     setLiveShrinkSpacer(el, 0)
     if (observedContentRef.current === el) {
-      const measured = measureContentHeight(el)
+      const measured = measureRealContentHeight(el, 0)
       if (measured > 0) lastContentHeightRef.current = measured
     }
   }, [liveTurnActive, contentRef])
@@ -236,6 +327,7 @@ export function useTimelineLiveFollow(
     return () => {
       const el = observedContentRef.current
       liveShrinkSpacerRef.current = 0
+      livePeakHeightRef.current = null
       if (el) setLiveShrinkSpacer(el, 0)
     }
   }, [])
@@ -270,9 +362,9 @@ export function useTimelineLiveFollow(
     if (autoPinPausedRef?.current) return
     const el = scrollRef.current
     if (el && isTimelineNearBottom(el)) {
-      followLiveRef.current = true
+      assignFollow(true)
     }
-  }, [opts.streamingAssistantId, opts.agentRunning, pinIfFollowing, scrollRef, autoPinPausedRef])
+  }, [opts.streamingAssistantId, opts.agentRunning, pinIfFollowing, scrollRef, autoPinPausedRef, assignFollow])
 
   // Content height changes (tool expand, markdown layout, stream reflow) while following.
   // Observe the content root (re-armed per content epoch so a remounted column or
@@ -287,25 +379,55 @@ export function useTimelineLiveFollow(
       if (previousContent) setLiveShrinkSpacer(previousContent, 0)
       observedContentRef.current = content
       liveShrinkSpacerRef.current = 0
+      livePeakHeightRef.current = null
+      compensationActiveRef.current = false
       setLiveShrinkSpacer(content, 0)
-      lastContentHeightRef.current = measureContentHeight(content)
+      lastContentHeightRef.current = measureRealContentHeight(content, 0)
     } else if (lastContentHeightRef.current == null || lastContentHeightRef.current <= 0) {
-      lastContentHeightRef.current = measureContentHeight(content)
+      lastContentHeightRef.current = measureRealContentHeight(content, liveShrinkSpacerRef.current)
     }
     if (lastScrollHeightRef.current == null) {
       const initialHeight = scrollRef.current?.scrollHeight ?? 0
       if (initialHeight > 0) lastScrollHeightRef.current = initialHeight
     }
     const ro = new ResizeObserver(() => {
-      const height = measureContentHeight(content)
+      // Measure REAL content: the spacer lives inside this column, so subtract it to keep
+      // the observer feed independent of our own spacer writes (no recursion / double count).
+      const height = measureRealContentHeight(content, liveShrinkSpacerRef.current)
       const previous = lastContentHeightRef.current
       if (previous == null) {
         lastContentHeightRef.current = height
         return
       }
-      // Growth (stream tokens, expanded content) pins only while following.
+      const compensating = liveTurnActiveRef.current && followLiveRef.current
+      if (!compensating) compensationActiveRef.current = false
+      // (Re)engaging live+follow seeds the peak from the height we see now, so a peak left
+      // behind by an earlier follow run (or an external follow flip) can never restore a
+      // stale blank tail gap.
+      if (compensating && !compensationActiveRef.current) {
+        compensationActiveRef.current = true
+        livePeakHeightRef.current = previous
+      }
+      // Growth (stream tokens, expanded content): a new real peak consumes the spacer and
+      // pins to the bottom. `spacer = max(0, peak - real)` so the blank shrinks as content grows.
       if (height > previous + TIMELINE_CONTENT_GROWTH_TOLERANCE_PX) {
         lastContentHeightRef.current = height
+        const spacerBefore = liveShrinkSpacerRef.current
+        let totalGrew = true
+        if (compensating) {
+          const peak = Math.max(livePeakHeightRef.current ?? height, height)
+          livePeakHeightRef.current = peak
+          // Recycle: growth eats the spacer first; only a brand-new peak zeroes it.
+          const spacerAfter = applyLiveCompensation(content, peak - height)
+          // Growth that is fully absorbed by the spacer does not move the total height —
+          // nothing to pin (and never a scroll write that could fight the reader).
+          totalGrew =
+            height + spacerAfter > previous + spacerBefore + TIMELINE_CONTENT_GROWTH_TOLERANCE_PX
+        } else {
+          livePeakHeightRef.current = null
+          applyLiveCompensation(content, 0)
+        }
+        if (!totalGrew) return
         if (autoPinPausedRef?.current) return
         if (!followLiveRef.current) return
         const el = scrollRef.current
@@ -317,25 +439,20 @@ export function useTimelineLiveFollow(
       // The browser naturally clamps at the bottom; pinning here caused the jump.
       if (height < previous - TIMELINE_CONTENT_GROWTH_TOLERANCE_PX) {
         const delta = previous - height
-        if (
-          liveTurnActiveRef.current &&
-          followLiveRef.current &&
-          delta <= TIMELINE_LIVE_SHRINK_SPACER_MAX_PX
-        ) {
-          // Compensate with the trailing spacer so total content height stays flat:
-          // scrollHeight never decreases and scrollTop cannot clamp upward. Do NOT
-          // pin here; pinning would write scrollTop, not needed for a shrink.
-          const previousSpacer = liveShrinkSpacerRef.current
-          const nextSpacer = Math.min(TIMELINE_LIVE_SHRINK_SPACER_MAX_PX, previousSpacer + delta)
-          liveShrinkSpacerRef.current = nextSpacer
-          setLiveShrinkSpacer(content, nextSpacer)
-          // The spacer restores the measured height (clamped to the max); sync the
-          // baseline so the spacer-triggered re-observe is a no-op and never double-counts.
-          lastContentHeightRef.current = height + nextSpacer - previousSpacer
+        if (compensating && delta <= TIMELINE_LIVE_SHRINK_SPACER_MAX_PX) {
+          // Transient compensation: hold the column at the round's peak real height so
+          // total scrollHeight never drops and scrollTop cannot clamp upward. The spacer
+          // equals peak - real, so later growth eats it back down to 0. Never pin here.
+          const peak = Math.max(livePeakHeightRef.current ?? previous, previous, height)
+          livePeakHeightRef.current = peak
+          applyLiveCompensation(content, peak - height)
+          lastContentHeightRef.current = height
           layoutDrivenScrollRef.current = true
           return
         }
+        livePeakHeightRef.current = null
         lastContentHeightRef.current = height
+        applyLiveCompensation(content, 0)
         layoutDrivenScrollRef.current = true
         return
       }
@@ -344,7 +461,7 @@ export function useTimelineLiveFollow(
     })
     ro.observe(content)
     return () => ro.disconnect()
-  }, [scrollRef, contentRef, opts.contentEpoch, autoPinPausedRef])
+  }, [scrollRef, contentRef, opts.contentEpoch, autoPinPausedRef, applyLiveCompensation])
 
   // Keep opts.streamingTailLen in the type for call-site compat; intentionally unused for effects.
   void opts.streamingTailLen

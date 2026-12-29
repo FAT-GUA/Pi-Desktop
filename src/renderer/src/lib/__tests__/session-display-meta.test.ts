@@ -3,7 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const invoke = vi.fn()
 const setRunState = vi.fn()
 const toastWarning = vi.fn()
-const view = vi.hoisted(() => ({ historySessionFile: '/proj/sessions/a.jsonl' as string | null }))
+const view = vi.hoisted(() => ({
+  historySessionFile: '/proj/sessions/a.jsonl' as string | null,
+  runState: { model: 'jsonl/stale-display', thinkingLevel: 'medium' } as {
+    model?: string
+    thinkingLevel?: string
+  },
+  lastModel: 'anthropic/claude-from-last' as string | null,
+  lastThinking: 'low' as string | null,
+}))
 
 vi.mock('@renderer/lib/ipc-client', () => ({
   ipcClient: { invoke: (...args: unknown[]) => invoke(...args) },
@@ -14,15 +22,15 @@ const setSessionRunState = vi.fn()
 vi.mock('@renderer/stores/ui-store', () => ({
   useUIStore: {
     getState: () => {
-      const runState = { model: 'jsonl/stale-display', thinkingLevel: 'medium' }
+      const runState = view.runState
       const viewSessionKey = view.historySessionFile ?? 'draft:pending:/proj'
       return {
         historySessionFile: view.historySessionFile,
         viewSessionKey,
         sessionStates: { [viewSessionKey]: { key: viewSessionKey, runState } },
         sessions: [],
-        lastModel: 'anthropic/claude-from-last',
-        lastThinking: 'low',
+        lastModel: view.lastModel,
+        lastThinking: view.lastThinking,
         runState,
         setRunState,
         // Writes for the viewed session behave like setRunState; record the target key too.
@@ -57,9 +65,13 @@ describe('session-display-meta model authority', () => {
   beforeEach(() => {
     invoke.mockReset()
     setRunState.mockReset()
+    setSessionRunState.mockReset()
     toastWarning.mockReset()
     forgetSessionDisplayMeta()
     view.historySessionFile = '/proj/sessions/a.jsonl'
+    view.runState = { model: 'jsonl/stale-display', thinkingLevel: 'medium' }
+    view.lastModel = 'anthropic/claude-from-last'
+    view.lastThinking = 'low'
   })
 
   function deferred<T>() {
@@ -263,6 +275,24 @@ describe('session-display-meta model authority', () => {
         thinkingLevel: 'medium',
       }),
     )
+  })
+
+  it('does not rewrite run state or defaults when display meta is unchanged', async () => {
+    view.runState = { model: 'openai/gpt-5', thinkingLevel: 'high' }
+    view.lastModel = 'openai/gpt-5'
+    view.lastThinking = 'high'
+    invoke.mockImplementation(async (method: string) => {
+      if (method === 'ipc:runtime.getState') {
+        return { state: { sessionFile: view.historySessionFile, bound: false } }
+      }
+      if (method === 'pi.settings.get') return { settings: {} }
+      return {}
+    })
+
+    await applyComposerDisplayMeta({ model: 'openai/gpt-5', thinkingLevel: 'high' })
+
+    expect(setSessionRunState).not.toHaveBeenCalled()
+    expect(setRunState).not.toHaveBeenCalled()
   })
 
   it('when unbound preview, keeps JSONL meta for display', async () => {

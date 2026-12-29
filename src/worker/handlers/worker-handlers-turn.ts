@@ -52,7 +52,7 @@ export async function handleInit(msg: WorkerIncomingMessage, reply: WorkerReply)
           await initSession(String(msg.cwd || ''), initSessionFile, initLeafId)
           if (resolvedEntry) {
             const globalCfg = (st.session?.settingsManager as { getGlobalSettings?: () => Record<string, unknown> } | undefined)?.getGlobalSettings?.()
-            widenHttpConnectTimeout(resolvedEntry, globalCfg?.httpConnectTimeoutMs)
+            widenHttpConnectTimeout(resolvedEntry, globalCfg?.httpConnectTimeoutMs, globalCfg?.httpProxy)
           }
           console.log('[Worker] Init done, sessionId:', st.currentSessionId)
           reply({

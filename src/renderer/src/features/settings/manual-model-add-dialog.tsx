@@ -182,7 +182,7 @@ export function ManualModelAddDialog({
           <button
             type="button"
             disabled={busy || !value.trim()}
-            className="settings-chip rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-50"
+            className="settings-chip settings-btn-primary rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-50"
             onClick={() => void submit()}
           >
             {busy ? tr('models.adding') : valid.length > 1 ? tr('models.addCount', { count: valid.length }) : tr('models.add')}

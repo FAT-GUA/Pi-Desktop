@@ -22,6 +22,12 @@ const config: Config = {
         xl: ['16px', { lineHeight: '24px' }],
         '2xl': ['20px', { lineHeight: '28px' }],
       },
+      // Extra opacity steps used by color alpha modifiers (e.g. bg-destructive/8, hover:bg-primary/12).
+      opacity: {
+        8: '0.08',
+        12: '0.12',
+        16: '0.16',
+      },
       colors: {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',

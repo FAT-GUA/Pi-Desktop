@@ -1,6 +1,6 @@
 // Markdown renderer for assistant messages (参考桌面客户端-inspired).
 // react-markdown + remark-gfm + remark-math/rehype-katex + 自定义 code/img/table 组件。
-import { createContext, memo, useContext, useMemo, useRef, useEffect, useState, type ComponentPropsWithoutRef } from 'react'
+import { createContext, Fragment, memo, useContext, useMemo, useRef, useEffect, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps, type UrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -17,7 +17,7 @@ import {
   EMPTY_MARKDOWN_BLOCK_CACHE,
   type MarkdownBlockCache,
 } from '@renderer/features/timeline/markdown-blocks'
-import { MarkdownPathText } from '@renderer/features/timeline/markdown-inline-paths'
+import { extractMentionedDirectories, MarkdownPathText } from '@renderer/features/timeline/markdown-inline-paths'
 import { MarkdownLink } from '@renderer/features/timeline/markdown-link'
 import { TimelineImage } from './timeline-image'
 import { FilePathLink } from '@renderer/features/timeline/markdown-file-path'
@@ -245,6 +245,8 @@ type MarkdownRenderEnv = {
   streaming: boolean
   deferCodeFold?: boolean
   baseDirectory?: string
+  /** Directories named in this Markdown message, used as candidate roots for bare file links. */
+  mentionedRoots?: string[]
 }
 
 const MarkdownRenderContext = createContext<MarkdownRenderEnv>({ streaming: false, deferCodeFold: false })
@@ -252,7 +254,7 @@ const MarkdownRenderContext = createContext<MarkdownRenderEnv>({ streaming: fals
 const InsideLinkContext = createContext(false)
 
 function MarkdownCode({ className: cn2, children: ch, ...rest }: ComponentPropsWithoutRef<'code'>) {
-  const { streaming, deferCodeFold, baseDirectory } = useContext(MarkdownRenderContext)
+  const { streaming, deferCodeFold, baseDirectory, mentionedRoots } = useContext(MarkdownRenderContext)
   const insideLink = useContext(InsideLinkContext)
   const lang = /language-([\w-]+)/.exec(cn2 || '')?.[1]?.toLowerCase() || ''
   const rawText = String(ch ?? '')
@@ -270,7 +272,7 @@ function MarkdownCode({ className: cn2, children: ch, ...rest }: ComponentPropsW
   if (isInline) {
     // `D:\作业\报告.docx` in backticks is a file reference: show it as a file link, not code.
     const localPath = insideLink ? null : detectLocalFilePath(raw)
-    if (localPath) return <FilePathLink path={localPath} baseDirectory={baseDirectory} />
+    if (localPath) return <FilePathLink path={localPath} baseDirectory={baseDirectory} candidateRoots={mentionedRoots} />
     return <code {...rest}>{ch}</code>
   }
   return (
@@ -281,12 +283,32 @@ function MarkdownCode({ className: cn2, children: ch, ...rest }: ComponentPropsW
 }
 
 function MarkdownAnchor({ children: ch, node: _node, ...rest }: ComponentPropsWithoutRef<'a'> & ExtraProps) {
-  const { baseDirectory } = useContext(MarkdownRenderContext)
+  const { baseDirectory, mentionedRoots } = useContext(MarkdownRenderContext)
   return (
-    <MarkdownLink {...rest} baseDirectory={baseDirectory} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+    <MarkdownLink {...rest} baseDirectory={baseDirectory} candidateRoots={mentionedRoots} target="_blank" rel="noreferrer" className="text-primary hover:underline">
       <InsideLinkContext.Provider value>{ch}</InsideLinkContext.Provider>
     </MarkdownLink>
   )
+}
+
+/** Plain text beside inline formatting (and list/table cells) still gets local file links. */
+function MarkdownPaths({ children }: { children: ReactNode }) {
+  const { baseDirectory, mentionedRoots } = useContext(MarkdownRenderContext)
+  if (typeof children === 'string') {
+    return <MarkdownPathText text={children} baseDirectory={baseDirectory} candidateRoots={mentionedRoots} />
+  }
+  if (Array.isArray(children)) {
+    return children.map((child, index) =>
+      typeof child === 'string'
+        ? (
+          <Fragment key={`t${index}`}>
+            <MarkdownPathText text={child} baseDirectory={baseDirectory} candidateRoots={mentionedRoots} />
+          </Fragment>
+        )
+        : child,
+    )
+  }
+  return <>{children}</>
 }
 
 function MarkdownImage({ src, alt }: ComponentPropsWithoutRef<'img'>) {
@@ -308,24 +330,16 @@ const MARKDOWN_COMPONENTS: Components = {
       <table className="w-full border-collapse text-[13px]">{ch}</table>
     </div>
   ),
-  th: ({ children: ch }: ComponentPropsWithoutRef<'th'>) => <th>{ch}</th>,
-  td: ({ children: ch }: ComponentPropsWithoutRef<'td'>) => <td>{ch}</td>,
+  th: ({ children: ch }: ComponentPropsWithoutRef<'th'>) => <th><MarkdownPaths>{ch}</MarkdownPaths></th>,
+  td: ({ children: ch }: ComponentPropsWithoutRef<'td'>) => <td><MarkdownPaths>{ch}</MarkdownPaths></td>,
   img: MarkdownImage,
   blockquote: ({ children: ch }: ComponentPropsWithoutRef<'blockquote'>) => (
-    <blockquote>{ch}</blockquote>
+    <blockquote><MarkdownPaths>{ch}</MarkdownPaths></blockquote>
   ),
+  li: ({ children: ch }: ComponentPropsWithoutRef<'li'>) => <li><MarkdownPaths>{ch}</MarkdownPaths></li>,
   ul: ({ children: ch }: ComponentPropsWithoutRef<'ul'>) => <ul className="list-disc">{ch}</ul>,
   ol: ({ children: ch }: ComponentPropsWithoutRef<'ol'>) => <ol className="list-decimal">{ch}</ol>,
-  p: ({ children: ch }: ComponentPropsWithoutRef<'p'>) => {
-    if (typeof ch === 'string') {
-      return (
-        <p>
-          <MarkdownPathText text={ch} />
-        </p>
-      )
-    }
-    return <p>{ch}</p>
-  },
+  p: ({ children: ch }: ComponentPropsWithoutRef<'p'>) => <p><MarkdownPaths>{ch}</MarkdownPaths></p>,
   hr: () => <hr />,
 }
 
@@ -390,9 +404,10 @@ const MarkdownView = memo(function MarkdownView({
   if (streaming) wasStreamingRef.current = true
   const useBlockStreamTree = !!streaming || wasStreamingRef.current
 
+  const mentionedRoots = useMemo(() => extractMentionedDirectories(children), [children])
   const renderEnv = useMemo<MarkdownRenderEnv>(
-    () => ({ streaming: !!streaming, deferCodeFold: !!deferCodeFold, baseDirectory }),
-    [streaming, deferCodeFold, baseDirectory],
+    () => ({ streaming: !!streaming, deferCodeFold: !!deferCodeFold, baseDirectory, mentionedRoots }),
+    [streaming, deferCodeFold, baseDirectory, mentionedRoots],
   )
 
   const markdown = useMemo(

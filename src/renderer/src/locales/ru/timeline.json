@@ -65,6 +65,8 @@
   "retryFailed": "Повтор не удался",
   "runError": "Ошибка",
   "historyIncomplete": "История неполная",
+  "historyLoadFailed": "Не удалось загрузить сессию",
+  "historyLoadFailedHint": "Не удалось загрузить историю диалога. Обновите или нажмите на сессию ещё раз.",
   "historyIncompleteHint": "Записей примерно {{count}}, timeline пуст. Обновите или смените сессию.",
   "newChat": "Новый чат",
   "firstMessageHint": "Напишите первое сообщение ниже",

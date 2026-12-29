@@ -430,7 +430,7 @@ export function LiveThemeStudio({
                       className={cn(
                         'rounded-md border px-2 py-1 text-[11px] transition-colors',
                         active
-                          ? 'border-[var(--brand)] bg-[var(--brand)]/12 font-medium text-foreground'
+                          ? 'border-[var(--brand)] bg-[color-mix(in_srgb,var(--brand)_12%,transparent)] font-medium text-foreground'
                           : 'border-border bg-background/60 text-muted-foreground hover:text-foreground',
                       )}
                     >
@@ -524,7 +524,7 @@ export function LiveThemeStudio({
                     className={cn(
                       'rounded border px-1.5 py-1 text-center text-[11px]',
                       (activeVariant.frameStyle ?? 'paper') === fs
-                        ? 'border-[var(--brand)] bg-[var(--brand)]/12 font-medium text-foreground'
+                        ? 'border-[var(--brand)] bg-[color-mix(in_srgb,var(--brand)_12%,transparent)] font-medium text-foreground'
                         : 'border-border text-muted-foreground hover:text-foreground',
                     )}
                   >
@@ -545,7 +545,7 @@ export function LiveThemeStudio({
                     className={cn(
                       'rounded border px-1.5 py-1 text-center text-[11px]',
                       (activeVariant.messageStyle ?? 'bubble') === ms
-                        ? 'border-[var(--brand)] bg-[var(--brand)]/12 font-medium text-foreground'
+                        ? 'border-[var(--brand)] bg-[color-mix(in_srgb,var(--brand)_12%,transparent)] font-medium text-foreground'
                         : 'border-border text-muted-foreground hover:text-foreground',
                     )}
                   >

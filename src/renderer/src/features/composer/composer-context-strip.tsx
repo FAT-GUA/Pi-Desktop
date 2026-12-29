@@ -551,12 +551,12 @@ export function ComposerContextStrip({
     </div>
   ) : null
   const belowLeftControls = (
-    <div className="composer-context-strip-left flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden">
+    <div className="composer-context-strip-left flex min-w-0 max-w-full items-center gap-1.5 overflow-visible">
       {leftControls}
     </div>
   )
   const belowRightControls = (
-    <div className="composer-context-strip-right flex min-w-0 max-w-full items-center justify-end gap-1.5 overflow-hidden">
+    <div className="composer-context-strip-right flex min-w-0 max-w-full items-center justify-end gap-1.5 overflow-visible">
       {branchNode}
       {extraLeft}
       {extraCenter}

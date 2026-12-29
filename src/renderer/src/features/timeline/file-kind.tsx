@@ -37,7 +37,8 @@ export function opensWithDefaultApp(path: string): boolean {
 }
 
 // `~/…` is left out: nothing here can expand the home folder, so such a link could not open.
-const ABSOLUTE_RE = /^(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/]|\/(?:Users|home|mnt|tmp|var|opt|Volumes|private|root|srv|data)\/)/
+export const ABSOLUTE_ROOTS = 'Users|home|mnt|media|tmp|var|opt|Volumes|private|root|srv|data|run|nix'
+const ABSOLUTE_RE = new RegExp(String.raw`^(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/]|\/(?:${ABSOLUTE_ROOTS})\/)`)
 // An extension starts with a letter (`report.docx`), so `3/2.5` or `v1.2` are not file names.
 const EXTENSION_RE = /\.[a-zA-Z][a-zA-Z0-9]{0,7}$/
 /** Library names and member calls that look like `name.ext`: `Node.js`, `console.log`, `mutex.lock`. */
@@ -48,38 +49,62 @@ const LINE_SUFFIX_RE = /:\d+(?::\d+)?$/
 // Characters that never appear in a path a model writes out (shell syntax, quotes, URLs).
 const NOT_A_PATH_RE = /[\n\r\t<>"|*?`]|:\/\//
 
+/** Bare file names are only linked with a known extension; folder paths accept any extension. */
+export function isKnownBareFileName(name: string): boolean {
+  const bare = name.replace(LINE_SUFFIX_RE, '')
+  return EXTENSION_RE.test(bare) && !NOT_A_FILE_NAME_RE.test(bare) && BARE_NAME_EXT.has(fileExtension(bare))
+}
+
+export function isLikelyLocalPath(segment: string): boolean {
+  if (!segment || segment.length < 3) return false
+  if (/^https?:\/\//i.test(segment)) return false
+  if (HOST_PREFIX_RE.test(segment)) return false
+  if (segment.includes('@') && !segment.startsWith('@renderer') && !segment.startsWith('@shared')) return false
+  const bare = segment.replace(LINE_SUFFIX_RE, '')
+  if (/[/\\]/.test(bare)) return !/(^|[/\\])\.\.?$/.test(bare)
+  return isKnownBareFileName(bare)
+}
+
 export function isAbsoluteLocalPath(path: string): boolean {
   return ABSOLUTE_RE.test(path) || /^\/[^/]/.test(path)
 }
 
 /**
- * Whether an inline-code span is a local file path. Absolute paths (`D:\…`, `\\server\…`, `~/…`,
+ * Whether an inline-code span is a local file path. Absolute paths (`D:\…`, `\\server\…`,
  * `/home/…`) may contain spaces; relative ones need a folder separator or a known file extension,
- * and no spaces, so code like `a / b` or `sp.integrate(f)` is left alone. A trailing `:line[:col]`
- * is kept: the link resolver understands it.
+ * so code like `a / b` or `sp.integrate(f)` is left alone. Folder paths may hold spaces, CJK and
+ * parentheses. A trailing `:line[:col]` is kept: the link resolver understands it.
  */
 export function detectLocalFilePath(text: string): string | null {
   const value = text.trim()
   if (value.length < 3 || value.length > 400 || NOT_A_PATH_RE.test(value)) return null
   const bare = value.replace(LINE_SUFFIX_RE, '')
   if (ABSOLUTE_RE.test(bare)) return /[\\/]$/.test(bare) ? null : value
-  if (/\s|[(){}[\]=,$%^&!+'#~]/.test(bare) || bare.startsWith('-') || bare.startsWith('@')) return null
+  if (bare.startsWith('-') || bare.startsWith('@')) return null
   // `/api/users.json` is a URL route, not a file; real absolute paths matched ABSOLUTE_RE above.
   if (bare.startsWith('/') || HOST_PREFIX_RE.test(bare)) return null
+  if (/[{}[\]=,$%^&!+'#~]/.test(bare)) return null
   if (!EXTENSION_RE.test(bare)) return null
   // Non-ASCII letters (CJK file names) are fine; only the ASCII punctuation set is restricted.
   const ascii = bare.replace(/[^\x00-\x7f]/g, 'x')
-  if (/[/\\]/.test(bare)) return /^[\w./\\;-]+$/.test(ascii) && !/(^|[/\\])\.\.?$/.test(bare) ? value : null
-  return BARE_NAME_EXT.has(fileExtension(bare)) && /^[\w.;-]+$/.test(ascii) && !NOT_A_FILE_NAME_RE.test(bare) ? value : null
+  if (/[/\\]/.test(bare)) {
+    if (/(^|[/\\])\.\.?$/.test(bare)) return null
+    // Relative folder paths in backticks may contain spaces, CJK and parentheses.
+    return /^[\w./\\; ()-]+$/.test(ascii) ? value : null
+  }
+  return isKnownBareFileName(bare) && /^[\w.;-]+$/.test(ascii) ? value : null
 }
 
 /**
- * Absolute Windows paths written in plain prose. The path may hold CJK text and spaces between
- * folders, but stops at CJK punctuation and must end in `.ext`, so "保存到 D:\作业\报告.docx（4.8 MB）"
- * yields just the path.
+ * Absolute Windows or POSIX paths written in plain prose. Folder segments may hold CJK text,
+ * spaces and parentheses, but the file name must end in `.ext` and stop before CJK punctuation,
+ * so "保存到 D:\作业\报告.docx（4.8 MB）" and "生成：/home/u/匿名评审3 (副本)/形象照.jpg 完成" yield just the path.
  */
-export const PROSE_ABSOLUTE_PATH_RE =
-  /[a-zA-Z]:\\(?:[^\\/:*?"<>|\r\n，。；：、（）！？「」『』【】]+\\)*[^\\/:*?"<>|\r\n，。；：、（）！？「」『』【】\s]+\.[a-zA-Z0-9]{1,8}(?![a-zA-Z0-9])/g
+export const PROSE_ABSOLUTE_PATH_RE = new RegExp(
+  String.raw`(?<![\w:./\\])(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/]|\/(?:${ABSOLUTE_ROOTS})\/)(?:[^/\\\n\r\t<>"|*?\x60，。；：、！？「」『』【】（）]+[\\/])*?(?:[^/\\\s\n\r\t<>"|*?\x60，。；：、！？「」『』【】（）()]|\([^()\s/\\\n\r\t<>"|*?\x60，。；：、！？「」『』【】（）]+\))+` +
+    String.raw`\.[a-zA-Z0-9][a-zA-Z0-9]{0,7}(?![a-zA-Z0-9])`,
+  'gu',
+)
 
 /** Leading icon for a file link, by file type. */
 export function FileLinkIcon({ path }: { path: string }) {

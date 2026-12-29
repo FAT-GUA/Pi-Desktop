@@ -13,6 +13,18 @@ import { cn } from '@renderer/lib/utils'
 /** Quiet time after the last scroll event before the custom thumb hides again. */
 const SCROLLBAR_REVEAL_HOLD_MS = 300
 
+/** Keys that scroll the pane while it (or a child) has focus. */
+const USER_SCROLL_KEYS = new Set([
+  'ArrowUp',
+  'ArrowDown',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End',
+  ' ',
+  'Spacebar',
+])
+
 function useScrollThumb(targetRef: RefObject<HTMLElement | null>) {
   const [thumb, setThumb] = useState({ topPct: 0, heightPct: 100, scrollable: false })
 
@@ -75,40 +87,96 @@ export function OverlayScrollbarRail({
   targetRef,
   hostHover,
   className,
+  showOnPassiveScroll = true,
 }: {
   targetRef: RefObject<HTMLElement | null>
   hostHover?: boolean
   className?: string
+  /** 为 false 时仅用户交互显示；内容增长/程序化 scrollTop/scrollTo 不显示。 */
+  showOnPassiveScroll?: boolean
 }) {
   const railRef = useRef<HTMLDivElement>(null)
   const [railHover, setRailHover] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [scrolling, setScrolling] = useState(false)
   const scrollHoldRef = useRef<number | null>(null)
+  const lastUserInputAtRef = useRef(-Infinity)
   const dragRef = useRef<{ startY: number; startScrollTop: number } | null>(null)
   const { thumb, update } = useScrollThumb(targetRef)
+
+  const reveal = useCallback(() => {
+    setScrolling(true)
+    if (scrollHoldRef.current != null) window.clearTimeout(scrollHoldRef.current)
+    scrollHoldRef.current = window.setTimeout(() => {
+      scrollHoldRef.current = null
+      setScrolling(false)
+    }, SCROLLBAR_REVEAL_HOLD_MS)
+  }, [])
+
+  const revealForUserInput = useCallback(() => {
+    lastUserInputAtRef.current = Date.now()
+    reveal()
+  }, [reveal])
 
   useEffect(() => {
     const el = targetRef.current
     if (!el) return
     const onScroll = () => {
       update()
-      setScrolling(true)
-      if (scrollHoldRef.current != null) window.clearTimeout(scrollHoldRef.current)
-      scrollHoldRef.current = window.setTimeout(() => {
-        scrollHoldRef.current = null
-        setScrolling(false)
-      }, SCROLLBAR_REVEAL_HOLD_MS)
+      if (showOnPassiveScroll) {
+        reveal()
+        return
+      }
+      // Only scrolls close to an explicit user gesture keep the thumb visible;
+      // streaming pins and programmatic jumps must leave it hidden.
+      if (Date.now() - lastUserInputAtRef.current <= SCROLLBAR_REVEAL_HOLD_MS) {
+        reveal()
+      }
+    }
+    const onWheel = () => {
+      update()
+      revealForUserInput()
+    }
+    const onPointerDown = () => {
+      update()
+      revealForUserInput()
+    }
+    const onTouchStart = () => {
+      update()
+      revealForUserInput()
+    }
+    const onTouchMove = () => {
+      update()
+      revealForUserInput()
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!USER_SCROLL_KEYS.has(e.key)) return
+      update()
+      revealForUserInput()
     }
     el.addEventListener('scroll', onScroll, { passive: true })
+    if (!showOnPassiveScroll) {
+      el.addEventListener('wheel', onWheel, { passive: true })
+      el.addEventListener('pointerdown', onPointerDown, { passive: true })
+      el.addEventListener('touchstart', onTouchStart, { passive: true })
+      el.addEventListener('touchmove', onTouchMove, { passive: true })
+      el.addEventListener('keydown', onKeyDown)
+    }
     return () => {
       el.removeEventListener('scroll', onScroll)
+      if (!showOnPassiveScroll) {
+        el.removeEventListener('wheel', onWheel)
+        el.removeEventListener('pointerdown', onPointerDown)
+        el.removeEventListener('touchstart', onTouchStart)
+        el.removeEventListener('touchmove', onTouchMove)
+        el.removeEventListener('keydown', onKeyDown)
+      }
       if (scrollHoldRef.current != null) {
         window.clearTimeout(scrollHoldRef.current)
         scrollHoldRef.current = null
       }
     }
-  }, [targetRef, update])
+  }, [targetRef, update, reveal, revealForUserInput, showOnPassiveScroll])
 
   useEffect(() => {
     if (hostHover || railHover) update()
@@ -134,6 +202,7 @@ export function OverlayScrollbarRail({
     const onUp = () => {
       dragRef.current = null
       setDragging(false)
+      revealForUserInput()
     }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
@@ -141,7 +210,7 @@ export function OverlayScrollbarRail({
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
     }
-  }, [dragging, targetRef, thumb.heightPct, update])
+  }, [dragging, targetRef, thumb.heightPct, update, revealForUserInput])
 
   const onThumbDown = (e: ReactMouseEvent) => {
     e.preventDefault()
@@ -150,6 +219,8 @@ export function OverlayScrollbarRail({
     if (!el) return
     dragRef.current = { startY: e.clientY, startScrollTop: el.scrollTop }
     setDragging(true)
+    update()
+    revealForUserInput()
   }
 
   const onTrackDown = (e: ReactMouseEvent) => {
@@ -167,6 +238,7 @@ export function OverlayScrollbarRail({
     const ratio = Math.max(0, Math.min(1, center / thumbTravel))
     el.scrollTop = ratio * maxScroll
     update()
+    revealForUserInput()
   }
 
   const show = (hostHover || railHover || dragging || scrolling) && thumb.scrollable
@@ -177,7 +249,7 @@ export function OverlayScrollbarRail({
       className={cn('overlay-scrollbar-rail absolute right-0 top-0 z-[50]', className)}
       style={{ bottom: 0, width: 'var(--scrollbar-rail-hit)' }}
       onMouseEnter={() => setRailHover(true)}
-      onMouseLeave={() => !dragging && setRailHover(false)}
+      onMouseLeave={() => setRailHover(false)}
       onMouseDown={onTrackDown}
       aria-hidden
     >
@@ -206,6 +278,7 @@ export function OverlayScrollHost({
   className,
   scrollClassName,
   showRailOnHostHover,
+  showOnPassiveScroll,
   scrollRef: externalRef,
   onScroll,
 }: {
@@ -213,6 +286,8 @@ export function OverlayScrollHost({
   className?: string
   scrollClassName?: string
   showRailOnHostHover?: boolean
+  /** 为 false 时仅用户交互显示滑块；默认 true 保持被动滚动显示。 */
+  showOnPassiveScroll?: boolean
   scrollRef?: RefObject<HTMLDivElement | null>
   onScroll?: () => void
 }) {
@@ -236,6 +311,7 @@ export function OverlayScrollHost({
       <OverlayScrollbarRail
         targetRef={scrollRef}
         hostHover={showRailOnHostHover ? hostHover : undefined}
+        showOnPassiveScroll={showOnPassiveScroll}
       />
     </div>
   )

@@ -12,6 +12,7 @@ import {
   getFocusSessionKey,
   getSessionView,
   hydrateSessionView,
+  isSessionHydrating,
 } from '@renderer/lib/session-shell'
 import { sessionFilesEqual } from '@renderer/lib/session-file-key'
 import { isSessionArchived } from '@renderer/lib/session-archive'
@@ -28,13 +29,14 @@ async function openExistingSessionView(
     store.setHistoryLoading(false)
     return
   }
-  captureVisibleLiveSessionTimeline()
+  // switchSessionInPlace / activateWorkspace / previewSessionInPlace 已在同一同步流程里
+  // capture + focus 过本会话；这里跳过冗余的再次 capture + 重绑定，减少每次切换的合并开销。
+  // Direct callers (e.g. session-fork) still capture the leaving session before focusing.
+  const alreadyFocused = sessionFilesEqual(getFocusSessionKey(), sessionFile)
+  if (!alreadyFocused) captureVisibleLiveSessionTimeline()
   useExtensionUIStore.getState().parkForSessionSwitch()
   useExtensionUIStore.getState().restoreForSession(sessionFile)
 
-  // switchSessionInPlace / activateWorkspace / previewSessionInPlace 已在同一同步流程里
-  // capture + focus 过本会话；这里跳过冗余的再次 capture + 重绑定，减少每次切换的合并开销。
-  const alreadyFocused = sessionFilesEqual(getFocusSessionKey(), sessionFile)
   let sessionKey: string
   let instant: boolean
   if (alreadyFocused) {
@@ -56,7 +58,7 @@ async function openExistingSessionView(
       if (navToken != null && !assertSessionNavigation(navToken)) return
       const latest = useUIStore.getState()
       if (!sessionFilesEqual(latest.historySessionFile, sessionFile)) return
-      if (latest.historyLoading) latest.setHistoryLoading(false)
+      if (latest.historyLoading && !isSessionHydrating(sessionFile)) latest.setHistoryLoading(false)
     })
     return
   }
@@ -66,7 +68,7 @@ async function openExistingSessionView(
 
   const latest = useUIStore.getState()
   if (!sessionFilesEqual(latest.historySessionFile, sessionFile)) return
-  if (latest.historyLoading) latest.setHistoryLoading(false)
+  if (latest.historyLoading && !isSessionHydrating(sessionFile)) latest.setHistoryLoading(false)
 }
 
 /**

@@ -127,8 +127,11 @@ export function registerWorkspaceFsHandlers(): void {
     return { ok: true }
   })
 
-  registerHandler('ipc:fs.resolvePath', async (req: { path?: string; workspaceRoot?: string }) => {
-    return resolveExistingFilePath(req?.path || '', req?.workspaceRoot)
+  registerHandler('ipc:fs.resolvePath', async (req: { path?: string; workspaceRoot?: string; cwd?: string; candidateRoots?: string[] }) => {
+    const roots = Array.isArray(req?.candidateRoots) && req.candidateRoots.length > 0
+      ? req.candidateRoots
+      : req?.cwd
+    return resolveExistingFilePath(req?.path || '', req?.workspaceRoot, roots)
   })
 
   registerHandlerWithSchema('ipc:workspace.fs.listDir', workspaceFsListDirSchema, async (req) => {

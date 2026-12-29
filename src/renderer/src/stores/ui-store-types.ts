@@ -185,6 +185,8 @@ export interface UIState {
   prependHistoryItems: (items: TimelineItem[]) => void
   historyTotalCount: number
   historyLoadedCount: number
+  /** Retryable hydrate failure for this session; null once a load succeeds. */
+  historyLoadError: string | null
   olderUserAnchors?: SessionState['olderUserAnchors']
   historySessionFile: string | null
   historyLoading: boolean

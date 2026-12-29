@@ -117,8 +117,9 @@ describe('ComposerContextStrip below right-aligned group layout', () => {
       'max-w-full',
       'items-center',
       'gap-1.5',
-      'overflow-hidden',
+      'overflow-visible',
     )
+    expect(left).not.toHaveClass('overflow-hidden')
     expect(right).toHaveClass(
       'composer-context-strip-right',
       'flex',
@@ -127,8 +128,9 @@ describe('ComposerContextStrip below right-aligned group layout', () => {
       'items-center',
       'justify-end',
       'gap-1.5',
-      'overflow-hidden',
+      'overflow-visible',
     )
+    expect(right).not.toHaveClass('overflow-hidden')
 
     const tps = document.querySelector('[data-pi-slot="composer-tps"]') as HTMLElement
     const ring = document.querySelector('[data-pi-slot="composer-context-ring"]') as HTMLElement
@@ -152,6 +154,17 @@ describe('ComposerContextStrip below right-aligned group layout', () => {
     const worktree = document.querySelector('[data-pi-slot="composer-worktree-btn"]') as HTMLElement
     expect(left).toContainElement(worktree)
     expect(picker.compareDocumentPosition(worktree) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('keeps below-layout ancestors of the project picker free of overflow clipping', () => {
+    renderBelow(false)
+
+    const picker = screen.getByTestId('project-picker')
+    const strip = stripContainer()
+    for (let el = picker.parentElement; el && el !== strip.parentElement; el = el.parentElement) {
+      expect(el).not.toHaveClass('overflow-hidden')
+    }
+    expect(strip).not.toHaveClass('overflow-hidden')
   })
 
   it('swaps left and right groups while keeping tokens/s, context and model adjacent', async () => {

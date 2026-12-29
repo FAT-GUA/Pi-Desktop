@@ -114,7 +114,7 @@ function HostActions({ props, state }: CardView) {
         </button>
       ))}
       {item.source === 'custom' && props.onRemove ? (
-        <button type="button" className={cn(btnCompact, 'h-8 text-destructive')} disabled={busy}
+        <button type="button" className={cn(btnCompact, 'h-8 text-destructive hover:!bg-destructive/10 hover:!text-destructive')} disabled={busy}
           onClick={() => props.onRemove?.(item.host)} title={t('removeHost')}>
           <Trash2 className="h-3.5 w-3.5" />
         </button>

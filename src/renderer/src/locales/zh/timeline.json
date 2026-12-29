@@ -65,6 +65,8 @@
   "retryFailed": "重试失败",
   "runError": "出错",
   "historyIncomplete": "历史未加载完整",
+  "historyLoadFailed": "会话加载失败",
+  "historyLoadFailedHint": "会话内容未能加载。可重新加载，或再次点击该会话。",
   "historyIncompleteHint": "约 {{count}} 条记录，时间线为空。可刷新或切换会话。",
   "newChat": "新对话",
   "firstMessageHint": "在下方输入首条消息",

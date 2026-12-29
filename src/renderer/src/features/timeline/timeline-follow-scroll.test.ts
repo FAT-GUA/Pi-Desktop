@@ -533,34 +533,242 @@ describe('useTimelineLiveFollow live shrink compensation spacer', () => {
       expect(view.result.current.followLiveRef.current).toBe(true)
 
       // (b) Spacer's own layout/paint re-observation sees the restored 1000px height:
-      // no further accumulation and no scroll write.
+      // measured real height is unchanged (spacer is subtracted), so no further
+      // accumulation and no scroll write.
       act(() => ro.trigger())
       await flushFrames()
       expect(harness.spacerHeight()).toBeCloseTo(100, 1)
       expect(harness.writes()).toBe(writesAtBottom)
       expect(harness.scrollTop()).toBe(600)
 
-      // (c) Real growth to total 1100px pins down only; the spacer is retained.
-      harness.setRealHeight(1000)
-      expect(harness.contentHeight()).toBe(1100)
+      // (c) Real growth to 950 consumes the spacer (peak stays 1000): spacer recycles to
+      // 50px, total stays 1000 and the reader is not pushed up.
+      harness.setRealHeight(950)
       act(() => ro.trigger())
       await flushFrames()
-      expect(harness.spacerHeight()).toBeCloseTo(100, 1)
+      expect(harness.spacerHeight()).toBeCloseTo(50, 1)
+      expect(harness.contentHeight()).toBe(1000)
+      expect(harness.scrollTop()).toBe(600)
+
+      // (d) Real growth past the peak to 1100 zeroes the spacer (no residual blank) and
+      // pins downward only.
+      harness.setRealHeight(1100)
+      act(() => ro.trigger())
+      await flushFrames()
+      expect(harness.spacerHeight()).toBe(0)
+      expect(harness.contentHeight()).toBe(1100)
       expect(harness.writes()).toBe(writesAtBottom + 1)
       expect(harness.scrollTop()).toBe(1100 - 400)
 
-      // (d) Settle (liveTurnActive false): spacer clears to 0px and no extra pin fires.
+      // (e) Settle (liveTurnActive false): spacer clears to 0px and no extra pin fires.
       view.rerender({ active: false, epoch: 'epoch-1' })
       await flushFrames()
       expect(harness.content.style.getPropertyValue(TIMELINE_LIVE_SHRINK_SPACER_VAR)).toBe('0px')
       expect(harness.spacerHeight()).toBe(0)
-      expect(harness.contentHeight()).toBe(1000)
+      expect(harness.contentHeight()).toBe(1100)
       expect(harness.writes()).toBe(writesAtBottom + 1)
 
       // Starting a later live turn inherits no spacer from the settled turn.
       view.rerender({ active: true, epoch: 'epoch-2' })
       await flushFrames()
       expect(harness.spacerHeight()).toBe(0)
+    } finally {
+      view.unmount()
+      ro.restore()
+    }
+  })
+
+  it('never accumulates the spacer across repeated shrink/growth rounds', async () => {
+    const ro = installFakeResizeObserver()
+    const harness = createLiveShrinkHarness()
+    const view = renderHook(() =>
+      useTimelineLiveFollow(
+        { current: harness.pane },
+        { current: harness.content },
+        liveShrinkOpts(),
+      ),
+    )
+    try {
+      act(() => ro.trigger())
+      await flushFrames()
+      harness.pane.scrollTop = harness.contentHeight()
+      const writesAtBottom = harness.writes()
+
+      // 1000 → 900 → 1000 → 850 → 1000 → 1200
+      harness.setRealHeight(900)
+      act(() => ro.trigger())
+      await flushFrames()
+      expect(harness.spacerHeight()).toBeCloseTo(100, 1)
+      expect(harness.contentHeight()).toBe(1000)
+
+      harness.setRealHeight(1000)
+      act(() => ro.trigger())
+      await flushFrames()
+      expect(harness.spacerHeight()).toBe(0)
+      expect(harness.contentHeight()).toBe(1000)
+
+      harness.setRealHeight(850)
+      act(() => ro.trigger())
+      await flushFrames()
+      // Peak stays 1000, so the spacer is exactly 150 (not 100 + 150 accumulated).
+      expect(harness.spacerHeight()).toBeCloseTo(150, 1)
+      expect(harness.contentHeight()).toBe(1000)
+
+      harness.setRealHeight(1000)
+      act(() => ro.trigger())
+      await flushFrames()
+      expect(harness.spacerHeight()).toBe(0)
+
+      // A new peak zeroes the spacer permanently for this round and pins down only.
+      harness.setRealHeight(1200)
+      act(() => ro.trigger())
+      await flushFrames()
+      expect(harness.spacerHeight()).toBe(0)
+      expect(harness.contentHeight()).toBe(1200)
+      expect(harness.scrollTop()).toBe(1200 - 400)
+      expect(harness.writes()).toBe(writesAtBottom + 1)
+      expect(view.result.current.followLiveRef.current).toBe(true)
+    } finally {
+      view.unmount()
+      ro.restore()
+    }
+  })
+
+  it('clears the spacer and peak on manual detach, and resumes compensating after re-follow', async () => {
+    const ro = installFakeResizeObserver()
+    const harness = createLiveShrinkHarness()
+    const view = renderHook(() =>
+      useTimelineLiveFollow(
+        { current: harness.pane },
+        { current: harness.content },
+        liveShrinkOpts(),
+      ),
+    )
+    try {
+      act(() => ro.trigger())
+      await flushFrames()
+      harness.pane.scrollTop = harness.contentHeight()
+
+      // Live shrink while following builds a spacer.
+      harness.setRealHeight(900)
+      act(() => ro.trigger())
+      await flushFrames()
+      expect(harness.spacerHeight()).toBeCloseTo(100, 1)
+      const writesBeforeDetach = harness.writes()
+
+      // Manual upward gesture detaches and drops the compensation immediately.
+      act(() => view.result.current.onUserScrollIntent(-120))
+      expect(view.result.current.followLiveRef.current).toBe(false)
+      expect(harness.spacerHeight()).toBe(0)
+      expect(harness.contentHeight()).toBe(900)
+      expect(harness.writes()).toBe(writesBeforeDetach)
+
+      // While detached, further shrink is not compensated at all.
+      harness.setRealHeight(800)
+      act(() => ro.trigger())
+      await flushFrames()
+      expect(harness.spacerHeight()).toBe(0)
+      expect(harness.contentHeight()).toBe(800)
+      expect(harness.writes()).toBe(writesBeforeDetach)
+
+      // Returning to the bottom re-follows and re-seeds the peak from the current height.
+      harness.pane.scrollTop = harness.contentHeight()
+      const writesBeforeReturn = harness.writes()
+      act(() => view.result.current.onUserScrollIntent(120))
+      expect(view.result.current.followLiveRef.current).toBe(true)
+      harness.setRealHeight(700)
+      act(() => ro.trigger())
+      await flushFrames()
+      expect(harness.spacerHeight()).toBeCloseTo(100, 1)
+      expect(harness.contentHeight()).toBe(800)
+      expect(harness.writes()).toBe(writesBeforeReturn)
+    } finally {
+      view.unmount()
+      ro.restore()
+    }
+  })
+
+  it('clears the spacer when a layout-driven upward scroll detaches follow', async () => {
+    const ro = installFakeResizeObserver()
+    const harness = createLiveShrinkHarness()
+    const view = renderHook(() =>
+      useTimelineLiveFollow(
+        { current: harness.pane },
+        { current: harness.content },
+        liveShrinkOpts(),
+      ),
+    )
+    try {
+      act(() => ro.trigger())
+      await flushFrames()
+      harness.pane.scrollTop = harness.contentHeight()
+      act(() => view.result.current.syncFollowFromScroll())
+
+      harness.setRealHeight(900)
+      act(() => ro.trigger())
+      await flushFrames()
+      expect(harness.spacerHeight()).toBeCloseTo(100, 1)
+
+      // Slow scrollbar drag (no wheel gesture): the scroll event itself detaches and drops
+      // the compensatory blank instead of leaving it in the transcript.
+      harness.pane.scrollTop = 300
+      const writesAfterDrag = harness.writes()
+      act(() => view.result.current.syncFollowFromScroll())
+      expect(view.result.current.followLiveRef.current).toBe(false)
+      expect(harness.spacerHeight()).toBe(0)
+      expect(harness.contentHeight()).toBe(900)
+      expect(harness.writes()).toBe(writesAfterDrag)
+
+      // Returning near the bottom re-follows; the next shrink is compensated from the
+      // current height, not the pre-detach peak.
+      harness.pane.scrollTop = harness.contentHeight()
+      act(() => view.result.current.onUserScrollIntent(120))
+      expect(view.result.current.followLiveRef.current).toBe(true)
+      const writesAfterReturn = harness.writes()
+      harness.setRealHeight(800)
+      act(() => ro.trigger())
+      await flushFrames()
+      expect(harness.spacerHeight()).toBeCloseTo(100, 1)
+      expect(harness.contentHeight()).toBe(900)
+      expect(harness.writes()).toBe(writesAfterReturn)
+    } finally {
+      view.unmount()
+      ro.restore()
+    }
+  })
+
+  it('resets the spacer and peak when the session key changes', async () => {
+    const ro = installFakeResizeObserver()
+    const harness = createLiveShrinkHarness()
+    const view = renderHook(
+      ({ sessionKey }: { sessionKey: string }) =>
+        useTimelineLiveFollow(
+          { current: harness.pane },
+          { current: harness.content },
+          liveShrinkOpts({ sessionKey }),
+        ),
+      { initialProps: { sessionKey: 'session-1' } },
+    )
+    try {
+      act(() => ro.trigger())
+      await flushFrames()
+      harness.pane.scrollTop = harness.contentHeight()
+      harness.setRealHeight(900)
+      act(() => ro.trigger())
+      await flushFrames()
+      expect(harness.spacerHeight()).toBeCloseTo(100, 1)
+
+      // Session switch replaces the content: no spacer or peak from the previous session survives.
+      view.rerender({ sessionKey: 'session-2' })
+      expect(harness.spacerHeight()).toBe(0)
+      expect(harness.contentHeight()).toBe(900)
+
+      // The next shrink measures its peak from the new session's own height.
+      harness.setRealHeight(800)
+      act(() => ro.trigger())
+      await flushFrames()
+      expect(harness.spacerHeight()).toBeCloseTo(100, 1)
+      expect(harness.contentHeight()).toBe(900)
     } finally {
       view.unmount()
       ro.restore()

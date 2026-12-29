@@ -311,7 +311,7 @@ function ServerRow({
               </button>
             </>
           ) : null}
-          <button type="button" className={cn(btnCompact, 'hover:text-destructive')} onClick={onRemove}>
+          <button type="button" className={cn(btnCompact, 'hover:!bg-destructive/10 hover:!text-destructive')} onClick={onRemove}>
             {t('settings:mcp.remove')}
           </button>
         </div>

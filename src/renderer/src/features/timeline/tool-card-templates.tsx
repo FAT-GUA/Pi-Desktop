@@ -17,6 +17,9 @@ import { renderNativeToolPreview } from './tool-previews'
 import { TreeToolCard } from './tree-tool-card'
 import { applyToolCardFields } from '@extension-compat/json-path'
 import { resolveToolCardDef } from './tool-card-registry'
+import { localFilePathFromHref } from '@renderer/lib/open-workspace-path'
+import { resolveFsPathAgainstRoot } from '@renderer/features/workspace-files/path-utils'
+import { isKnownBareFileName, PROSE_ABSOLUTE_PATH_RE } from './file-kind'
 
 export interface ToolItem {
   id?: string
@@ -38,7 +41,8 @@ interface ToolOutput {
   content?: unknown
   text?: unknown
   images?: unknown
-  result?: { images?: unknown }
+  result?: unknown
+  [key: string]: unknown
 }
 
 function parseOutput(out: string): ToolOutput | null {
@@ -50,44 +54,266 @@ function extractText(out: string, parsed = parseOutput(out)): string {
   if (Array.isArray(parsed?.content)) {
     return parsed.content.filter(c => c?.type === 'text').map(c => c.text || '').join('\n')
   }
-  return typeof parsed?.text === 'string' ? parsed.text : out
+  if (typeof parsed?.text === 'string') return parsed.text
+  if (typeof parsed?.output === 'string') return parsed.output
+  if (typeof parsed?.result === 'string') return parsed.result
+  return out
 }
 
-interface Asset { path?: string; url?: string; name?: string; label?: string }
+export interface Asset { path?: string; url?: string; name?: string; label?: string }
 
-// Collect image/file assets from toolDetails + output (generic: file/url/paths/images).
-function collectAssets(details: Record<string, unknown> | null | undefined, text: string, parsed: ToolOutput | null): Asset[] {
+const ABSOLUTE_ASSET_RE = /^[/\\]|^[a-zA-Z]:[/\\]/
+const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/
+const REMOTE_URL_RE = /^(?:https?|data|blob):/i
+const ASSET_PATH_KEYS = [
+  'file', 'path', 'filePath', 'file_path', 'image', 'imagePath', 'image_path',
+  'outputPath', 'output_path', 'savedPath', 'saved_path', 'filename', 'fileName',
+  'outputFile', 'output_file', 'localPath', 'local_path', 'resultPath', 'result_path',
+] as const
+const ASSET_ARRAY_KEYS = ['paths', 'images', 'media', 'files'] as const
+const ASSET_CONTAINER_KEYS = ['result', 'parsed', 'data', 'output', 'content'] as const
+const BASE_DIR_KEYS = [
+  'cwd', 'workdir', 'workingDirectory', 'working_directory', 'directory', 'dir',
+  'basePath', 'base_path', 'workspace', 'outputDir', 'output_dir', 'outputDirectory', 'output_directory',
+  'outDir', 'out_dir',
+] as const
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed.startsWith('{')) return null
+    try { return asRecord(JSON.parse(trimmed)) } catch { return null }
+  }
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
+}
+
+function isAbsoluteAssetPath(path: string): boolean {
+  return ABSOLUTE_ASSET_RE.test(path)
+}
+
+/** Decode local file URIs and percent-encoded paths; leave ordinary paths byte-for-byte intact. */
+function normalizeAssetPath(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed || CONTROL_CHARS_RE.test(trimmed)) return null
+  if (/^file:/i.test(trimmed)) {
+    const local = localFilePathFromHref(trimmed)
+    return local && !CONTROL_CHARS_RE.test(local) ? local : null
+  }
+  if (/%[0-9a-fA-F]{2}/.test(trimmed)) {
+    try {
+      const decoded = decodeURIComponent(trimmed)
+      if (decoded && !CONTROL_CHARS_RE.test(decoded)) return decoded
+    } catch { /* Malformed escapes stay literal. */ }
+  }
+  return trimmed
+}
+
+/** Reject prose/commands that happen to sit in a path-shaped field without looking like a file. */
+function looksLikePathValue(value: string): boolean {
+  if (value.length > 1024 || /[<>"|*?]/.test(value)) return false
+  if (/[/\\]/.test(value)) return true
+  return /\.[a-zA-Z0-9]{1,16}$/.test(value) || /^[\p{L}\p{N}_.-]+$/u.test(value)
+}
+
+function assetBaseName(path: string): string {
+  const raw = path.split(/[/\\]/).pop() || path
+  if (/%[0-9a-fA-F]{2}/.test(raw)) {
+    try { return decodeURIComponent(raw) } catch { /* keep raw */ }
+  }
+  return raw
+}
+
+function combineAssetPath(baseDir: string, relativePath: string): string {
+  return resolveFsPathAgainstRoot(relativePath, baseDir) ?? `${baseDir.replace(/[/\\]+$/, '')}/${relativePath.replace(/^[/\\]+/, '')}`
+}
+
+function isBaseDirValue(path: string): boolean {
+  if (!path || path.length > 1024 || CONTROL_CHARS_RE.test(path)) return false
+  if (REMOTE_URL_RE.test(path) || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(path)) return false
+  if (isAbsoluteAssetPath(path)) return true
+  // Relative output directories such as `.image-gen`, `./out` or `output/`.
+  return /^\.{1,2}(?:[\\/]|$)/.test(path) || /[\\/]$/.test(path) || /^\.?[\p{L}\p{N}_-][\p{L}\p{N}_.-]*$/u.test(path)
+}
+
+function collectBaseDirs(value: unknown, out: string[], depth = 0): void {
+  if (depth > 4) return
+  const rec = asRecord(value)
+  if (!rec) return
+  for (const key of BASE_DIR_KEYS) {
+    const raw = rec[key]
+    if (typeof raw !== 'string') continue
+    const path = normalizeAssetPath(raw)
+    if (path && isBaseDirValue(path)) out.push(path)
+  }
+  for (const key of ASSET_CONTAINER_KEYS) collectBaseDirs(rec[key], out, depth + 1)
+}
+
+function findBaseDirInText(text: string): string[] {
+  if (!text) return []
+  const found: string[] = []
+  const re = /(?:^|[\s,;:：])(?:cwd|workdir|working[_ -]?directory|directory|base[_ -]?path|workspace|(?:output|out)[_ -]?dir(?:ectory)?|输出目录|工作目录)\s*[:=：]\s*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s,;，。；]+))/gi
+  for (const match of text.matchAll(re)) {
+    const raw = match[1] ?? match[2] ?? match[3]
+    if (!raw) continue
+    const path = normalizeAssetPath(raw)
+    if (path && isBaseDirValue(path)) found.push(path)
+  }
+  return found
+}
+
+/** Collect image/file assets from toolDetails + args + output (generic: file/path/*Path/paths/images/media/files). */
+export function collectAssets(
+  details: unknown,
+  text: string,
+  parsed: ToolOutput | null,
+  args?: unknown,
+): Asset[] {
   const assets: Asset[] = []
   const seen = new Set<string>()
+  const baseDirCandidates: string[] = []
+  collectBaseDirs(details, baseDirCandidates)
+  collectBaseDirs(parsed, baseDirCandidates)
+  collectBaseDirs(args, baseDirCandidates)
+  baseDirCandidates.push(...findBaseDirInText(text))
+  const baseDir = baseDirCandidates.find(isAbsoluteAssetPath) ?? baseDirCandidates[0]
+
   const push = (a: Asset) => {
     const path = typeof a.path === 'string' ? a.path : undefined
     const url = typeof a.url === 'string' ? a.url : undefined
     const key = path || url
-    if (!key || seen.has(key)) return
+    if (!key) return
+    if (path && !isAbsoluteAssetPath(path)) {
+      const rel = path.replace(/^\.?[/\\]+/, '')
+      if (assets.some((existing) => existing.path && isAbsoluteAssetPath(existing.path) &&
+        (existing.path.endsWith(`/${rel}`) || existing.path.endsWith(`\\${rel}`)))) return
+    }
+    if (seen.has(key)) {
+      if (a.label) {
+        const existing = assets.find((asset) => asset.path === path || asset.url === url)
+        if (existing && !existing.label) existing.label = a.label
+      }
+      return
+    }
+    if (path && isAbsoluteAssetPath(path)) {
+      const rel = path.replace(/^.*[/\\]/, '')
+      const index = assets.findIndex((existing) => existing.path && !isAbsoluteAssetPath(existing.path) &&
+        assetBaseName(existing.path) === rel && (path.endsWith(`/${existing.path.replace(/^\.?[/\\]+/, '')}`) || path.endsWith(`\\${existing.path.replace(/^\.?[/\\]+/, '')}`)))
+      if (index >= 0) {
+        const previous = assets[index]
+        seen.delete(previous.path!)
+        seen.add(path)
+        assets[index] = {
+          path,
+          url: url ?? previous.url,
+          name: typeof a.name === 'string' ? a.name : assetBaseName(path),
+          label: a.label ?? previous.label,
+        }
+        return
+      }
+    }
     seen.add(key)
-    const name = typeof a.name === 'string' ? a.name : path?.split(/[/\\]/).pop()
+    const name = typeof a.name === 'string' ? a.name : path ? assetBaseName(path) : undefined
     assets.push({ path, url, name, label: a.label })
   }
-  const addImages = (images: unknown) => {
-    if (!Array.isArray(images)) return
-    for (const img of images) {
-      if (img && typeof img === 'object') push({ path: img.path, url: img.url, name: img.name })
+
+  const pushPath = (raw: string, label?: string) => {
+    const normalized = normalizeAssetPath(raw)
+    if (!normalized || REMOTE_URL_RE.test(normalized) || !looksLikePathValue(normalized)) return
+    let path = normalized
+    if (!isAbsoluteAssetPath(path) && baseDir) {
+      const base = baseDir.replace(/[\\/]+$/, '')
+      const already = path.replace(/^\.?[\\/]+/, '').startsWith(`${base.replace(/^\.?[\\/]+/, '')}/`) ||
+        path.replace(/^\.?[\\/]+/, '').startsWith(`${base.replace(/^\.?[\\/]+/, '')}\\`)
+      if (!already) path = combineAssetPath(baseDir, path)
+    }
+    push({ path, label })
+  }
+
+  const pushUrl = (raw: string) => {
+    const trimmed = raw.trim()
+    if (!trimmed || CONTROL_CHARS_RE.test(trimmed)) return
+    if (/^file:/i.test(trimmed)) {
+      pushPath(trimmed)
+      return
+    }
+    push({ url: trimmed, name: 'url' })
+  }
+
+  const visited = new WeakSet<object>()
+  const scanValue = (value: unknown, key: string, label?: string, depth = 0) => {
+    if (typeof value === 'string') {
+      if (key === 'url') pushUrl(value)
+      else if (key === 'image' && /^https?:\/\//i.test(value.trim())) push({ url: value.trim(), name: 'image' })
+      else if (key === 'content' && !/[/\\]/.test(value) && !isKnownBareFileName(value)) return
+      else pushPath(value, label)
+      return
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (typeof item === 'string') scanValue(item, key, label, depth + 1)
+        else {
+          const rec = asRecord(item)
+          if (rec) scanRecord(rec, depth + 1)
+        }
+      }
+      return
+    }
+    const rec = asRecord(value)
+    if (rec) scanRecord(rec, depth + 1)
+  }
+
+  const scanRecord = (rec: Record<string, unknown> | null, depth = 0) => {
+    if (!rec || depth > 4 || visited.has(rec)) return
+    visited.add(rec)
+    for (const key of ASSET_PATH_KEYS) {
+      if (key in rec) scanValue(rec[key], key, undefined, depth)
+    }
+    if (typeof rec.url === 'string') pushUrl(rec.url)
+    for (const key of ASSET_ARRAY_KEYS) {
+      if (key in rec) scanValue(rec[key], key, undefined, depth)
+    }
+    for (const key of ASSET_CONTAINER_KEYS) {
+      if (!(key in rec)) continue
+      const child = rec[key]
+      if (Array.isArray(child)) scanValue(child, key, undefined, depth)
+      else if (asRecord(child)) scanRecord(asRecord(child), depth + 1)
     }
   }
-  if (typeof details?.file === 'string') push({ path: details.file })
-  if (typeof details?.url === 'string') push({ url: details.url, name: 'url' })
-  if (Array.isArray(details?.paths)) {
-    for (const path of details.paths) if (typeof path === 'string') push({ path })
+
+  scanRecord(asRecord(details))
+  scanRecord(asRecord(parsed))
+
+  if (text) {
+    const isErrorText = /No such file|ENOENT|not found|does not exist|No such directory/i.test(text)
+    const label = i18n.t('timeline:toolAnalyzedImage')
+    const filenameRe = /filename\s*=\s*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|((?:[a-zA-Z]:)?[/\\][^\s,;，。；]+))/gi
+    for (const match of text.matchAll(filenameRe)) {
+      const raw = match[1] ?? match[2] ?? match[3]
+      if (!raw) continue
+      const candidate = normalizeAssetPath(raw)
+      if (!candidate) continue
+      if (isErrorText && !isAbsoluteAssetPath(candidate)) continue
+      pushPath(raw, label)
+    }
+    const fileUriRe = /file:\/\/[^\s"'<>]+/gi
+    for (const match of text.matchAll(fileUriRe)) {
+      const raw = match[0].replace(/[,;，。；、]+$/, '')
+      pushPath(raw, label)
+    }
+    const proseRe = new RegExp(PROSE_ABSOLUTE_PATH_RE.source, PROSE_ABSOLUTE_PATH_RE.flags)
+    for (const match of text.matchAll(proseRe)) pushPath(match[0])
+    // A result that only names the produced file still lives under an explicit output directory.
+    if (baseDir && !isErrorText) {
+      const bareRe = /(?<![\w./\\-])([\p{L}\p{N}_.-]+\.[a-zA-Z][a-zA-Z0-9]{0,7})(?![\w])/gu
+      for (const match of text.matchAll(bareRe)) {
+        const name = match[1]
+        if (!name || !isKnownBareFileName(name)) continue
+        if (assets.some((asset) => asset.path && isAbsoluteAssetPath(asset.path) && assetBaseName(asset.path) === name)) continue
+        pushPath(name)
+      }
+    }
   }
-  addImages(details?.images)
-  // analyze_image: extract filename from output text
-  const m = text.match(/filename="([^"]+)"/)
-  if (m?.[1]) {
-    const ws = useUIStore.getState().currentWorkspace
-    if (ws) push({ path: `${ws.replace(/\\/g, '/')}/${m[1]}`, name: m[1], label: i18n.t('timeline:toolAnalyzedImage') })
-    else push({ name: m[1], label: m[1] })
-  }
-  addImages(parsed?.images || parsed?.result?.images)
+
   return assets
 }
 
@@ -121,15 +347,42 @@ function InlineImage({ path, workspaceRoot, adapterId }: { path: string; workspa
   return <img src={src} alt="" className="max-h-48 max-w-full rounded-md border border-border/50 object-contain" />
 }
 
+function ToolAssetRows({ assets, className }: { assets: Asset[]; className?: string }) {
+  const { t } = useTranslation()
+  if (assets.length === 0) return null
+  return (
+    <div className={className ?? 'space-y-2'}>
+      {assets.map((a, i) => (
+        <div key={i} className="flex flex-wrap items-center gap-2 text-[11px]">
+          {a.label && <span className="text-muted-foreground">{a.label}</span>}
+          {a.url && <MarkdownLink href={a.url} className="font-mono text-primary hover:underline">{a.url}</MarkdownLink>}
+          {a.path && (
+            <>
+              <MarkdownLink
+                href={a.path}
+                title={a.path}
+                className="font-mono text-muted-foreground hover:text-primary hover:underline truncate max-w-[240px]"
+              >
+                {a.name || a.path}
+              </MarkdownLink>
+              <button type="button" onClick={() => open(a.path!)} className="text-[10px] text-primary hover:underline">{t('timeline:toolOpen')}</button>
+              <button type="button" onClick={() => reveal(a.path!)} className="text-[10px] text-muted-foreground hover:text-foreground">{t('timeline:toolRevealFolder')}</button>
+            </>
+          )}
+          {!a.path && !a.url && a.name && <span className="font-mono text-muted-foreground">{a.name}</span>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // ── media template (image_gen / image_review / analyze_image / multimodal) ──
 const MediaTemplate: ToolCardComponent = ({ item, adapterId }) => {
-  const { t } = useTranslation()
   const workspace = useUIStore((s) => s.currentWorkspace)
-  const details = item.toolDetails as Record<string, unknown> | null | undefined
   const out = item.toolOutput || ''
   const parsed = parseOutput(out)
   const textSummary = extractText(out, parsed)
-  const assets = collectAssets(details, textSummary, parsed)
+  const assets = collectAssets(item.toolDetails, textSummary, parsed, item.toolArgs)
   const previewPath = assets.find((a) => a.path)?.path
 
   return (
@@ -138,20 +391,7 @@ const MediaTemplate: ToolCardComponent = ({ item, adapterId }) => {
       {assets.length === 0 && !textSummary && (
         <div className="text-[11px] text-muted-foreground/50">—</div>
       )}
-      {assets.map((a, i) => (
-        <div key={i} className="flex flex-wrap items-center gap-2 text-[11px]">
-          {a.label && <span className="text-muted-foreground">{a.label}</span>}
-          {a.url && <MarkdownLink href={a.url} className="font-mono text-primary hover:underline">{a.url}</MarkdownLink>}
-          {a.path && (
-            <>
-              <span className="font-mono text-muted-foreground truncate max-w-[240px]" title={a.path}>{a.name || a.path}</span>
-              <button type="button" onClick={() => open(a.path!)} className="text-[10px] text-primary hover:underline">{t('timeline:toolOpen')}</button>
-              <button type="button" onClick={() => reveal(a.path!)} className="text-[10px] text-muted-foreground hover:text-foreground">{t('timeline:toolRevealFolder')}</button>
-            </>
-          )}
-          {!a.path && !a.url && a.name && <span className="font-mono text-muted-foreground">{a.name}</span>}
-        </div>
-      ))}
+      <ToolAssetRows assets={assets} className="space-y-2" />
       {textSummary && (
         <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/30 p-2 text-[10px] text-muted-foreground" style={{ background: 'color-mix(in srgb, var(--bg-2) 45%, transparent)' }}>
           {textSummary}
@@ -243,7 +483,10 @@ const DefaultTemplate: ToolCardComponent = ({ item }) => {
   const detailPaths: string[] = Array.isArray(details?.paths) ? details.paths : []
   const isExportTool = detailPaths.length > 0 && (item.toolName === 'preview_export' || item.toolName === 'studio_export_pdf' || item.toolName === 'studio_export_html')
   const out = item.toolOutput || ''
-  const textSummary = extractText(out)
+  const parsed = parseOutput(out)
+  const textSummary = extractText(out, parsed)
+  const assets = collectAssets(item.toolDetails, textSummary, parsed, item.toolArgs)
+    .filter((a) => !(isExportTool && a.path && detailPaths.includes(a.path)))
 
   return (
     <div className="mt-1 space-y-1">
@@ -264,6 +507,7 @@ const DefaultTemplate: ToolCardComponent = ({ item }) => {
           })}
         </div>
       )}
+      <ToolAssetRows assets={assets} className="space-y-1.5" />
       {textSummary && !nativePreview && (
         <div className="overflow-hidden rounded-md border border-border/35" style={{ background: 'color-mix(in srgb, var(--bg-2) 45%, transparent)' }}>
           <div className="overflow-auto p-2 text-[11px] font-mono leading-relaxed max-h-56">
@@ -278,28 +522,34 @@ const DefaultTemplate: ToolCardComponent = ({ item }) => {
 // shared text output renderer (used inside list/kv fallbacks) — truncate with expand
 const ToolTextOutput: ToolCardComponent = ({ item }) => {
   const { t } = useTranslation()
-  const text = extractText(item.toolOutput || '')
+  const out = item.toolOutput || ''
+  const parsed = parseOutput(out)
+  const text = extractText(out, parsed)
+  const assets = collectAssets(item.toolDetails, text, parsed, item.toolArgs)
   const [expanded, setExpanded] = useState(false)
-  if (!text) return null
+  if (!text) return assets.length > 0 ? <ToolAssetRows assets={assets} /> : null
   const PREVIEW_CHARS = 2400
   const needsFold = text.length > PREVIEW_CHARS
   const shown = expanded || !needsFold ? text : text.slice(0, PREVIEW_CHARS)
   return (
-    <div className="overflow-hidden rounded-md border border-border/30" style={{ background: 'color-mix(in srgb, var(--bg-2) 40%, transparent)' }}>
-      <div className={cn('overflow-auto p-2 text-[11px] font-mono leading-relaxed', expanded ? 'max-h-96' : 'max-h-40')}>
-        <pre className="whitespace-pre-wrap break-all text-muted-foreground" dangerouslySetInnerHTML={{ __html: sanitizeHtml(syntaxHighlight(shown, item.toolName || '')) }} />
+    <div className="space-y-2">
+      <ToolAssetRows assets={assets} />
+      <div className="overflow-hidden rounded-md border border-border/30" style={{ background: 'color-mix(in srgb, var(--bg-2) 40%, transparent)' }}>
+        <div className={cn('overflow-auto p-2 text-[11px] font-mono leading-relaxed', expanded ? 'max-h-96' : 'max-h-40')}>
+          <pre className="whitespace-pre-wrap break-all text-muted-foreground" dangerouslySetInnerHTML={{ __html: sanitizeHtml(syntaxHighlight(shown, item.toolName || '')) }} />
+        </div>
+        {needsFold && (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="w-full border-t border-border/30 py-1 text-center text-[10px] text-foreground-secondary hover:text-foreground"
+          >
+            {expanded
+              ? t('timeline:toolOutputCollapse')
+              : t('timeline:toolOutputExpand', { count: text.length })}
+          </button>
+        )}
       </div>
-      {needsFold && (
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="w-full border-t border-border/30 py-1 text-center text-[10px] text-foreground-secondary hover:text-foreground"
-        >
-          {expanded
-            ? t('timeline:toolOutputCollapse')
-            : t('timeline:toolOutputExpand', { count: text.length })}
-        </button>
-      )}
     </div>
   )
 }

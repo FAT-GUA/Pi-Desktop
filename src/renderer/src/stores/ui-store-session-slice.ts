@@ -7,11 +7,18 @@ import {
   sessionKeyOf,
 } from '@renderer/stores/session-state'
 import { applyRunStatePatch } from '@renderer/stores/session-ops'
-import type { UIState } from '@renderer/stores/ui-store-types'
+import type { RunState, UIState } from '@renderer/stores/ui-store-types'
 
 type StoreSet = (
   patch: Partial<UIState> | ((state: UIState) => Partial<UIState> | UIState),
 ) => void
+
+function shallowRunStateEqual(left: RunState, right: RunState): boolean {
+  const leftKeys = Object.keys(left) as Array<keyof RunState>
+  const rightKeys = Object.keys(right) as Array<keyof RunState>
+  if (leftKeys.length !== rightKeys.length) return false
+  return leftKeys.every((key) => Object.is(left[key], right[key]))
+}
 
 type SessionSlice = Pick<
   UIState,
@@ -92,11 +99,19 @@ export function createSessionSlice(set: StoreSet): SessionSlice {
         const entry = s.sessionStates[key] ?? seedSessionState(key, s)
         const { runState, model, thinkingLevel } = applyRunStatePatch(entry.runState, patch)
         const viewing = key === s.viewSessionKey
+        const runStateUnchanged = shallowRunStateEqual(entry.runState, runState)
+        const lastModel = viewing && model !== undefined ? model : undefined
+        const lastThinking = viewing && thinkingLevel !== undefined ? thinkingLevel : undefined
+        const lastModelChanged = lastModel !== undefined && s.lastModel !== lastModel
+        const lastThinkingChanged = lastThinking !== undefined && s.lastThinking !== lastThinking
+        if (runStateUnchanged && !lastModelChanged && !lastThinkingChanged) return s
         return {
-          sessionStates: { ...s.sessionStates, [key]: { ...entry, runState } },
+          ...(runStateUnchanged
+            ? {}
+            : { sessionStates: { ...s.sessionStates, [key]: { ...entry, runState } } }),
           // The visible session's choices are the user's current defaults.
-          ...(viewing && model !== undefined ? { lastModel: model } : {}),
-          ...(viewing && thinkingLevel !== undefined ? { lastThinking: thinkingLevel } : {}),
+          ...(lastModelChanged ? { lastModel } : {}),
+          ...(lastThinkingChanged ? { lastThinking } : {}),
         }
       }),
     adoptViewSessionState: (state) =>

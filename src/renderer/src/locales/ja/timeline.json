@@ -61,6 +61,8 @@
   "retryFailed": "再試行に失敗しました",
   "runError": "エラー",
   "historyIncomplete": "履歴が不完全です",
+  "historyLoadFailed": "セッションを読み込めませんでした",
+  "historyLoadFailedHint": "会話履歴の読み込みに失敗しました。再読み込みするか、セッションをもう一度クリックしてください。",
   "historyIncompleteHint": "記録は約 {{count}} 件ありますが、タイムラインが空です。再読み込みするか、セッションを切り替えてください。",
   "newChat": "新しいチャット",
   "firstMessageHint": "最初のメッセージを下に入力してください",

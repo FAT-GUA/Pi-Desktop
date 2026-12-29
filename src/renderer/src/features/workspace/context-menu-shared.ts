@@ -301,9 +301,12 @@ export function useDismissContextMenu(
   ref: RefObject<HTMLElement | null>,
   onClose: () => void,
   ignoreRef?: RefObject<HTMLElement | null>,
+  options?: { closeOnScroll?: boolean; closeOnResize?: boolean },
 ) {
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  const closeOnScroll = options?.closeOnScroll !== false
+  const closeOnResize = options?.closeOnResize !== false
 
   useEffect(() => {
     if (!open) return
@@ -335,16 +338,16 @@ export function useDismissContextMenu(
     }, 0)
 
     document.addEventListener('keydown', onKey)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', onResize)
+    if (closeOnScroll) window.addEventListener('scroll', onScroll, true)
+    if (closeOnResize) window.addEventListener('resize', onResize)
 
     return () => {
       window.clearTimeout(id)
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('contextmenu', onContextMenu, true)
       document.removeEventListener('keydown', onKey)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', onResize)
+      if (closeOnScroll) window.removeEventListener('scroll', onScroll, true)
+      if (closeOnResize) window.removeEventListener('resize', onResize)
     }
-  }, [open, ref, ignoreRef])
+  }, [open, ref, ignoreRef, closeOnScroll, closeOnResize])
 }

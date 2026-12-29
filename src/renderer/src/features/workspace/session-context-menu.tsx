@@ -28,6 +28,10 @@ export type { SessionMenuTarget } from './session-context-menu-types'
 
 type MenuState = { x: number; y: number; target: SessionMenuTarget } | null
 
+// Streaming/tool updates scroll the timeline (and session switches reset its scroll); a click-anchored
+// menu must stay open until the user dismisses it or picks an item.
+const SESSION_MENU_DISMISS_OPTIONS = { closeOnScroll: false, closeOnResize: false }
+
 export function SessionContextMenuPortal({
   menu,
   onClose,
@@ -56,7 +60,7 @@ export function SessionContextMenuPortal({
   // Row box of the "Fork" item while its submenu is open.
   const [forkAnchor, setForkAnchor] = useState<DOMRect | null>(null)
 
-  useDismissContextMenu(!!menu, ref, onClose)
+  useDismissContextMenu(!!menu, ref, onClose, undefined, SESSION_MENU_DISMISS_OPTIONS)
   const menuPos = useContextMenuPosition(menu, menuRef, [menu?.target.sessionFile])
   useEffect(() => setForkAnchor(null), [menu])
 
