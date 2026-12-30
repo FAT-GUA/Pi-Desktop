@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { registerDeepSeekOAuthProvider } from './deepseek-oauth'
 import { getActiveSdkModule } from './ipc/sdk-session'
 import { resolveActiveAgentDir } from './agent-dir'
 import {
@@ -14,6 +15,7 @@ import {
 const ENDPOINTS: Record<Exclude<ProviderUsageId, 'google-ai-ultra'>, string> = {
   'openai-codex': 'https://chatgpt.com/backend-api/wham/usage',
   deepseek: 'https://api.deepseek.com/user/balance',
+  'deepseek-oauth': 'https://api.deepseek.com/user/balance',
   moonshotai: 'https://api.moonshot.ai/v1/users/me/balance',
   'moonshotai-cn': 'https://api.moonshot.cn/v1/users/me/balance',
   minimax: 'https://api.minimax.io',
@@ -26,6 +28,7 @@ const ENDPOINTS: Record<Exclude<ProviderUsageId, 'google-ai-ultra'>, string> = {
 const PROVIDER_NAMES: Record<ProviderUsageId, string> = {
   'openai-codex': 'OpenAI Codex',
   deepseek: 'DeepSeek',
+  'deepseek-oauth': 'DeepSeek OAuth',
   moonshotai: 'Moonshot AI',
   'moonshotai-cn': 'Moonshot AI CN',
   minimax: 'MiniMax',
@@ -83,7 +86,10 @@ async function fetchJson(providerId: Exclude<ProviderUsageId, 'google-ai-ultra'>
   for (const [name, value] of Object.entries(auth.headers ?? {})) {
     if (typeof value === 'string') headers.set(name, value)
   }
-  if (!headers.has('authorization') && auth.apiKey) headers.set('Authorization', `Bearer ${auth.apiKey}`)
+  const usesDeepSeekAccountToken = providerId === 'deepseek-oauth' && headers.has('x-dsh-auth-token')
+  if (!headers.has('authorization') && !usesDeepSeekAccountToken && auth.apiKey) {
+    headers.set('Authorization', `Bearer ${auth.apiKey}`)
+  }
   let endpoint = ENDPOINTS[providerId]
   if (providerId === 'minimax' || providerId === 'minimax-cn') {
     const authHeader = headers.get('authorization')
@@ -140,7 +146,11 @@ function normalizeCodex(payload: Record<string, unknown>, capturedAt: number): U
   return { providerId: 'openai-codex', providerName: PROVIDER_NAMES['openai-codex'], capturedAt, buckets, metrics }
 }
 
-function normalizeDeepSeek(payload: Record<string, unknown>, capturedAt: number): UsageReport {
+function normalizeDeepSeek(
+  payload: Record<string, unknown>,
+  capturedAt: number,
+  providerId: 'deepseek' | 'deepseek-oauth' = 'deepseek',
+): UsageReport {
   const metrics: UsageMetric[] = [{ id: 'availability', label: 'API calls', value: payload.is_available === true ? 'Available' : 'Unavailable' }]
   const rows = Array.isArray(payload.balance_infos) ? payload.balance_infos : []
   for (const row of rows) {
@@ -154,7 +164,7 @@ function normalizeDeepSeek(payload: Record<string, unknown>, capturedAt: number)
     }
   }
   if (rows.length === 0) throw new Error('DeepSeek returned no balance data.')
-  return { providerId: 'deepseek', providerName: PROVIDER_NAMES.deepseek, capturedAt, buckets: [], metrics }
+  return { providerId, providerName: PROVIDER_NAMES[providerId], capturedAt, buckets: [], metrics }
 }
 
 function normalizeMoonshot(providerId: 'moonshotai' | 'moonshotai-cn', payload: Record<string, unknown>, capturedAt: number): UsageReport {
@@ -297,7 +307,8 @@ function normalizeMiniMax(providerId: 'minimax' | 'minimax-cn', payload: Record<
 function normalize(providerId: ProviderUsageId, payload: Record<string, unknown>, capturedAt: number): UsageReport | Promise<UsageReport> {
   switch (providerId) {
     case 'openai-codex': return normalizeCodex(payload, capturedAt)
-    case 'deepseek': return normalizeDeepSeek(payload, capturedAt)
+    case 'deepseek': return normalizeDeepSeek(payload, capturedAt, 'deepseek')
+    case 'deepseek-oauth': return normalizeDeepSeek(payload, capturedAt, 'deepseek-oauth')
     case 'moonshotai':
     case 'moonshotai-cn': return normalizeMoonshot(providerId, payload, capturedAt)
     case 'minimax':
@@ -342,6 +353,13 @@ export async function queryProviderUsage(providerIdInput: string): Promise<Provi
     return { providerId, status: 'query-failed', message: 'Pi runtime is unavailable.' }
   }
   if (providerId === 'google-ai-ultra') return queryGoogleSubscription(runtime, providerId)
+  if (providerId === 'deepseek-oauth') {
+    try {
+      await registerDeepSeekOAuthProvider(runtime)
+    } catch {
+      return { providerId, status: 'query-failed', message: 'Pi runtime is unavailable.' }
+    }
+  }
   const provider = runtime.getProvider(providerId)
   const baseUrl = provider?.baseUrl ?? provider?.getModels?.()[0]?.baseUrl
   if (!provider || !isOfficialOrigin(providerId, baseUrl)) {

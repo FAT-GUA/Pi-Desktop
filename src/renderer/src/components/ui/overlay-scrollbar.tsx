@@ -82,7 +82,7 @@ function useScrollThumbH(targetRef: RefObject<HTMLElement | null>) {
   return { thumb, update }
 }
 
-/** 自绘竖向滚动条：默认隐藏，悬停淡入，可拖动滑块 */
+/** 自绘竖向滚动条：默认隐藏，用户滚动或悬停轨道时淡入，可拖动滑块 */
 export function OverlayScrollbarRail({
   targetRef,
   hostHover,

@@ -139,10 +139,14 @@ export interface ModelInfo {
 }
 export interface ModelListRequest {
   workspaceId?: string
-  /** catalog=active Pi SDK 完整目录（默认模型等）；available=已配置鉴权（Composer）；settings=无网络完整目录及脱敏鉴权状态 */
+  /** catalog=active Pi SDK 完整目录（默认模型等）；available=已配置鉴权（Composer）；settings=models.json 显式模型及脱敏鉴权状态 */
   scope?: 'catalog' | 'available' | 'settings'
 }
-export interface ModelListResponse { models: ModelInfo[] }
+export interface ModelListResponse {
+  models: ModelInfo[]
+  /** Full SDK directory for the settings page's autocomplete/spec lookup; not shown as added models. */
+  catalogModels?: ModelInfo[]
+}
 export interface ModelSetRequest {
   sessionId: string
   sessionFile?: string

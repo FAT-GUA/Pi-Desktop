@@ -195,7 +195,7 @@ beforeEach(() => {
 })
 
 describe('Timeline turn completion reading position', () => {
-  it('keeps live-turn thinking/tool activity flat until settle, then folds it into a tool group', async () => {
+  it('folds live-turn thinking/tool activity after prose even before settle', async () => {
     const thinkingRow = {
       id: 'a-think',
       type: 'assistant-message',
@@ -225,9 +225,10 @@ describe('Timeline turn completion reading position', () => {
     }))
     render(<Timeline />)
 
-    // Mid-turn prose must not seal the live turn's activity into a collapsed summary.
-    expect(document.querySelectorAll('[data-pi-slot="timeline-tool-group"]')).toHaveLength(0)
-    expect(document.querySelectorAll('.tool-call-row-hit')).toHaveLength(1)
+    // Following prose seals the preceding thinking/tool segment into one summary line,
+    // matching settled history instead of keeping the live turn flat.
+    expect(document.querySelectorAll('[data-pi-slot="timeline-tool-group"]')).toHaveLength(1)
+    expect(document.querySelectorAll('.tool-call-row-hit')).toHaveLength(0)
 
     act(() => {
       useUIStore.setState({ streamingAssistantId: null })
@@ -238,7 +239,7 @@ describe('Timeline turn completion reading position', () => {
     expect(document.querySelectorAll('.tool-call-row-hit')).toHaveLength(0)
   })
 
-  it('folds the live turn and makes one smooth upward jump to the prompt on settle', async () => {
+  it('makes one smooth upward jump to the prompt on settle', async () => {
     const thinkingRow = {
       id: 'a-think',
       type: 'assistant-message',

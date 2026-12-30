@@ -29,7 +29,7 @@ export function localFilePathFromHref(href: string, baseDirectory?: string | nul
   raw = raw.replace(SOURCE_LOCATION_SUFFIX, '$1')
   if (raw.startsWith('//') && !wslWindowsPathDistro(raw)) return null
   if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^file:/i.test(raw) && !/^[a-zA-Z]:[/\\]/.test(raw)) return null
-  if (baseDirectory && !/^file:/i.test(raw) && !/^[/\\]|^[a-zA-Z]:[/\\]/.test(raw)) {
+  if (baseDirectory && !/^file:/i.test(raw) && !/^[/\\]|^[a-zA-Z]:[/\\]|^~[/\\]/.test(raw)) {
     const directory = baseDirectory.replace(/\\/g, '/')
     // A UNC share (including a WSL distro) is a filesystem root, not a parent directory.
     const uncRoot = directory.match(/^\/\/[^/]+\/[^/]+(?=\/|$)/)?.[0] ?? ''

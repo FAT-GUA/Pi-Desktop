@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ChevronRight, Eye, EyeOff, Sparkles, Trash2 } from '@renderer/components/icons'
+import { ChevronRight, Eye, EyeOff, Sparkles, Trash2 } from '@renderer/components/icons'
 import { cn } from '@renderer/lib/utils'
 import type { ModelInfo, PiModelsConfigPayload, PiModelsProviderConfig } from '@shared/ipc-contract'
 import {
@@ -9,7 +9,6 @@ import {
 } from '@shared/models-dev-catalog'
 import {
   PROVIDER_PRESETS,
-  allocateProviderKey,
   guessPresetForProvider,
   presetLabel,
   validateProviderKey,
@@ -19,10 +18,7 @@ import { ModelEntryEditor, type LocalModelEntry } from '@renderer/features/setti
 import { ModelAutocompleteBar } from '@renderer/features/settings/model-autocomplete-bar'
 import { ModelVisibilitySwitch } from './model-visibility-switch'
 import { useModelVisibility } from '@renderer/lib/model-visibility'
-import {
-  ensureUpstreamCatalogLoaded,
-  useUpstreamModelCatalogStore,
-} from '@renderer/features/settings/upstream-model-catalog'
+import { useUpstreamModelCatalogStore } from '@renderer/features/settings/upstream-model-catalog'
 import {
   API_OPTS,
   ProviderAvatar,
@@ -39,7 +35,6 @@ export function ModelsProviderCard({
   cardIndex,
   config,
   open,
-  isBuiltInCollision,
   onToggleOpen,
   fetching,
   remoteIds,
@@ -65,7 +60,6 @@ export function ModelsProviderCard({
   cardIndex: number
   config: PiModelsConfigPayload
   open: boolean
-  isBuiltInCollision?: boolean
   onToggleOpen: () => void
   fetching: boolean
   remoteIds: string[]
@@ -107,10 +101,6 @@ export function ModelsProviderCard({
     setKeyDraft(pid)
     setKeyError(null)
   }, [pid])
-
-  useEffect(() => {
-    if (open) void ensureUpstreamCatalogLoaded()
-  }, [open])
 
   const localIds = useMemo(() => new Set(models.map((m) => m.id)), [models])
 
@@ -162,10 +152,6 @@ export function ModelsProviderCard({
       if (!ok) setKeyDraft(pid)
     }
   }
-
-  const suggestedIsolatedId = isBuiltInCollision
-    ? allocateProviderKey(config.providers, `${pid}-custom`)
-    : ''
 
   return (
     <div
@@ -220,23 +206,6 @@ export function ModelsProviderCard({
       <div className="settings-expand-grid settings-flush" data-open={open}>
         <div className="settings-expand-inner">
           <div className="settings-expand-content space-y-3.5 px-4 py-3.5">
-            {/* Built-in SDK Provider ID collision notice + 1-click isolate button */}
-            {isBuiltInCollision && onRenameProvider && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/[0.08] px-3 py-2 text-[11.5px] leading-relaxed text-amber-800 dark:text-amber-200">
-                <div className="flex min-w-0 flex-1 items-start gap-2">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                  <span>{t('models.sdkCollisionWarning', { key: pid })}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onRenameProvider(suggestedIsolatedId)}
-                  className="shrink-0 rounded-md border border-amber-500/45 bg-background px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-[var(--bg-hover)]"
-                >
-                  {t('models.useIsolatedKeyBtn', { key: suggestedIsolatedId })}
-                </button>
-              </div>
-            )}
-
             {/* Connection & Identity Grid */}
             <div className="grid gap-2.5 sm:grid-cols-2">
               {onRenameProvider ? (
@@ -315,6 +284,7 @@ export function ModelsProviderCard({
                 <label className="mb-1 block text-[11.5px] text-foreground-secondary">{t('models.labelApiKey')}</label>
                 <div className="relative">
                   <input
+                    data-testid={`provider-api-key-input-${pid}`}
                     className={cn(inputCls, fieldCls, 'pr-8 font-mono text-[12px]')}
                     type={apiKeyVisible ? 'text' : 'password'}
                     value={p.apiKey || ''}
@@ -363,6 +333,7 @@ export function ModelsProviderCard({
                   ) : null}
                   <button
                     type="button"
+                    data-testid={`provider-delete-btn-${pid}`}
                     className={cn(btnDanger, 'h-[26px] px-2 text-[11.5px]')}
                     onClick={onRemoveProvider}
                   >
@@ -382,7 +353,6 @@ export function ModelsProviderCard({
                 fetchingRemote={fetching}
                 sdkModels={sdkModels}
                 localIds={localIds}
-                onEnsureCatalog={() => void ensureUpstreamCatalogLoaded()}
                 onAddModel={onAddModel}
                 onAddAllRemote={onAddAllNew}
                 onFetchRemote={onFetchRemote}

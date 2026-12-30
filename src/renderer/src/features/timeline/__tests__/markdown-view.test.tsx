@@ -13,26 +13,6 @@ describe('MarkdownView code block', () => {
     expect(screen.queryByRole('button', { name: /expand|展开|Показать/i })).toBeNull()
   })
 
-  it('defers automatic folding for a live turn while keeping manual collapse', () => {
-    const longCode = Array.from(
-      { length: CODE_FOLD_THRESHOLD_LINES + 6 },
-      (_, i) => `console.log("live-${i + 1}")`,
-    ).join('\n')
-    const { container } = render(
-      <MarkdownView deferCodeFold>{`\`\`\`ts\n${longCode}\n\`\`\``}</MarkdownView>,
-    )
-    const pre = screen.getByText(/live-1/).closest('pre')!
-    // Live turn keeps the code expanded instead of collapsing to a preview height.
-    expect(pre).toHaveClass('overflow-x-auto', 'overflow-y-visible')
-    expect(pre).not.toHaveClass('max-h-[19.25rem]')
-
-    // The reader can still collapse it manually during the live turn.
-    const collapseBtn = container.querySelector('button[aria-expanded="true"]')
-    expect(collapseBtn).not.toBeNull()
-    fireEvent.click(collapseBtn!)
-    expect(screen.getByText(/live-1/).closest('pre')).toHaveClass('max-h-[19.25rem]', 'overflow-hidden')
-  })
-
   it('folds blocks exceeding the threshold with an explicit line-count button and sticky collapse bar when expanded', () => {
     const longCode = Array.from(
       { length: CODE_FOLD_THRESHOLD_LINES + 6 },

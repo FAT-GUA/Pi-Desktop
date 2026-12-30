@@ -45,6 +45,28 @@ describe('model visibility drafts', () => {
     expect(invoke.mock.calls).toEqual([['model.visibility.get']])
   })
 
+  it('batch-ensures models added by Add All in one edit', async () => {
+    await state().load()
+    state().deleteModel('a', '1')
+    expect(state().disabledModels).toEqual([modelKey('a', '2')])
+    expect(state().removedProviderModels.a).toEqual(['1'])
+    state().ensureModelsAdded('a', ['1'])
+    expect(state().disabledModels).toEqual([modelKey('a', '2')])
+    expect(state().removedProviderModels.a).toEqual([])
+    state().ensureModelsAdded('b', ['1', '2'])
+    expect(state().removedProviderModels.b).toEqual([])
+    expect(state().removedProviderModels.c).toEqual(['3'])
+  })
+
+  it('clears every visibility list entry for a deleted provider', async () => {
+    await state().load()
+    state().deleteProvider('a')
+    expect(state().disabledProviders).toEqual(['b'])
+    expect(state().disabledModels).toEqual([])
+    expect(state().addedProviderModels).toEqual({ b: ['3'] })
+    expect(state().removedProviderModels).toEqual({ b: ['1', '2'], c: ['3'] })
+  })
+
   it('replays only submitted edits for an early save while retaining newer edits and unseen disk data', async () => {
     let resolve!: (value: typeof initial) => void
     invoke.mockReturnValueOnce(new Promise((done) => { resolve = done }))

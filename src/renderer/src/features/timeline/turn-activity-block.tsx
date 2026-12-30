@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, FileCode2 } from '@renderer/components/icons'
+import { ChevronDown, ChevronRight, FileCode2 } from '@renderer/components/icons'
 import { cn } from '@renderer/lib/utils'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { showRightPanelTab } from '@renderer/stores/right-dock-store'
@@ -76,6 +76,7 @@ function FileChangeRow({ file }: { file: TurnFileStat }) {
 
 /**
  * Cursor-style "N Files Changed" card.
+ * Collapsed to one summary line by default; the file list opens only on click.
  * Parent mounts this only for the last completed turn (not mid-stream, not older turns).
  */
 export const TurnActivityBlock = memo(function TurnActivityBlock({
@@ -84,6 +85,7 @@ export const TurnActivityBlock = memo(function TurnActivityBlock({
   blocks: TimelineDisplayItem[]
 }) {
   const { t } = useTranslation()
+  const [expanded, setExpanded] = useState(false)
   const [showAllFiles, setShowAllFiles] = useState(false)
   const fileChanges = useUIStore((s) => s.fileChanges)
   const workspace = useUIStore((s) => s.currentWorkspace)
@@ -112,10 +114,22 @@ export const TurnActivityBlock = memo(function TurnActivityBlock({
         'shadow-[0_1px_2px_rgba(15,23,42,0.04)]',
       )}
     >
-      <div className="flex items-center justify-between gap-3 px-3 pt-2.5 pb-1">
-        <span className="text-[12px] font-medium tracking-tight timeline-text-secondary">
-          {t('timeline:activity.filesChangedTitle', { count: totalFiles })}
-        </span>
+      <div className="flex items-center gap-1 px-2 py-1">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+          className="group flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left hover:bg-[var(--bg-hover)]"
+        >
+          <ChevronRight
+            className="chevron-expand h-3 w-3 shrink-0 timeline-text-placeholder"
+            data-open={expanded ? 'true' : 'false'}
+          />
+          <span className="min-w-0 truncate text-[12px] font-medium tracking-tight timeline-text-secondary">
+            {t('timeline:activity.filesChangedTitle', { count: totalFiles })}
+          </span>
+          <DiffStatBadge additions={summary.additions} deletions={summary.deletions} className="shrink-0" />
+        </button>
         <button
           type="button"
           className={cn(
@@ -128,38 +142,40 @@ export const TurnActivityBlock = memo(function TurnActivityBlock({
         </button>
       </div>
 
-      <div className="px-1.5 pb-1.5">
-        {visibleFiles.map((file) => (
-          <FileChangeRow key={file.path} file={file} />
-        ))}
-        {hasOverflow && !showAllFiles ? (
-          <button
-            type="button"
-            className={cn(
-              'mt-0.5 flex w-full items-center gap-1 rounded-md px-1.5 py-1',
-              'text-left text-[12px] timeline-text-quiet',
-              'hover:bg-[var(--bg-hover)]',
-            )}
-            onClick={() => setShowAllFiles(true)}
-          >
-            <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
-            {t('timeline:activity.showMoreFiles', { count: hiddenCount })}
-          </button>
-        ) : null}
-        {hasOverflow && showAllFiles ? (
-          <button
-            type="button"
-            className={cn(
-              'mt-0.5 flex w-full items-center gap-1 rounded-md px-1.5 py-1',
-              'text-left text-[12px] timeline-text-quiet',
-              'hover:bg-[var(--bg-hover)]',
-            )}
-            onClick={() => setShowAllFiles(false)}
-          >
-            {t('timeline:activity.showFewerFiles')}
-          </button>
-        ) : null}
-      </div>
+      {expanded ? (
+        <div className="px-1.5 pb-1.5">
+          {visibleFiles.map((file) => (
+            <FileChangeRow key={file.path} file={file} />
+          ))}
+          {hasOverflow && !showAllFiles ? (
+            <button
+              type="button"
+              className={cn(
+                'mt-0.5 flex w-full items-center gap-1 rounded-md px-1.5 py-1',
+                'text-left text-[12px] timeline-text-quiet',
+                'hover:bg-[var(--bg-hover)]',
+              )}
+              onClick={() => setShowAllFiles(true)}
+            >
+              <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
+              {t('timeline:activity.showMoreFiles', { count: hiddenCount })}
+            </button>
+          ) : null}
+          {hasOverflow && showAllFiles ? (
+            <button
+              type="button"
+              className={cn(
+                'mt-0.5 flex w-full items-center gap-1 rounded-md px-1.5 py-1',
+                'text-left text-[12px] timeline-text-quiet',
+                'hover:bg-[var(--bg-hover)]',
+              )}
+              onClick={() => setShowAllFiles(false)}
+            >
+              {t('timeline:activity.showFewerFiles')}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 })

@@ -36,6 +36,7 @@ vi.mock('../../worker-manager', () => ({
 vi.mock('../../config-store', () => ({ configStore: { get: vi.fn(() => null) } }))
 vi.mock('../../pi-info', () => ({ readPiInfo: vi.fn(), readResourceList: vi.fn() }))
 vi.mock('../../pi-models-json', () => ({
+  readModelsConfigRaw: vi.fn(() => ({ path: 'models.json', config: { providers: {} } })),
   readModelsConfig: vi.fn(),
   writeModelsConfig: vi.fn(),
   fetchRemoteModelIds: vi.fn(),

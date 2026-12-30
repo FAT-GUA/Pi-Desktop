@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { compactModelsDevResponse } from '@shared/models-dev-catalog'
 import { useUpstreamModelCatalogStore } from './upstream-model-catalog'
 import { ModelsProviderCard } from './models-provider-card'
+import { ipcClient } from '@renderer/lib/ipc-client'
 import { ModelEntryEditor, ModelNumberBaselineContext, type LocalModelEntry } from './model-entry-editor'
 import type { PiModelsConfigPayload } from '@shared/ipc-contract'
 
@@ -118,6 +119,39 @@ describe('Model autocomplete & two-tier entry editor', () => {
         cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
       }),
     )
+  })
+
+  it('does not auto-fetch the upstream catalog when a provider card opens or its search input is focused', () => {
+    useUpstreamModelCatalogStore.setState({ snapshot: null, loading: false, error: null, attempted: false })
+    vi.mocked(ipcClient.invoke).mockClear()
+    render(
+      <ModelsProviderCard
+        pid="relay"
+        cardIndex={0}
+        config={{ providers: { relay: { baseUrl: 'https://relay.example/v1', models: [] } } }}
+        open
+        onToggleOpen={vi.fn()}
+        fetching={false}
+        remoteIds={[]}
+        apiKeyVisible={false}
+        onToggleApiKeyVisible={vi.fn()}
+        expandedLocalModel={{}}
+        onToggleLocalModel={vi.fn()}
+        onApplyPreset={vi.fn()}
+        onUpdateProvider={vi.fn()}
+        onFetchRemote={vi.fn()}
+        onManualAdd={vi.fn()}
+        onRemoveProvider={vi.fn()}
+        onAddModel={vi.fn()}
+        onAddAllNew={vi.fn()}
+        onUpdateModel={vi.fn()}
+        onRemoveModel={vi.fn()}
+      />,
+    )
+    const input = screen.getByTestId('model-autocomplete-input-relay')
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'sonnet' } })
+    expect(ipcClient.invoke).not.toHaveBeenCalledWith('pi.models.catalog', expect.anything())
   })
 
   function renderNumberEditor() {

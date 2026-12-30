@@ -4,6 +4,36 @@
 
 ## [Unreleased]
 
+## [0.0.8] — 2026-12-30
+
+### 模型与供应商
+
+- **手动添加模型**：添加供应商后不再自动导入该供应商全部模型；点击「拉取模型」只获取候选列表，由用户手动勾选或批量添加。
+- **内置供应商直接合并**：自定义输入 `openai`、`openrouter` 等 Pi SDK 内置 ID 时直接合并到内置供应商，不再提示改成 `-custom` 隔离 ID；内置供应商 API Key 统一保存到 `auth.json`。
+- **模型选择列表修正**：设置页与聊天模型选择列表只显示 `models.json` 中显式添加的模型，SDK 内置目录仅用于规格补全和搜索建议，不再出现「只添加一个模型却显示全部」的问题。
+- **供应商删除修复**：删除内置或自定义供应商会立即持久化配置并清理认证、模型重命名和可见性记录，不再残留或出现半删除状态。
+- **大列表性能优化**：拉取模型结果分页渲染，目录匹配建立缓存索引；「全部添加」与批量添加合并为一次配置更新；保存模型配置只重载本地配置并仅刷新发生变化的供应商，不再卡在联网刷新目录。
+- **DeepSeek OAuth 用量查询**：设置页 DeepSeek OAuth 供应商新增余额查询，复用 DeepSeek API Key 的余额接口并按账号令牌认证头请求。
+
+### 会话与文件
+
+- **蓝色文件链接修复**：会话中只有真实存在的输出文件才显示为蓝色可点击链接；普通文字里的文件名、非输出名称不会再被误标蓝，也不会点击后提示「文件不存在或被移动」。
+- **项目外文件打开**：输出到项目目录之外的绝对路径、相对路径以及 `~/` 家目录路径均可直接点击并用系统默认应用打开，覆盖图片、Word、PDF、PPT、Excel、CSV、压缩包等格式。
+- **思考中视觉**：移除回复占位骨架条，保留像素波浪、思考文字流光等既有动画。
+
+### 其他
+
+- 修复时间线滚动、会话切换、模型自动补全、用量面板等细节问题并同步更新测试与类型定义。
+- 全量单元测试通过。
+
+### English
+
+- **Manual model selection**: adding a provider no longer imports its entire model catalog; fetch only lists candidates and models are added explicitly.
+- **Built-in provider merge**: entering built-in SDK provider IDs merges directly into the built-in provider instead of forcing a `-custom` ID; built-in API keys are stored in `auth.json`.
+- **Picker fix**: only explicitly added models are listed in settings and the composer model picker; the SDK catalog is used for specs and suggestions only.
+- **Provider deletion, performance, and DeepSeek OAuth usage**: deleting providers persists immediately; large fetched model lists render paged, batch-add updates once, model saves reload locally and only changed providers; DeepSeek OAuth providers can query balance usage.
+- **Conversation file links**: only existing output files are blue/clickable; nonexistent prose names stay plain; outputs outside the project folder and `~/` paths open with the system default app.
+
 ## [0.8.4] — 2026-12-15
 
 [v0.8.3 → v0.8.4](https://github.com/justhil/pi-app/compare/v0.8.3...v0.8.4)：画布新增三维、电路与 CAD 审查视口及实时任务窗口投射，保留同一成果的各次交付版本并支持误删恢复，同时升级 Android 端文档阅读、图表与桌面小组件。

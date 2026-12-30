@@ -108,12 +108,16 @@ describe('Markdown links', () => {
   })
 
   it('copies a source path without its line suffix or a browser action', async () => {
+    vi.mocked(ipcClient.invoke).mockImplementation(async (method, req) => {
+      if (method === 'fs.resolvePath') return { path: req.path, exists: true, exact: true, fuzzy: false }
+      return { ok: true }
+    })
     render(<MarkdownView>{'[source](/home/user/project/source.ts:12)'}</MarkdownView>)
-    fireEvent.keyDown(screen.getByRole('link'), { key: 'F10', shiftKey: true })
+    fireEvent.keyDown(await screen.findByRole('link'), { key: 'F10', shiftKey: true })
     expect(screen.queryByRole('menuitem', { name: 'Open in external browser' })).not.toBeInTheDocument()
     await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Copy path' })) })
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('/home/user/project/source.ts')
-    expect(ipcClient.invoke).not.toHaveBeenCalled()
+    expect(ipcClient.invoke).not.toHaveBeenCalledWith('shell.openExternal', expect.anything())
   })
 
   it('handles web links in committed streaming blocks', async () => {

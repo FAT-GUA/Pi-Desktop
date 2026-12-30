@@ -23,7 +23,6 @@ export function ModelAutocompleteBar({
   fetchingRemote,
   sdkModels,
   localIds,
-  onEnsureCatalog,
   onAddModel,
   onAddAllRemote,
   onFetchRemote,
@@ -38,7 +37,6 @@ export function ModelAutocompleteBar({
   fetchingRemote: boolean
   sdkModels?: ModelInfo[]
   localIds: Set<string>
-  onEnsureCatalog: () => void
   onAddModel: (id: string) => void
   onAddAllRemote: () => void
   onFetchRemote: () => void
@@ -70,8 +68,10 @@ export function ModelAutocompleteBar({
   }, [dropdownOpen])
 
   const suggestions = useMemo(
-    () =>
-      searchModelSuggestions(query, {
+    () => {
+      // Keep closed dropdowns free: bulk remote lists can contain thousands of IDs.
+      if (!dropdownOpen) return []
+      return searchModelSuggestions(query, {
         catalog,
         remoteIds,
         sdkModels,
@@ -79,8 +79,9 @@ export function ModelAutocompleteBar({
         providerId,
         baseUrl,
         limit: 24,
-      }),
-    [baseUrl, catalog, localIds, providerId, query, remoteIds, sdkModels],
+      })
+    },
+    [baseUrl, catalog, dropdownOpen, localIds, providerId, query, remoteIds, sdkModels],
   )
 
   const sanitizedQuery = sanitizeModelId(query)
@@ -183,7 +184,7 @@ export function ModelAutocompleteBar({
     return 'SDK'
   }
 
-  const newRemoteCount = remoteIds.filter((id) => !localIds.has(id)).length
+  const newRemoteCount = useMemo(() => remoteIds.filter((id) => !localIds.has(id)).length, [remoteIds, localIds])
 
   return (
     <div className="space-y-2">
@@ -200,10 +201,7 @@ export function ModelAutocompleteBar({
             className={`app-search-field${query ? ' app-search-field--clear' : ''}`}
             placeholder={t('models.autocompletePlaceholder')}
             value={query}
-            onFocus={() => {
-              onEnsureCatalog()
-              setDropdownOpen(true)
-            }}
+            onFocus={() => setDropdownOpen(true)}
             onChange={(e) => {
               setQuery(e.target.value)
               setDropdownOpen(true)

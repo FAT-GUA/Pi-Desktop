@@ -4,6 +4,21 @@ import '@renderer/lib/i18n'
 import { ThinkingChainBlock } from './thinking-chain-block'
 
 describe('ThinkingChainBlock', () => {
+  it('starts collapsed to a single summary line while streaming and after completion', () => {
+    const multiLine = Array.from({ length: 6 }, (_, i) => `Step ${i + 1}: reason`).join('\n')
+    const { rerender } = render(<ThinkingChainBlock text={multiLine} streaming />)
+    const row = screen.getByRole('button')
+    expect(row).toHaveTextContent(/Thinking/)
+    expect(screen.getByText('Step 6: reason')).toBeInTheDocument()
+    // The full multi-line body is not rendered until the reader clicks the row.
+    expect(screen.queryByText(/Step 1: reason[\s\S]*Step 2/)).toBeNull()
+    expect(document.querySelector('.thinking-chain-body')).toBeNull()
+
+    rerender(<ThinkingChainBlock text={multiLine} />)
+    expect(document.querySelector('.thinking-chain-body')).toBeNull()
+    expect(screen.queryByText(/Step 1: reason/)).toBeNull()
+  })
+
   it('should_render_readable_independent_scroll_body_when_expanded', () => {
     const text = 'Inspect the event target before forwarding the wheel delta.'
     render(<ThinkingChainBlock text={text} />)

@@ -13,8 +13,6 @@ import {
  * - Once a segment is closed (by following prose, user message, compaction, abort/error,
  *   slash notice, interrupted leaf, or turn settlement), its tools and thinking collapse
  *   into one `tool-group` summary line. Prose itself never enters the group.
- * - While `keepLiveTurnOpen` is set, segments after the latest user message stay flat until
- *   the turn settles; only completed history collapses mid-turn.
  */
 
 export type TimelineRawItem = {
@@ -26,12 +24,6 @@ export type TimelineRawItem = {
 export type BuildTimelineDisplayOptions = {
   /** True when the session has no live turn in flight, so a trailing tool-only segment can seal. */
   turnSettled?: boolean
-  /**
-   * True while a turn is live: activity segments after the latest user message stay flat
-   * until the turn settles, so mid-turn auto-folding never shrinks content under the viewport.
-   * Earlier turns keep their sealed tool groups.
-   */
-  keepLiveTurnOpen?: boolean
 }
 
 /** Ordered node inside a sealed tool cluster (thinking / tool only). */
@@ -156,13 +148,6 @@ function findAgentClusterEnd(items: TimelineRawItem[], start: number): number | 
   return index
 }
 
-function latestUserMessageIndex(items: TimelineRawItem[]): number {
-  for (let i = items.length - 1; i >= 0; i--) {
-    if (items[i]?.type === 'user-message') return i
-  }
-  return -1
-}
-
 /**
  * Segment is sealed when closed by a boundary item (assistant prose, user message,
  * compaction, error/abort banner, slash notice, or interrupted terminal leaf), or when
@@ -266,7 +251,6 @@ export function buildTimelineDisplayItems(
   opts?: BuildTimelineDisplayOptions,
 ): PositionedDisplayItem[] {
   const out: PositionedDisplayItem[] = []
-  const liveTurnStart = opts?.keepLiveTurnOpen ? latestUserMessageIndex(items) : null
   let index = 0
 
   while (index < items.length) {
@@ -300,9 +284,7 @@ export function buildTimelineDisplayItems(
                 next.type === 'slash' ||
                 next.type === 'shell' ||
                 isInterruptedTerminalAssistant(items, clusterEnd)))
-          const inLiveTurn = liveTurnStart != null && index > liveTurnStart
           const sealed =
-            !inLiveTurn &&
             isActivitySegmentSealed(items, clusterEnd, opts) &&
             (hardCutByTurnEnd || !clusterHasLiveTool(tools))
           if (sealed) {

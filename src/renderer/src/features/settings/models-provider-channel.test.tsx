@@ -3,11 +3,13 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ipcClient } from '@renderer/lib/ipc-client'
+import { PROVIDER_AUTH_CHANGED_EVENT } from '@renderer/features/cli/cli-actions'
 import { useCliDialogStore } from '@renderer/features/cli/cli-dialog-store'
 import {
   PROVIDER_PRESETS,
   clonePresetConfig,
   isBuiltInSdkProviderId,
+  isSdkManagedProviderId,
   validateProviderKey,
 } from './model-provider-presets'
 import { ModelsProviderCard } from './models-provider-card'
@@ -42,9 +44,163 @@ describe('Zero-pollution model channel presets, creation & rename', () => {
     expect(isBuiltInSdkProviderId('openrouter')).toBe(true)
     expect(isBuiltInSdkProviderId('cpa')).toBe(false)
     expect(isBuiltInSdkProviderId('openai-custom')).toBe(false)
+    expect(isSdkManagedProviderId('openrouter')).toBe(true)
+    expect(isSdkManagedProviderId('ollama')).toBe(true)
+    expect(isSdkManagedProviderId('my-provider')).toBe(false)
   })
 
-  it('creates a clean custom channel with user-chosen ID and 0 default models, and warns on built-in collision', () => {
+  it('lists every API Key provider once (OpenRouter, Ollama and built-in vendors) and opens a key-only form', async () => {
+    vi.mocked(ipcClient.invoke).mockImplementation(async (method) => {
+      if (method === 'auth.providers') {
+        return {
+          ok: true,
+          providers: [
+            { id: 'openai', name: 'OpenAI', apiKey: 'API key', oauth: null, configured: false },
+            { id: 'anthropic', name: 'Anthropic', apiKey: 'API key', oauth: 'OAuth', configured: false },
+            { id: 'google', name: 'Google Gemini', apiKey: 'API key', oauth: null, configured: false },
+            { id: 'deepseek', name: 'DeepSeek', apiKey: 'API key', oauth: null, configured: false },
+            { id: 'openrouter', name: 'OpenRouter', apiKey: 'API key', oauth: null, configured: false },
+            // Duplicate + case variant must collapse into the same provider.
+            { id: 'OpenRouter', name: 'OpenRouter Duplicate', apiKey: 'API key', oauth: null, configured: false },
+            { id: 'ollama', name: 'Ollama', apiKey: 'API key', oauth: null, configured: false },
+            { id: 'configured-vendor', name: 'Configured Vendor', apiKey: 'API key', oauth: null, configured: true },
+          ],
+        }
+      }
+      if (method === 'auth.snapshot') return { ok: true, exists: false, raw: '' }
+      if (method === 'auth.restoreSnapshot') return { ok: true }
+      return {}
+    })
+    const onClose = vi.fn()
+    const events: string[] = []
+    const onAuthChanged = () => events.push('changed')
+    window.addEventListener(PROVIDER_AUTH_CHANGED_EVENT, onAuthChanged)
+    try {
+      render(<ProviderAddDialog open existingProviders={{}} onConfirm={vi.fn()} onClose={onClose} />)
+      fireEvent.click(screen.getByRole('button', { name: 'API Key' }))
+
+      expect(await screen.findByText('OpenAI')).toBeInTheDocument()
+      expect(screen.getByText('Anthropic')).toBeInTheDocument()
+      expect(screen.getByText('Google Gemini')).toBeInTheDocument()
+      expect(screen.getByText('DeepSeek')).toBeInTheDocument()
+      expect(screen.getAllByText('OpenRouter')).toHaveLength(1)
+      expect(screen.getAllByText('Ollama')).toHaveLength(1)
+      expect(screen.queryByText('OpenRouter Duplicate')).toBeNull()
+      expect(screen.queryByText('Configured Vendor')).toBeNull()
+      expect(screen.getByTestId('api-key-provider-openrouter')).toBeInTheDocument()
+      expect(screen.getByTestId('api-key-provider-ollama')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByTestId('api-key-provider-openrouter'))
+      const keyInput = await screen.findByTestId('provider-api-key-input')
+      expect(keyInput).toHaveAttribute('type', 'password')
+      expect(screen.queryByTestId('new-provider-baseurl-input')).toBeNull()
+      expect(screen.queryByTestId('new-provider-key-input')).toBeNull()
+      expect(screen.getByTestId('confirm-api-key-btn')).toBeDisabled()
+      fireEvent.change(keyInput, { target: { value: 'sk-or-test' } })
+      expect(screen.getByTestId('confirm-api-key-btn')).toBeEnabled()
+      fireEvent.click(screen.getByTestId('confirm-api-key-btn'))
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(events.length).toBeGreaterThan(0))
+      const restoreCall = vi.mocked(ipcClient.invoke).mock.calls.find(([name]) => name === 'auth.restoreSnapshot')
+      expect(restoreCall?.[1]).toEqual({
+        raw: expect.stringContaining('"openrouter"'),
+      })
+      expect(JSON.parse((restoreCall?.[1] as { raw: string }).raw).openrouter).toEqual({
+        type: 'api_key',
+        key: 'sk-or-test',
+      })
+      expect(ipcClient.invoke).toHaveBeenCalledWith('model.refreshCatalog', { provider: 'openrouter' })
+      expect(ipcClient.invoke).not.toHaveBeenCalledWith('pi.models.fetch', expect.anything())
+      expect(ipcClient.invoke).not.toHaveBeenCalledWith('pi.models.fetchForProvider', expect.anything())
+    } finally {
+      window.removeEventListener(PROVIDER_AUTH_CHANGED_EVENT, onAuthChanged)
+    }
+  })
+
+  it('offers Ollama once through its preset when SDK auth rows omit it and saves key + local baseUrl config', async () => {
+    const onConfirm = vi.fn()
+    vi.mocked(ipcClient.invoke).mockResolvedValue({
+      ok: true,
+      providers: [
+        { id: 'openrouter', name: 'OpenRouter', apiKey: 'API key', oauth: null, configured: false },
+      ],
+    })
+    render(<ProviderAddDialog open existingProviders={{}} onConfirm={onConfirm} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'API Key' }))
+
+    expect(await screen.findByText('OpenRouter')).toBeInTheDocument()
+    expect(screen.getAllByText('Ollama')).toHaveLength(1)
+    fireEvent.click(screen.getByTestId('api-key-provider-ollama'))
+
+    const keyInput = await screen.findByTestId('provider-api-key-input')
+    expect(screen.queryByTestId('new-provider-baseurl-input')).toBeNull()
+    fireEvent.change(keyInput, { target: { value: 'ollama-key' } })
+    fireEvent.click(screen.getByTestId('confirm-api-key-btn'))
+    expect(onConfirm).toHaveBeenCalledWith('ollama', {
+      baseUrl: 'http://localhost:11434/v1',
+      api: 'openai-completions',
+      apiKey: 'ollama-key',
+      compat: { supportsDeveloperRole: false, supportsReasoningEffort: false },
+      models: [],
+    })
+  })
+
+  it('dedupes native providers already present in models.json and reports auth write failures without closing', async () => {
+    vi.mocked(ipcClient.invoke).mockImplementation(async (method) => {
+      if (method === 'auth.providers') {
+        return {
+          ok: true,
+          providers: [
+            { id: 'openrouter', name: 'OpenRouter', apiKey: 'API key', oauth: null, configured: false },
+          ],
+        }
+      }
+      if (method === 'auth.snapshot') return { ok: true, exists: false, raw: '' }
+      if (method === 'auth.restoreSnapshot') return { ok: false, error: 'EACCES' }
+      return {}
+    })
+    const onClose = vi.fn()
+    render(
+      <ProviderAddDialog
+        open
+        existingProviders={{ openrouter: { baseUrl: 'https://openrouter.ai/api/v1', models: [] } }}
+        onConfirm={vi.fn()}
+        onClose={onClose}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'API Key' }))
+
+    expect(await screen.findByText('Ollama')).toBeInTheDocument()
+    expect(screen.queryByTestId('api-key-provider-openrouter')).toBeNull()
+
+    // Use the OpenRouter row only when it is not shadowed by an existing models.json entry.
+    cleanup()
+    vi.mocked(ipcClient.invoke).mockImplementation(async (method) => {
+      if (method === 'auth.providers') {
+        return {
+          ok: true,
+          providers: [
+            { id: 'openrouter', name: 'OpenRouter', apiKey: 'API key', oauth: null, configured: false },
+          ],
+        }
+      }
+      if (method === 'auth.snapshot') return { ok: true, exists: false, raw: '' }
+      if (method === 'auth.restoreSnapshot') return { ok: false, error: 'EACCES' }
+      return {}
+    })
+    render(<ProviderAddDialog open existingProviders={{}} onConfirm={vi.fn()} onClose={onClose} />)
+    fireEvent.click(screen.getByRole('button', { name: 'API Key' }))
+    fireEvent.click(await screen.findByTestId('api-key-provider-openrouter'))
+    fireEvent.change(screen.getByTestId('provider-api-key-input'), { target: { value: 'sk-fail' } })
+    fireEvent.click(screen.getByTestId('confirm-api-key-btn'))
+
+    expect(await screen.findByTestId('provider-api-key-error')).toHaveTextContent('Save failed')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId('provider-api-key-input')).toHaveValue('sk-fail')
+  })
+
+  it('creates a clean custom channel with user-chosen ID and merges built-in SDK IDs directly', async () => {
     const onConfirm = vi.fn()
     render(
       <ProviderAddDialog
@@ -59,21 +215,50 @@ describe('Zero-pollution model channel presets, creation & rename', () => {
     const keyInput = screen.getByTestId('new-provider-key-input')
     const urlInput = screen.getByTestId('new-provider-baseurl-input')
 
-    // Typing 'openai' triggers SDK built-in collision warning & 1-click isolate button
+    // Typing 'openai' keeps the built-in ID and shows the merge notice instead of an isolate button.
     fireEvent.change(keyInput, { target: { value: 'openai' } })
+    expect(screen.getByTestId('provider-builtin-merge-notice')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /openai-custom/i })).toBeNull()
+    // Blank baseUrl + no key cannot persist an empty provider stub; the confirm button stays disabled.
+    expect(screen.getByTestId('confirm-add-provider-btn')).toBeDisabled()
+    expect(screen.getByTestId('builtin-credential-hint')).toBeInTheDocument()
+    // A filled baseUrl becomes an override on the built-in provider (no key needed for this check).
     fireEvent.change(urlInput, { target: { value: 'https://my-relay.example/v1' } })
-    const isolateBtn = screen.getByRole('button', { name: /openai-custom/i })
-    expect(isolateBtn).toBeInTheDocument()
+    expect(screen.getByTestId('confirm-add-provider-btn')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('confirm-add-provider-btn'))
+    expect(onConfirm).toHaveBeenLastCalledWith('openai', {
+      api: 'openai-responses',
+      baseUrl: 'https://my-relay.example/v1',
+      models: [],
+    })
 
-    // Clicking isolate switches ID to 'openai-custom'
-    fireEvent.click(isolateBtn)
-    expect((keyInput as HTMLInputElement).value).toBe('openai-custom')
+    // An API key for a built-in provider goes to auth.json, not models.json.
+    vi.mocked(ipcClient.invoke).mockImplementation(async (method, req) => {
+      if (method === 'auth.snapshot') return { ok: true, exists: false, raw: '' }
+      if (method === 'auth.restoreSnapshot') return { ok: true }
+      return {}
+    })
+    fireEvent.change(urlInput, { target: { value: '' } })
+    fireEvent.change(screen.getByPlaceholderText('sk-... or $MY_API_KEY'), { target: { value: 'sk-builtin-test' } })
+    expect(screen.getByTestId('confirm-add-provider-btn')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('confirm-add-provider-btn'))
+    await waitFor(() => expect(onConfirm).toHaveBeenLastCalledWith('openai', { models: [] }))
+    expect(vi.mocked(ipcClient.invoke)).toHaveBeenCalledWith('auth.restoreSnapshot', {
+      raw: expect.stringContaining('"openai"'),
+    })
+    const restored = vi.mocked(ipcClient.invoke).mock.calls.filter(([method]) => method === 'auth.restoreSnapshot').at(-1)?.[1] as { raw: string }
+    expect(JSON.parse(restored.raw)).toEqual({
+      openai: { type: 'api_key', key: 'sk-builtin-test' },
+    })
 
     // User can also type their own exact ID like 'newapi'
+    vi.mocked(ipcClient.invoke).mockImplementation(async () => ({}))
+    fireEvent.change(screen.getByPlaceholderText('sk-... or $MY_API_KEY'), { target: { value: '' } })
     fireEvent.change(keyInput, { target: { value: 'newapi' } })
+    fireEvent.change(urlInput, { target: { value: 'https://my-relay.example/v1' } })
+    expect(screen.queryByTestId('provider-builtin-merge-notice')).toBeNull()
     fireEvent.click(screen.getByTestId('confirm-add-provider-btn'))
-
-    expect(onConfirm).toHaveBeenCalledWith('newapi', {
+    expect(onConfirm).toHaveBeenLastCalledWith('newapi', {
       api: 'openai-responses',
       baseUrl: 'https://my-relay.example/v1',
       models: [],
@@ -211,15 +396,19 @@ describe('Zero-pollution model channel presets, creation & rename', () => {
     await act(async () => {
       resolveProviders({ providers: [] })
     })
-    const emptyText = await screen.findByText(
-      category === 'Subscription' ? 'No OAuth subscription providers found' : 'No API key providers found',
-    )
-    expect(emptyText.closest('.overlay-scroll-pane')).toBe(list)
-    expect(emptyText.closest('[data-testid="provider-auth-empty"]')).toHaveClass(
-      'min-h-[260px]',
-      'items-center',
-      'justify-center',
-    )
+    if (category === 'Subscription') {
+      const emptyText = await screen.findByText('No OAuth subscription providers found')
+      expect(emptyText.closest('.overlay-scroll-pane')).toBe(list)
+      expect(emptyText.closest('[data-testid="provider-auth-empty"]')).toHaveClass(
+        'min-h-[260px]',
+        'items-center',
+        'justify-center',
+      )
+    } else {
+      const ollamaRow = await screen.findByText('Ollama')
+      expect(ollamaRow.closest('.overlay-scroll-pane')).toBe(list)
+      expect(ollamaRow.closest('[data-testid="api-key-provider-ollama"]')).not.toBeNull()
+    }
   })
 
   it('keeps custom validation, footer close and keyboard/focus behavior working', async () => {
@@ -295,7 +484,6 @@ describe('Zero-pollution model channel presets, creation & rename', () => {
           },
         }}
         open
-        isBuiltInCollision={false}
         onToggleOpen={vi.fn()}
         fetching={false}
         remoteIds={[]}

@@ -13,7 +13,8 @@ import { notifySettingsDirtyChanged } from '@renderer/features/settings/settings
 import type { PiModelsConfigPayload, PiModelsGetResponse, PiModelsProviderConfig, ModelInfo } from '@shared/ipc-contract'
 import {
   clonePresetConfig,
-  isBuiltInSdkProviderId,
+
+  isSdkManagedProviderId,
   presetLabel,
   validateProviderKey,
   type ProviderPreset,
@@ -27,11 +28,12 @@ import {
 import { btnOutline, btnPrimary, cloneConfig, configEqual, defaultModelEntry } from './models-settings-shared'
 import { ModelsProviderCard } from './models-provider-card'
 import { ModelsSdkProviderSection, type SdkModelRename } from './models-sdk-provider-section'
+import { notifyProviderAuthChanged } from '@renderer/features/cli/cli-actions'
 import { ProviderAddDialog } from './provider-add-dialog'
 import { saveModelsConfigDraft } from './save-models-config'
 import { parseModelAuthSnapshot, withApiKeys, type ModelAuthSnapshot } from './model-auth-snapshot'
 import { ModelDefaultsSection } from './model-defaults-section'
-import { invalidateAvailableModels, prefetchAvailableModels } from '@renderer/lib/available-models-cache'
+import { invalidateAvailableModels } from '@renderer/lib/available-models-cache'
 import { cn } from '@renderer/lib/utils'
 
 async function readAuthSnapshot(): Promise<ModelAuthSnapshot> {
@@ -42,7 +44,6 @@ async function restoreAuthSnapshot(snapshot: ModelAuthSnapshot): Promise<void> {
   const response = await ipcClient.invoke('auth.restoreSnapshot', { raw: snapshot.raw })
   if (response?.ok !== true) throw new Error('AUTH_WRITE_FAILED')
   invalidateAvailableModels()
-  prefetchAvailableModels()
 }
 
 /** Last loaded models config + SDK model list, so reopening the tab paints instantly (SWR). */
@@ -57,6 +58,17 @@ type ModelsPanelCache = {
 let modelsPanelCache: ModelsPanelCache | null = null
 const MODELS_PANEL_CACHE_TTL_MS = 30_000
 
+/** SDK subscription providers that stay in the SDK section unless a custom API key overrides them. */
+const SDK_OAUTH_SUBSCRIPTION_PROVIDER_IDS = new Set([
+  'anthropic',
+  'deepseek-oauth',
+  'github-copilot',
+  'google-ai-plan',
+  'google-ai-ultra',
+  'openai',
+  'openai-codex',
+])
+
 export function invalidateModelsPanelCache(): void {
   modelsPanelCache = null
 }
@@ -68,8 +80,12 @@ function validModelsConfig(response: PiModelsGetResponse & { ok?: boolean }): bo
 
 async function readSettingsModels(): Promise<ModelInfo[]> {
   const snapshot = await ipcClient.invoke('model.list', { scope: 'settings' })
-  if (!Array.isArray(snapshot?.models)) throw new Error('INVALID_MODEL_LIST')
-  return snapshot.models
+  const catalog = Array.isArray(snapshot?.catalogModels) ? snapshot.catalogModels : null
+  const models = Array.isArray(snapshot?.models) ? snapshot.models : null
+  if (!catalog && !models) throw new Error('INVALID_MODEL_LIST')
+  // Settings candidate search, auth status and ensureModelAdded specs need the full SDK
+  // directory; `models` itself is the explicit added-model list rendered from models.json.
+  return catalog ?? models!
 }
 
 /** Warm the in-memory panel cache before the user opens Models settings. */
@@ -272,7 +288,6 @@ export function ModelsSettingsPanel({ active = true }: { active?: boolean }) {
       return
     }
     void refreshAuthSnapshot()
-    void ensureUpstreamCatalogLoaded()
     void useModelVisibility.getState().load().catch(() => toast.error(t('composer:cli.reloadFailed')))
     // Stale-while-revalidate: when a recent cache exists the panel already painted
     // from it, so refresh silently without flipping back to the loading state.
@@ -351,11 +366,16 @@ export function ModelsSettingsPanel({ active = true }: { active?: boolean }) {
 
   const sdkApiKeyValues = useMemo(() => {
     const values: Record<string, string> = {}
+    // Legacy models.json keys stay visible for bundled SDK-area vendors (e.g. Ollama);
+    // auth.json entries and explicit drafts take precedence.
+    for (const [pid, cfg] of Object.entries(draft?.providers ?? {})) {
+      if (typeof cfg.apiKey === 'string' && cfg.apiKey.trim()) values[pid] = cfg.apiKey
+    }
     for (const [pid, entry] of Object.entries(auth?.entries ?? {})) {
       if (typeof entry.key === 'string') values[pid] = entry.key
     }
     return { ...values, ...sdkApiKeyDrafts }
-  }, [auth, sdkApiKeyDrafts])
+  }, [auth, draft, sdkApiKeyDrafts])
 
   const isAuthDirty = () => authBaseline.current?.signature !== authCurrent.current?.signature
   const isKeyDirty = () => Object.keys(keyDrafts.current).length > 0
@@ -391,7 +411,6 @@ export function ModelsSettingsPanel({ active = true }: { active?: boolean }) {
             reload: () => load(config, true),
           })
         }
-        prefetchAvailableModels()
       } catch (error) {
         const containsKeys = Object.values(config.providers).some((provider) => provider.apiKey || provider.headers)
         const message = !containsKeys && error instanceof Error && error.message !== 'SAVE_FAILED' ? error.message : t('models.saveFailed')
@@ -403,7 +422,6 @@ export function ModelsSettingsPanel({ active = true }: { active?: boolean }) {
       if (saveVisibility) {
         await saveVisibility()
         invalidateAvailableModels()
-        prefetchAvailableModels()
       }
       if (Object.keys(changes).length) {
         // Re-read immediately before merging so unrelated credentials survive.
@@ -512,18 +530,6 @@ export function ModelsSettingsPanel({ active = true }: { active?: boolean }) {
     () => Object.keys(draft?.providers || {}).sort((a, b) => a.localeCompare(b)),
     [draft],
   )
-  const customProviderIds = useMemo(
-    () => providerIds.filter((id) => {
-      const p = draft?.providers[id]
-      if (!p) return false
-      // A catalog rename creates a local definition, not a new card for this draft.
-      if (sdkRenames.some((rename) => rename.providerId === id)) return false
-      // Overrides alone never add a custom card, even while the SDK is loading.
-      if (p.baseUrl || p.apiKey || p.api || p.models?.length) return true
-      return !Object.keys(p.modelOverrides ?? {}).length && !sdkProviderIds.includes(id)
-    }),
-    [providerIds, draft, sdkProviderIds, sdkRenames],
-  )
   const sdkAuthOverrides = useMemo(() => {
     const out: Record<string, { supported: boolean; configured: boolean; type: 'api_key' | 'oauth'; source: string }> = {}
     for (const [pid, entry] of Object.entries(auth?.entries ?? {})) {
@@ -537,11 +543,36 @@ export function ModelsSettingsPanel({ active = true }: { active?: boolean }) {
     }
     return out
   }, [auth])
-
-  const sdkCatalogProviderIds = useMemo(
-    () => [...new Set([...sdkProviderIds, ...Object.keys(sdkAuthOverrides)])].filter((id) => !customProviderIds.includes(id)),
-    [sdkProviderIds, sdkAuthOverrides, customProviderIds],
+  const sdkStoredAuthProviderIds = useMemo(() => {
+    const ids = new Set<string>(SDK_OAUTH_SUBSCRIPTION_PROVIDER_IDS)
+    for (const [pid, entry] of Object.entries(auth?.entries ?? {})) {
+      if (typeof entry.key === 'string' || typeof entry.access === 'string') ids.add(pid)
+    }
+    return ids
+  }, [auth])
+  const isSdkAreaProvider = useCallback(
+    (id: string) => isSdkManagedProviderId(id) || sdkStoredAuthProviderIds.has(id),
+    [sdkStoredAuthProviderIds],
   )
+  const customProviderIds = useMemo(
+    () => providerIds.filter((id) => {
+      const p = draft?.providers[id]
+      if (!p) return false
+      // A catalog rename creates a local definition, not a new card for this draft.
+      if (sdkRenames.some((rename) => rename.providerId === id)) return false
+      // Every SDK-shipped/bundled provider belongs to the SDK provider section, including
+      // API-key vendors whose key is stored in auth.json or legacy models.json entries.
+      if (isSdkAreaProvider(id)) return false
+      return Boolean(p.baseUrl || p.apiKey || p.api || Array.isArray(p.models))
+    }),
+    [providerIds, draft, sdkRenames, isSdkAreaProvider],
+  )
+
+  const sdkCatalogProviderIds = useMemo(() => {
+    const ids = new Set<string>([...sdkProviderIds, ...Object.keys(sdkAuthOverrides)])
+    for (const id of providerIds) if (isSdkAreaProvider(id)) ids.add(id)
+    return [...ids].filter((id) => !customProviderIds.includes(id)).sort((a, b) => a.localeCompare(b))
+  }, [sdkProviderIds, sdkAuthOverrides, providerIds, isSdkAreaProvider, customProviderIds])
 
   const sdkModelsByProviderFull = useMemo(() => {
     const out: Record<string, ModelInfo[]> = { ...sdkModelsByProvider }
@@ -550,9 +581,16 @@ export function ModelsSettingsPanel({ active = true }: { active?: boolean }) {
   }, [sdkModelsByProvider, sdkCatalogProviderIds])
 
   const handleConfirmAddProvider = (key: string, config: PiModelsProviderConfig) => {
-    patchDraft((c) => {
-      c.providers[key] = config
-    })
+    const hasProviderOverride = Boolean(
+      config.baseUrl || config.apiKey || config.api || config.name || config.models?.length,
+    )
+    // Merging into a built-in provider with auth-only credentials writes auth.json and no
+    // models.json entry; never persist an empty provider stub that fails SDK validation.
+    if (hasProviderOverride) {
+      patchDraft((c) => {
+        c.providers[key] = config
+      })
+    }
     setExpanded((prev) => {
       const next: Record<string, boolean> = {}
       for (const k of Object.keys(prev)) next[k] = false
@@ -567,7 +605,73 @@ export function ModelsSettingsPanel({ active = true }: { active?: boolean }) {
     patchDraft((c) => {
       delete c.providers[id]
     })
+    useModelVisibility.getState().deleteProvider(id)
+    setRemoteCatalog((prev) => {
+      if (!(id in prev)) return prev
+      const next = { ...prev }
+      delete next[id]
+      return next
+    })
   }
+
+  const removeSdkProviderConfig = useCallback(async (id: string) => {
+    const cleanup = () => {
+      patchDraft((c) => {
+        delete c.providers[id]
+      })
+      setSdkRenames((prev) => prev.filter((rename) => rename.providerId !== id))
+      useModelVisibility.getState().deleteProvider(id)
+      setRemoteCatalog((prev) => {
+        if (!(id in prev)) return prev
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+    }
+    const base = baselineRef.current
+    if (base?.providers && Object.prototype.hasOwnProperty.call(base.providers, id)) {
+      // Persist the removal immediately from the saved baseline so unrelated unsaved edits
+      // are not committed; deletion then stays consistent with the immediate auth logout.
+      const nextBase = cloneConfig(base)
+      delete nextBase.providers[id]
+      try {
+        await saveModelsConfigDraft(nextBase, {
+          setConfig: (config) => ipcClient.invoke('pi.models.set', { config }),
+          onWritten: (written) => {
+            baselineRef.current = written
+            setBaseline(written)
+            invalidateAvailableModels()
+          },
+          reload: async () => {},
+        })
+      } catch {
+        toast.error(t('models.saveFailed'))
+        return
+      }
+    }
+    cleanup()
+    try {
+      const res = (await Promise.resolve(
+        ipcClient.invoke('auth.logout', { providerId: id }),
+      )) as { ok?: boolean; error?: string } | undefined
+      if (res?.ok === false) {
+        toast.error(t('composer:cli.auth.logoutFailed'), { description: res.error })
+      } else {
+        toast.success(t('models.deletedProviderToast', { name: id }))
+      }
+    } catch (e: unknown) {
+      toast.error(t('composer:cli.auth.logoutFailed'), { description: e instanceof Error ? e.message : String(e) })
+    }
+    // Adopt the post-logout auth file as the new baseline so this immediate deletion does not
+    // look like an unsaved credential draft against the old baseline.
+    const latestAuth = await readAuthSnapshot().catch(() => null)
+    if (latestAuth) {
+      authRequest.current++
+      authBaseline.current = latestAuth
+      applyAuth(latestAuth)
+    }
+    notifyProviderAuthChanged()
+  }, [applyAuth, patchDraft, t])
 
   const renameProvider = (oldId: string, nextRaw: string): boolean => {
     if (!draft) return false
@@ -642,6 +746,8 @@ export function ModelsSettingsPanel({ active = true }: { active?: boolean }) {
       toast.error(t('models.fetchNeedBaseUrl'))
       return
     }
+    // Explicit Fetch models click: warm the optional upstream spec catalog off the add path.
+    void ensureUpstreamCatalogLoaded()
     setFetching(providerId)
     setRemoteCatalog((prev) => ({ ...prev, [providerId]: { ids: prev[providerId]?.ids || [] } }))
     try {
@@ -905,7 +1011,6 @@ export function ModelsSettingsPanel({ active = true }: { active?: boolean }) {
                     cardIndex={cardIndex}
                     config={draft!}
                     open={expanded[pid] === true}
-                    isBuiltInCollision={isBuiltInSdkProviderId(pid, sdkManagedProviderIds)}
                     onToggleOpen={() => setExpanded((e) => ({ ...e, [pid]: !e[pid] }))}
                     fetching={fetching === pid}
                     remoteIds={catalogIds}
@@ -958,6 +1063,7 @@ export function ModelsSettingsPanel({ active = true }: { active?: boolean }) {
 
           <ModelsSdkProviderSection
             providerIds={sdkCatalogProviderIds}
+            excludedProviderIds={customProviderIds}
             renames={sdkRenames}
             onRenamesChange={setSdkRenames}
             modelsByProvider={sdkModelsByProviderFull}
@@ -965,6 +1071,7 @@ export function ModelsSettingsPanel({ active = true }: { active?: boolean }) {
             providerConfig={(id) => draft?.providers?.[id]}
             baselineProviderConfig={(id) => baseline?.providers[id]}
             onUpdateProviderConfig={updateBuiltInProviderConfig}
+            onDeleteProvider={removeSdkProviderConfig}
             apiKeyValues={sdkApiKeyValues}
             onApiKeyChange={(providerId, value) => {
               const next = { ...keyDrafts.current, [providerId]: value }

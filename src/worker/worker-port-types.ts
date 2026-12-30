@@ -17,6 +17,8 @@ export type WorkerIncomingMessage = {
   label?: string
   provider?: string
   modelId?: string
+  explicitModels?: Record<string, string[]>
+  providers?: string[]
   level?: string
   patch?: Record<string, unknown>
   commandName?: string

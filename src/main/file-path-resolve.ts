@@ -1,5 +1,6 @@
 import { readdir, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path'
+import { homedir } from 'node:os'
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -110,6 +111,15 @@ export interface ResolveFileResult {
 
 const CONTROL_RE = /[\u0000-\u001f]/
 
+function expandHome(value: string): string {
+  if (value === '~') return homedir()
+  if (/^~[/\\]/.test(value)) {
+    const rest = value.slice(1).replace(/^[/\\]+/, '')
+    return rest ? join(homedir(), rest) : homedir()
+  }
+  return value
+}
+
 function looksAbsolute(path: string): boolean {
   return isAbsolute(path) || /^[a-zA-Z]:[/\\]/.test(path) || /^\\\\/.test(path)
 }
@@ -129,7 +139,7 @@ function collectRoots(workspaceRoot?: string, extraRoots?: string | string[]): s
   const roots: string[] = []
   const add = (value: unknown) => {
     if (typeof value !== 'string') return
-    const trimmed = value.trim()
+    const trimmed = expandHome(value.trim())
     if (!trimmed || CONTROL_RE.test(trimmed) || !looksAbsolute(trimmed)) return
     const normalized = normalize(trimmed)
     if (!roots.includes(normalized)) roots.push(normalized)
@@ -222,7 +232,7 @@ export async function resolveExistingFilePath(
   workspaceRoot?: string,
   extraRoots?: string | string[],
 ): Promise<ResolveFileResult> {
-  const raw = String(input || '').trim()
+  const raw = expandHome(String(input || '').trim())
   if (!raw || CONTROL_RE.test(raw)) return { exists: false, path: null, exact: false, fuzzy: false }
   const normalized = normalize(raw)
   const roots = collectRoots(workspaceRoot, extraRoots)

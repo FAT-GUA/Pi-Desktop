@@ -1923,14 +1923,6 @@
     padding-inline: 1rem;
     box-sizing: border-box;
   }
-  /* 运行期收缩补偿占位：由 useTimelineLiveFollow 写入 --timeline-live-shrink-spacer，
-     保证 live turn 内任何组件高度收缩都不会降低 scrollHeight（只向下跟随）。 */
-  .timeline-live-shrink-spacer {
-    height: var(--timeline-live-shrink-spacer, 0px);
-    width: 100%;
-    flex-shrink: 0;
-    pointer-events: none;
-  }
   @media (min-width: 768px) {
     .chat-content-column {
       padding-inline: 1.25rem;
@@ -3046,52 +3038,9 @@ html[data-canvas-capturing='1'] .canvas-hide-on-capture {
   .panel-status-dot::after { animation: none; }
 }
 
-/* ── Optimistic reply placeholder: stage label + two skeleton lines where the reply will land ── */
+/* ── Optimistic reply placeholder: stage label where the reply will land (no skeleton bars) ── */
 .reply-placeholder {
   animation: reply-placeholder-in 240ms var(--motion-ease) both;
-}
-.reply-placeholder-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 8px 0 4px 18px;
-  max-width: 440px;
-}
-/* Static tint + a compositor-only highlight sweep (no background-position repaint). */
-.reply-placeholder-skeleton > span {
-  position: relative;
-  display: block;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text-secondary) 10%, transparent);
-  transform-origin: left center;
-  animation: reply-skeleton-grow 520ms var(--motion-ease) both;
-}
-.reply-placeholder-skeleton > span::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    color-mix(in srgb, var(--text-secondary) 14%, transparent) 50%,
-    transparent 100%
-  );
-  transform: translateX(-100%);
-  animation: reply-skeleton-sweep 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  will-change: transform;
-}
-.reply-placeholder-skeleton > span:nth-child(1) { width: 82%; }
-.reply-placeholder-skeleton > span:nth-child(2) { width: 64%; animation-delay: 60ms; }
-.reply-placeholder-skeleton > span:nth-child(3) { width: 38%; animation-delay: 120ms; }
-.reply-placeholder-skeleton > span:nth-child(2)::after { animation-delay: 140ms; }
-.reply-placeholder-skeleton > span:nth-child(3)::after { animation-delay: 280ms; }
-@keyframes reply-skeleton-grow {
-  from { opacity: 0; transform: scaleX(0.6); }
-}
-@keyframes reply-skeleton-sweep {
-  to { transform: translateX(100%); }
 }
 @keyframes reply-placeholder-in {
   from { opacity: 0; transform: translateY(4px); }
@@ -3128,8 +3077,6 @@ html[data-canvas-capturing='1'] .canvas-hide-on-capture {
 }
 @media (prefers-reduced-motion: reduce) {
   .reply-placeholder,
-  .reply-placeholder-skeleton > span,
-  .reply-placeholder-skeleton > span::after,
   .pixel-wave > i {
     animation: none;
   }

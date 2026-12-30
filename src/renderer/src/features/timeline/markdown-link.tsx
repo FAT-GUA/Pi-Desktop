@@ -17,6 +17,7 @@ import {
 } from '@renderer/features/workspace/context-menu-shared'
 
 import { ABSOLUTE_FILE_RE, openTimelineFile, revealTimelineFile } from './open-timeline-file'
+import { useResolvedTimelineFile } from './use-resolved-timeline-file'
 
 /** "Show in Explorer" / "Reveal in Finder" / "Show in folder", by platform. */
 function revealLabelKey(): string {
@@ -49,13 +50,17 @@ function previewText(value?: string): string | undefined {
   return textarea.value
 }
 
-export function MarkdownLink({ href, children, baseDirectory, candidateRoots, ...props }: ComponentPropsWithoutRef<'a'> & { baseDirectory?: string; candidateRoots?: string[] }) {
+export function MarkdownLink({ href, children, baseDirectory, candidateRoots, assumeFileExists = false, ...props }: ComponentPropsWithoutRef<'a'> & { baseDirectory?: string; candidateRoots?: string[]; /** Tool cards already know the asset path is an output; skip the existence probe. */ assumeFileExists?: boolean }) {
   const { t } = useTranslation()
   const workspaceRoot = useUIStore((store) => store.currentWorkspace)
   const filePath = href ? localFilePathFromHref(href, baseDirectory ?? workspaceRoot) : null
   // Keep relative destinations unexpanded so mentioned/base directories can be tried first.
   const rawFilePath = href ? localFilePathFromHref(href) : null
   const fileOptions = { baseDir: baseDirectory, candidateRoots }
+  const resolvedFile = useResolvedTimelineFile(!assumeFileExists && filePath ? (rawFilePath ?? filePath) : null, fileOptions)
+  const resolvedPath = assumeFileExists
+    ? (rawFilePath ?? filePath)
+    : typeof resolvedFile.resolvedPath === 'string' ? resolvedFile.resolvedPath : null
   const previewId = useId()
   const anchor = useRef<HTMLAnchorElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -147,17 +152,17 @@ export function MarkdownLink({ href, children, baseDirectory, candidateRoots, ..
     close()
     restoreFocus()
     const target = rawFilePath ?? filePath
-    if (target) await openTimelineFile(target, localFileLineFromHref(href ?? ''), external, fileOptions)
+    if (target) await openTimelineFile(resolvedPath ?? target, localFileLineFromHref(href ?? ''), external, fileOptions)
   }
   const revealFile = async () => {
     close()
     restoreFocus()
-    const target = rawFilePath ?? filePath
+    const target = resolvedPath ?? rawFilePath ?? filePath
     if (target) await revealTimelineFile(target, fileOptions)
   }
   const activate = (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault()
-    if (filePath) void openFile()
+    if (resolvedPath) void openFile()
     else if (webUrl) void openExternal()
     else toast.error(t('timeline:link.openFailed'))
   }
@@ -165,10 +170,13 @@ export function MarkdownLink({ href, children, baseDirectory, candidateRoots, ..
     close()
     restoreFocus()
     try {
-      await navigator.clipboard.writeText(filePath || href!)
+      await navigator.clipboard.writeText(resolvedPath || filePath || href!)
       toast.success(t('timeline:copied'))
     } catch { toast.error(t(filePath ? 'timeline:link.copyPathFailed' : 'timeline:link.copyFailed')) }
   }
+
+  // Local file paths render as clickable only after the file is confirmed to exist.
+  if (filePath && !resolvedPath) return <>{children}</>
 
   return (
     <>

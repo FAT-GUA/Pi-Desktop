@@ -7,7 +7,7 @@ import { wslWindowsPathDistro } from '@shared/wsl-path'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { resolveFsPathAgainstRoot } from '@renderer/features/workspace-files/path-utils'
 
-export const ABSOLUTE_FILE_RE = /^[/\\]|^[a-zA-Z]:[/\\]/
+export const ABSOLUTE_FILE_RE = /^(?:[/\\]|~[/\\]|[a-zA-Z]:[/\\])/
 
 export interface TimelineFileOptions {
   /** Tool/session working directory used to resolve relative outputs first. */
@@ -75,7 +75,7 @@ export async function revealTimelineFile(path: string, options?: TimelineFileOpt
   toast.error(i18n.t('common:sidebar.revealFailed'))
 }
 
-async function resolveTimelinePath(request: TimelineFileRequest): Promise<string> {
+async function queryTimelinePath(request: TimelineFileRequest): Promise<{ path: string; exists: boolean }> {
   const workspaceRoot = useUIStore.getState().currentWorkspace ?? undefined
   const payload = request.extraRoots?.length
     ? { path: request.path, workspaceRoot, candidateRoots: request.extraRoots }
@@ -83,10 +83,64 @@ async function resolveTimelinePath(request: TimelineFileRequest): Promise<string
   const resolved = await ipcClient
     .invoke('fs.resolvePath', payload)
     .catch(() => null)
-  if (resolved?.exists && typeof resolved.path === 'string' && resolved.path && ABSOLUTE_FILE_RE.test(resolved.path)) {
-    return resolved.path
+  if (resolved?.exists) {
+    if (typeof resolved.path === 'string' && resolved.path && ABSOLUTE_FILE_RE.test(resolved.path)) {
+      return { path: resolved.path, exists: true }
+    }
+    // Some resolution callers return the raw relative request path on a fuzzy/exact hit;
+    // the precomputed fallback is absolute and resolves the same file for opening/display.
+    if (ABSOLUTE_FILE_RE.test(request.fallback)) return { path: request.fallback, exists: true }
   }
-  return request.fallback
+  return { path: request.fallback, exists: false }
+}
+
+async function resolveTimelinePath(request: TimelineFileRequest): Promise<string> {
+  return (await queryTimelinePath(request)).path
+}
+
+interface DisplayResolution {
+  path: string | null
+  at: number
+}
+
+const displayCache = new Map<string, DisplayResolution>()
+const displayPending = new Map<string, Promise<string | null>>()
+const DISPLAY_FOUND_TTL_MS = 30_000
+const DISPLAY_MISS_TTL_MS = 1_500
+const DISPLAY_CACHE_MAX = 400
+
+/**
+ * Existence-aware resolution for in-conversation file links: only existing local files render
+ * as blue clickable links, so ordinary prose names never point at missing/moved files.
+ */
+export async function resolveTimelineFileForDisplay(
+  path: string,
+  options?: TimelineFileOptions,
+): Promise<string | null> {
+  const request = buildRequest(path, options)
+  if (!request) return null
+  const workspaceRoot = useUIStore.getState().currentWorkspace ?? ''
+  const key = JSON.stringify([workspaceRoot, request.path, request.extraRoots ?? null])
+  const cached = displayCache.get(key)
+  if (cached && Date.now() - cached.at < (cached.path ? DISPLAY_FOUND_TTL_MS : DISPLAY_MISS_TTL_MS)) {
+    return cached.path
+  }
+  const pending = displayPending.get(key)
+  if (pending) return pending
+  const promise = queryTimelinePath(request)
+    .then((result) => {
+      const value = result.exists && ABSOLUTE_FILE_RE.test(result.path) ? result.path : null
+      displayCache.set(key, { path: value, at: Date.now() })
+      if (displayCache.size > DISPLAY_CACHE_MAX) {
+        const oldest = displayCache.keys().next().value
+        if (oldest !== undefined) displayCache.delete(oldest)
+      }
+      return value
+    })
+    .catch(() => null)
+    .finally(() => { displayPending.delete(key) })
+  displayPending.set(key, promise)
+  return promise
 }
 
 export async function openTimelineFile(path: string, _line?: number, _external = false, options?: TimelineFileOptions) {

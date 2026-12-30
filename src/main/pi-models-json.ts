@@ -97,6 +97,12 @@ export type ModelsJsonCatalogEntry = {
   contextWindow: number
   maxOutput: number
   available: boolean
+  api?: string
+  baseUrl?: string
+  reasoning?: boolean
+  input?: string[]
+  cost?: Record<string, unknown>
+  thinkingLevelMap?: Record<string, string | null>
 }
 
 /** 从 ~/.pi/agent/models.json 展开全部 provider/model（与项目无关） */
@@ -112,6 +118,14 @@ export function modelsCatalogFromConfig(config: PiModelsConfig): ModelsJsonCatal
         contextWindow: model.contextWindow ?? 0,
         maxOutput: model.maxTokens ?? 0,
         available: true,
+        ...(typeof model.api === 'string' ? { api: model.api } : {}),
+        ...(typeof model.baseUrl === 'string' ? { baseUrl: model.baseUrl } : {}),
+        ...(typeof model.reasoning === 'boolean' ? { reasoning: model.reasoning } : {}),
+        ...(Array.isArray(model.input) ? { input: model.input.map(String) } : {}),
+        ...(model.cost && typeof model.cost === 'object' ? { cost: model.cost as Record<string, unknown> } : {}),
+        ...(model.thinkingLevelMap && typeof model.thinkingLevelMap === 'object'
+          ? { thinkingLevelMap: model.thinkingLevelMap as Record<string, string | null> }
+          : {}),
       })
     }
   }

@@ -4,7 +4,7 @@ import { Timeline } from './timeline'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import type { TimelineItem } from '@renderer/stores/ui-store-types'
-import { TIMELINE_LIVE_SHRINK_SPACER_VAR, TIMELINE_STREAM_TAIL_PAD_PX } from './timeline-follow-scroll'
+import { TIMELINE_STREAM_TAIL_PAD_PX } from './timeline-follow-scroll'
 
 const chrome = vi.hoisted(() => ({
   canStop: false,
@@ -170,7 +170,6 @@ describe('Timeline stream tail pad', () => {
     const placeholderRow = document.querySelector('.reply-placeholder')?.closest('.timeline-message-row')
     expect(placeholderRow).not.toBeNull()
     expect(placeholderRow).toHaveClass('timeline-activity-item')
-    expect(document.querySelectorAll('.reply-placeholder-skeleton > span')).toHaveLength(3)
     expect(placeholderRow?.querySelectorAll('.timeline-activity-row')).toHaveLength(1)
 
     act(() => {
@@ -182,7 +181,6 @@ describe('Timeline stream tail pad', () => {
     })
 
     expect(document.querySelector('.reply-placeholder')).toBeNull()
-    expect(document.querySelector('.reply-placeholder-skeleton')).toBeNull()
     expect(tailPadHeight()).toBe(expected)
     const thinkingRow = document
       .querySelector('[data-pi-slot="timeline-thinking"]')
@@ -192,33 +190,5 @@ describe('Timeline stream tail pad', () => {
     expect(thinkingRow?.querySelectorAll('.timeline-activity-row')).toHaveLength(1)
   })
 
-  it('renders the live shrink spacer after the tail pad and clears its CSS variable on settle', () => {
-    useUIStore.setState(
-      baseState({
-        streamingAssistantId: 'a-1',
-        timelineItems: [userMessage, streamingAssistant],
-      }),
-    )
-    const view = render(<Timeline />)
-    const column = document.querySelector('[data-pi-slot="timeline-column"]') as HTMLElement | null
-    const tailPad = document.querySelector('.timeline-stream-tail-pad')
-    const spacer = document.querySelector('[data-pi-slot="timeline-live-shrink-spacer"]') as HTMLElement | null
-    expect(column).not.toBeNull()
-    expect(spacer).not.toBeNull()
-    expect(tailPad?.nextElementSibling).toBe(spacer)
-    expect(spacer).toHaveClass('timeline-live-shrink-spacer')
-    expect(spacer).toHaveAttribute('aria-hidden', 'true')
-    // Height must stay CSS-variable driven, never an inline React height.
-    expect(spacer?.style.height).toBe('')
 
-    column?.style.setProperty(TIMELINE_LIVE_SHRINK_SPACER_VAR, '120px')
-    act(() => {
-      useUIStore.setState({
-        streamingAssistantId: null,
-        timelineItems: [userMessage, finalAssistant],
-      })
-    })
-    expect(column?.style.getPropertyValue(TIMELINE_LIVE_SHRINK_SPACER_VAR)).toBe('0px')
-    view.unmount()
-  })
 })

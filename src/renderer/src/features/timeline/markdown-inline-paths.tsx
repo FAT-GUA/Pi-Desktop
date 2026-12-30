@@ -2,6 +2,7 @@ import { memo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { localFilePathFromHref, openReviewGitForPath } from '@renderer/lib/open-workspace-path'
 import { openTimelineFile } from './open-timeline-file'
+import { useResolvedTimelineFile } from './use-resolved-timeline-file'
 import { ABSOLUTE_ROOTS, isLikelyLocalPath, PROSE_ABSOLUTE_PATH_RE } from './file-kind'
 import { FilePathLink } from './markdown-file-path'
 
@@ -88,32 +89,52 @@ export const MarkdownPathText = memo(function MarkdownPathText({ text, baseDirec
   return <>{parts}</>
 })
 
-const RelativePathText = memo(function RelativePathText({ text, baseDirectory, candidateRoots }: MarkdownPathTextProps) {
+const RelativePathMatch = memo(function RelativePathMatch({
+  match,
+  baseDirectory,
+  candidateRoots,
+}: {
+  match: RelativeMatch
+  baseDirectory?: string
+  candidateRoots?: string[]
+}) {
   const { t } = useTranslation()
+  const resolved = useResolvedTimelineFile(match.path, { baseDir: baseDirectory, candidateRoots })
+  const full = `${match.at}${match.path}${match.suffix}`
+  if (typeof resolved.resolvedPath !== 'string') return <>{full}</>
+  return (
+    <button
+      type="button"
+      className="mx-0.5 inline rounded px-0.5 font-mono text-[12px] text-primary hover:underline"
+      onClick={(e) => {
+        e.preventDefault()
+        if (e.shiftKey) openReviewGitForPath(match.path)
+        else void openTimelineFile(
+          resolved.resolvedPath as string,
+          match.suffix ? Number(match.suffix.split(':')[1]) : undefined,
+          false,
+          { baseDir: baseDirectory, candidateRoots },
+        )
+      }}
+      title={t('timeline:openPathHint')}
+    >
+      {full}
+    </button>
+  )
+})
+
+const RelativePathText = memo(function RelativePathText({ text, baseDirectory, candidateRoots }: MarkdownPathTextProps) {
   const parts: ReactNode[] = []
   let last = 0
   for (const match of collectRelativeMatches(text)) {
     if (match.start > last) parts.push(text.slice(last, match.start))
-    const full = `${match.at}${match.path}${match.suffix}`
     parts.push(
-      <button
+      <RelativePathMatch
         key={`${match.start}-${match.path}`}
-        type="button"
-        className="mx-0.5 inline rounded px-0.5 font-mono text-[12px] text-primary hover:underline"
-        onClick={(e) => {
-          e.preventDefault()
-          if (e.shiftKey) openReviewGitForPath(match.path)
-          else void openTimelineFile(
-            match.path,
-            match.suffix ? Number(match.suffix.split(':')[1]) : undefined,
-            false,
-            { baseDir: baseDirectory, candidateRoots },
-          )
-        }}
-        title={t('timeline:openPathHint')}
-      >
-        {full}
-      </button>,
+        match={match}
+        baseDirectory={baseDirectory}
+        candidateRoots={candidateRoots}
+      />,
     )
     last = match.end
   }
@@ -138,9 +159,9 @@ const MENTION_MAX_LENGTH = 400
 const MENTION_CONTROL_RE = /[\u0000-\u001f\u007f]/
 const MENTION_FILE_EXT_RE = /\.[a-zA-Z][a-zA-Z0-9]{0,7}$/
 const MENTION_ABSOLUTE_RE = new RegExp(
-  String.raw`^(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/]|\/(?:${ABSOLUTE_ROOTS})\/)`,
+  String.raw`^(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/]|\/(?:${ABSOLUTE_ROOTS})\/|~[\\/])`,
 )
-const MENTION_PATH_PREFIX = String.raw`(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/]|\/(?:${ABSOLUTE_ROOTS})\/)`
+const MENTION_PATH_PREFIX = String.raw`(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/]|\/(?:${ABSOLUTE_ROOTS})\/|~[\\/])`
 const MENTION_SEGMENT = String.raw`[^\s/\\\n\r\t<>"|*?\x60，。；：、！？「」『』【】（）](?:[^/\\\n\r\t<>"|*?\x60，。；：、！？「」『』【】（）]*[^\s/\\\n\r\t<>"|*?\x60，。；：、！？「」『』【】（）])?[\\/]`
 const MENTION_LAST_ATOM = String.raw`(?:[^\s/\\\n\r\t<>"|*?\x60，。；：、！？「」『』【】（）()]|\([^()\s/\\\n\r\t<>"|*?\x60，。；：、！？「」『』【】（）]+\)|\s+(?=\())`
 const PROSE_FILE_URL_RE = /file:\/\/[^\s<>"'`)\]}，。；：、！？]+/gi
@@ -173,7 +194,7 @@ function toMentionDirectory(raw: string): MentionDirectory | null {
   if (!value || value.length > MENTION_MAX_LENGTH) return null
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/i.test(value) && !/^[a-zA-Z]:[\\/]/.test(value)) return null
   value = value.replace(/:\d+(?::\d+)?$/, '').trim()
-  if (/^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(value)) {
+  if (/^(?:[a-zA-Z]:[\\/]|\\\\|\/|~[\\/])/.test(value)) {
     if (!MENTION_ABSOLUTE_RE.test(value)) return null
     if (/[\\/]$/.test(value)) {
       const dir = value.replace(/[\\/]+$/, '')

@@ -213,6 +213,38 @@ describe('OverlayScrollbarRail passive scroll behavior', () => {
     expect(thumb).toHaveClass('opacity-0')
   })
 
+  it.each([
+    { label: 'omitted', prop: undefined },
+    { label: 'false', prop: false },
+  ])('keeps host hover hidden for the timeline configuration ($label) but reveals on rail hover', ({ prop }) => {
+    const { container } = render(
+      <OverlayScrollHost showOnPassiveScroll={false} showRailOnHostHover={prop}>
+        <div>content</div>
+      </OverlayScrollHost>,
+    )
+    const pane = container.querySelector('.overlay-scroll-pane') as HTMLElement
+    defineScrollMetrics(pane)
+    const host = container.querySelector('.overlay-scroll-host') as HTMLElement
+    const rail = container.querySelector('.overlay-scrollbar-rail') as HTMLElement
+    const thumb = getThumb(container)
+
+    fireEvent.mouseEnter(host)
+    fireEvent.mouseMove(host)
+    expect(thumb).toHaveClass('opacity-0')
+
+    fireEvent.mouseEnter(rail)
+    expect(thumb).toHaveClass('opacity-100')
+    fireEvent.mouseLeave(rail)
+    expect(thumb).toHaveClass('opacity-0')
+    fireEvent.mouseLeave(host)
+    expect(thumb).toHaveClass('opacity-0')
+
+    fireEvent.wheel(pane, { deltaY: 120 })
+    expect(thumb).toHaveClass('opacity-100')
+    act(() => vi.advanceTimersByTime(301))
+    expect(thumb).toHaveClass('opacity-0')
+  })
+
   it('still reveals on rail hover and host hover', () => {
     const { container } = render(
       <OverlayScrollHost showOnPassiveScroll={false} showRailOnHostHover>

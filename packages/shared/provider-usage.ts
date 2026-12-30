@@ -1,6 +1,7 @@
 export const PROVIDER_USAGE_IDS = [
   'openai-codex',
   'deepseek',
+  'deepseek-oauth',
   'moonshotai',
   'moonshotai-cn',
   'minimax',

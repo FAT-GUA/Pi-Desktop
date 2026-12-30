@@ -8,7 +8,7 @@ import { piSettingsSetSchema, sdkInstallSchema } from '../schemas'
 import { workerManager } from '../../worker-manager'
 import { configStore } from '../../config-store'
 import { readPiInfo, readResourceList } from '../../pi-info'
-import { readModelsConfig, writeModelsConfig, fetchRemoteModelIds } from '../../pi-models-json'
+import { readModelsConfig, readModelsConfigRaw, writeModelsConfig, fetchRemoteModelIds } from '../../pi-models-json'
 import { getUpstreamModelCatalog } from '../../models-dev-catalog'
 import { remoteTap } from '../../remote/tap'
 import { clearGlobalSdkPathCache, readSdkSelection } from '../../sdk-loader'
@@ -115,6 +115,30 @@ async function verifySelectedSdk(target: 'builtin' | 'global' | 'user') {
   return active
 }
 
+function changedProviderIds(
+  before: ReturnType<typeof readModelsConfigRaw>,
+  next: { providers: Record<string, unknown> },
+): string[] | undefined {
+  if (before.parseError || !before.config || typeof before.config !== 'object') return undefined
+  const prev = (before.config as { providers?: Record<string, unknown> }).providers ?? {}
+  const beforeRest = { ...(before.config as Record<string, unknown>) }
+  delete beforeRest.providers
+  const nextRest = { ...(next as Record<string, unknown>) }
+  delete nextRest.providers
+  if (JSON.stringify(beforeRest) !== JSON.stringify(nextRest)) return undefined
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next.providers)])
+  const changed: string[] = []
+  for (const key of keys) {
+    const a = prev[key]
+    const b = next.providers[key]
+    if (JSON.stringify(a) === JSON.stringify(b)) continue
+    // A removed provider cannot be updated by a scoped refresh; use the full refresh path.
+    if (a !== undefined && b === undefined) return undefined
+    changed.push(key)
+  }
+  return changed
+}
+
 export function registerPiSdkHandlers(): void {
   let changingRuntime = false
   registerHandler('ipc:pi.getInfo', async () => readPiInfo())
@@ -135,12 +159,21 @@ export function registerPiSdkHandlers(): void {
     if (!config?.providers || typeof config.providers !== 'object') {
       return { ok: false, path: '', error: mainLabel(getMainUiLanguage(), 'models.invalidConfig') }
     }
+    let before: ReturnType<typeof readModelsConfigRaw> | null = null
+    try {
+      before = readModelsConfigRaw()
+    } catch {
+      before = null
+    }
     const r = await writeModelsConfig(config)
     if (!r.ok) return r
     try {
+      // Refresh only providers whose config changed. A removed provider or an unreadable
+      // previous config falls back to a full local refresh.
+      const changedProviders = before ? changedProviderIds(before, config) : undefined
       // reloadModels covers every live slot and is a no-op when none exist; it must not be
       // gated on a foreground worker or background-only slots keep stale model config.
-      await workerManager.reloadModels()
+      await workerManager.reloadModels(changedProviders)
       return r
     } catch (e) {
       return { ...r, ok: false, error: mainLabel(getMainUiLanguage(), 'models.reloadFailed', { reason: errorMessage(e) }) }

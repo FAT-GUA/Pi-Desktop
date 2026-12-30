@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { ChevronRight, BookOpen, Copy, Undo2, ChevronDown, Loader2 } from '@renderer/components/icons'
 import { cn } from '@renderer/lib/utils'
-import { normalizeSessionFileKey } from '@renderer/lib/session-file-key'
 import { navigateSessionToEntry } from '@renderer/lib/session-rewind'
 import { isCurrentSubagentSessionPreview } from '@renderer/lib/subagent-session-preview'
 import {
@@ -106,46 +105,23 @@ function useRunningSeconds(active: boolean, startedAt: number | undefined): numb
 
 /**
  * Paper Agent tool row: natural-language summary as primary text.
- * Mutate tools show +N -M on the right; auto-expand respects budget.
- * Expand always works via local state; session store is optional persistence.
+ * Mutate tools show +N -M on the right. Every row starts collapsed to one summary
+ * line; expanding is always an explicit user click.
  */
 function ToolCallRowImpl({
   item,
   compact,
-  autoExpandedInBudget = false,
 }: {
   item: ToolTimelineItem
   compact?: boolean
-  autoExpandedInBudget?: boolean
 }) {
   const { t } = useTranslation()
-  const agentRunning = useUIStore((s) => s.runState.status === 'running')
-  const activeRunId = useUIStore((s) => s.runState.activeRunId)
   const expandKey = item.toolCallId || item.id
-  const rememberedExpanded = useUIStore((s) => {
-    if (!expandKey) return undefined
-    const sessionKey =
-      normalizeSessionFileKey(s.historySessionFile || '') || s.historySessionFile || '__none__'
-    return s.toolExpandBySession[sessionKey]?.[expandKey]
-  })
   const setToolCallExpanded = useUIStore((s) => s.setToolCallExpanded)
-  // Local fallback when store key missing or store write fails — click must always toggle.
   const [localExpanded, setLocalExpanded] = useState<boolean | null>(null)
-  const isCurrentRun = !!item.runId && item.runId === activeRunId
   const isRunning = item.toolPhase === 'start' || item.toolPhase === 'update'
   const hasToolBody = !!(item.toolOutput || item.toolDetails || item.toolArgs || item.toolDetail)
-  const autoExpanded = autoExpandedInBudget && agentRunning && isCurrentRun && hasToolBody
-  // Once the live-run budget auto-opens a row, keep it open until the run settles so
-  // newer tools pushing it out of the budget never collapse it mid-turn.
-  const [autoExpandedLatched, setAutoExpandedLatched] = useState(false)
-  useEffect(() => {
-    if (autoExpanded) setAutoExpandedLatched(true)
-    else if (!agentRunning) setAutoExpandedLatched(false)
-  }, [autoExpanded, agentRunning])
-  const autoExpandedNow =
-    autoExpanded || (autoExpandedLatched && agentRunning && isCurrentRun && hasToolBody)
-  const expanded =
-    localExpanded ?? rememberedExpanded ?? autoExpandedNow
+  const expanded = localExpanded ?? false
   const mcpTool = useMemo(
     () => (resolveAdapterToolCardTemplate(item.toolName) ? null : resolveMcpTool(item.toolName, item.toolDetails, item.toolArgs)),
     [item.toolName, item.toolDetails, item.toolArgs],

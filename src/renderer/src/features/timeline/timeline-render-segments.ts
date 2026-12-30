@@ -56,21 +56,14 @@ export function buildTimelineRenderWindow(
 ) {
   const steady = rowBudget === STEADY_TIMELINE_BLOCKS
   // Keep the switch commit cheap; explicit reveals and jumps use raw row offsets.
-  // While a turn is live, never shrink history as liveHead grows: every new live row
-  // must only add to the mounted window so the viewport cannot slide onto a blank spacer.
   const count = rowBudget < STEADY_TIMELINE_BLOCKS
-    ? turnSettled
-      ? budgetedTailRows(history, requestedRows, Math.max(0, rowBudget - liveHead.length), 8_000)
-      : Math.min(history.length, requestedRows, rowBudget)
+    ? budgetedTailRows(history, requestedRows, Math.max(0, rowBudget - liveHead.length), 8_000)
     : Math.min(history.length, requestedRows, steady ? MAX_DEFAULT_HISTORY : rowBudget)
   const tail = sliceHistoryForViewport(history, count)
   const visibleItems = liveHead.length ? tail.concat(liveHead) : tail
-  const displayItems = buildTimelineDisplayItems(visibleItems as unknown as TimelineRawItem[], {
-    turnSettled,
-    keepLiveTurnOpen: !turnSettled,
-  })
+  const displayItems = buildTimelineDisplayItems(visibleItems as unknown as TimelineRawItem[], { turnSettled })
   const full = { visibleItems, displayItems, renderCount: count }
-  if (!steady || !turnSettled) return full
+  if (!steady) return full
 
   let chars = 0
   let wholeTurn = -1

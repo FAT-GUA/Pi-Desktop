@@ -36,9 +36,8 @@ export function opensWithDefaultApp(path: string): boolean {
   return DOCUMENT_EXT.has(ext)
 }
 
-// `~/…` is left out: nothing here can expand the home folder, so such a link could not open.
 export const ABSOLUTE_ROOTS = 'Users|home|mnt|media|tmp|var|opt|Volumes|private|root|srv|data|run|nix'
-const ABSOLUTE_RE = new RegExp(String.raw`^(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/]|\/(?:${ABSOLUTE_ROOTS})\/)`)
+const ABSOLUTE_RE = new RegExp(String.raw`^(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/]|\/(?:${ABSOLUTE_ROOTS})\/|~[\\/])`)
 // An extension starts with a letter (`report.docx`), so `3/2.5` or `v1.2` are not file names.
 const EXTENSION_RE = /\.[a-zA-Z][a-zA-Z0-9]{0,7}$/
 /** Library names and member calls that look like `name.ext`: `Node.js`, `console.log`, `mutex.lock`. */
@@ -101,7 +100,7 @@ export function detectLocalFilePath(text: string): string | null {
  * so "保存到 D:\作业\报告.docx（4.8 MB）" and "生成：/home/u/匿名评审3 (副本)/形象照.jpg 完成" yield just the path.
  */
 export const PROSE_ABSOLUTE_PATH_RE = new RegExp(
-  String.raw`(?<![\w:./\\])(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/]|\/(?:${ABSOLUTE_ROOTS})\/)(?:[^/\\\n\r\t<>"|*?\x60，。；：、！？「」『』【】（）]+[\\/])*?(?:[^/\\\s\n\r\t<>"|*?\x60，。；：、！？「」『』【】（）()]|\([^()\s/\\\n\r\t<>"|*?\x60，。；：、！？「」『』【】（）]+\))+` +
+  String.raw`(?<![\w:./\\])(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/]|\/(?:${ABSOLUTE_ROOTS})\/|~[\\/])(?:[^/\\\n\r\t<>"|*?\x60，。；：、！？「」『』【】（）]+[\\/])*?(?:[^/\\\s\n\r\t<>"|*?\x60，。；：、！？「」『』【】（）()]|\([^()\s/\\\n\r\t<>"|*?\x60，。；：、！？「」『』【】（）]+\))+` +
     String.raw`\.[a-zA-Z0-9][a-zA-Z0-9]{0,7}(?![a-zA-Z0-9])`,
   'gu',
 )

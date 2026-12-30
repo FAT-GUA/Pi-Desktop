@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProviderAuthDialog } from './provider-auth-dialog'
 
@@ -133,6 +133,60 @@ describe('ProviderAuthDialog login pump', () => {
     expect(mocks.invoke).toHaveBeenCalledWith('auth.cancel', { loginId: 'login-1' })
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByText('unknown login')).toBeInTheDocument()
+  })
+
+  it('notifies immediately after submitting an API key even while the catalog refresh is still pending', async () => {
+    let nextCall = 0
+    let resolveNext: (() => void) | undefined
+    let responded = false
+    mockInvoke({
+      'auth.providers': () => ({
+        ok: true,
+        providers: [{ id: 'demo', name: 'Demo', apiKey: 'API key', oauth: null, configured: false, source: null }],
+      }),
+      'auth.next': () => {
+        nextCall++
+        if (nextCall === 1) {
+          return {
+            ok: true,
+            step: {
+              kind: 'prompt',
+              promptId: 'prompt-1',
+              prompt: { type: 'secret', message: 'API Key', placeholder: 'sk-...' },
+            },
+          }
+        }
+        return new Promise((resolve) => {
+          const finish = () => resolve({ ok: true, step: { kind: 'done', ok: true } })
+          if (responded) finish()
+          else resolveNext = finish
+        })
+      },
+      'auth.respond': () => {
+        responded = true
+        resolveNext?.()
+        return { ok: true }
+      },
+      'model.refreshCatalog': () => new Promise(() => {}),
+    })
+    const onClose = vi.fn()
+    render(<ProviderAuthDialog providerId="demo" authType="api_key" onClose={onClose} />)
+
+    const input = await screen.findByPlaceholderText('sk-...')
+    fireEvent.change(input, { target: { value: 'sk-fixture' } })
+    fireEvent.click(screen.getByRole('button', { name: 'composer:cli.auth.submit' }))
+
+    await waitFor(() =>
+      expect(mocks.toast.success).toHaveBeenCalledWith('composer:cli.auth.loggedIn'),
+    )
+    expect(mocks.invoke).toHaveBeenCalledWith('auth.respond', {
+      loginId: 'login-1',
+      promptId: 'prompt-1',
+      value: 'sk-fixture',
+    })
+    expect(mocks.notifyProviderAuthChanged).toHaveBeenCalledTimes(1)
+    expect(mocks.invoke).toHaveBeenCalledWith('model.refreshCatalog', { provider: 'demo' })
+    expect(onClose).toHaveBeenCalled()
   })
 
   it('keeps cancelled logins closing without an error toast', async () => {

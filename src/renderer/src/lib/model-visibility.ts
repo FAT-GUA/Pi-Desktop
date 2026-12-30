@@ -26,6 +26,8 @@ type VisibilityState = Visibility & {
   removeModelFromAdded: (provider: string, modelId: string) => void
   deleteModel: (provider: string, modelId: string) => void
   restoreRemovedModel: (provider: string, modelId: string) => void
+  ensureModelsAdded: (provider: string, ids: string[]) => void
+  deleteProvider: (provider: string) => void
 }
 
 function sameIds(a: string[], b: string[]): boolean {
@@ -126,6 +128,35 @@ export const useModelVisibility = create<VisibilityState>((set, get) => {
     restoreRemovedModel: (provider, modelId) => edit(({ removedProviderModels: map }) => ({
       removedProviderModels: { ...map, [provider]: toggle(map[provider] ?? [], modelId, false) },
     })),
+    ensureModelsAdded: (provider, ids) => edit((draft) => {
+      const unique = [...new Set(ids.filter(Boolean))]
+      if (!unique.length) return {}
+      const removed = new Set(draft.removedProviderModels[provider] ?? [])
+      const disabled = new Set(draft.disabledModels)
+      let changed = false
+      for (const id of unique) {
+        if (removed.delete(id)) changed = true
+        if (disabled.delete(modelKey(provider, id))) changed = true
+      }
+      if (!changed) return {}
+      return {
+        removedProviderModels: { ...draft.removedProviderModels, [provider]: [...removed] },
+        disabledModels: [...disabled],
+      }
+    }),
+    deleteProvider: (provider) => edit((draft) => {
+      const without = (map: ModelLists) => {
+        const next = { ...map }
+        delete next[provider]
+        return next
+      }
+      return {
+        disabledProviders: draft.disabledProviders.filter((id) => id !== provider),
+        disabledModels: draft.disabledModels.filter((id) => !id.startsWith(`${provider}\u0000`)),
+        addedProviderModels: without(draft.addedProviderModels),
+        removedProviderModels: without(draft.removedProviderModels),
+      }
+    }),
   }
 })
 

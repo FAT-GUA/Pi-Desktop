@@ -1,17 +1,23 @@
 import { app } from 'electron'
+import { join } from 'node:path'
 import { registerHandler, registerHandlerWithSchema } from '../registry'
 import { workerManager } from '../../worker-manager'
 import { normalizeSessionKey } from '../../worker-session-key'
 import { configStore } from '../../config-store'
 import { filterVisibleModels } from '../../model-visibility'
+import { explicitModelIdsByProvider, explicitModelAllowlist } from '@shared/explicit-models'
 import { isSandboxWorkspacePath } from '../../sandbox-workspaces'
 import { readModelsConfigRaw, modelsCatalogFromConfig } from '../../pi-models-json'
+import { resolveActiveAgentDir } from '../../agent-dir'
+import {
+  createProviderCredentialChecker,
+  filterModelsByProviderCredentials,
+} from '../../provider-credentials'
 import { getActiveSdkModule } from '../sdk-session'
 import { getSessionContextPreviewFromDisk } from '../../session-context-preview'
 import { getSessionLeafOverride } from '../../session-leaf-override'
 import { authorizeTrustedSessionFile } from '../../trusted-workspace'
 import { getAgentRuntimeConfig, isWslRuntimeActive } from '../../wsl/runtime-config'
-import { resolveActiveAgentDir } from '../../agent-dir'
 import { sessionPreviewProcess } from '../../session-preview-process'
 import { contextPreviewSchema } from '../schemas'
 import type { ModelEntry } from '../../active-sdk-models'
@@ -23,6 +29,106 @@ import {
 } from '../../active-sdk-models'
 import { augmentModelsWithGoogleAiPlan } from '../../google-ai-plan/service'
 import { registerDeepSeekOAuthProvider } from '../../deepseek-oauth'
+import type { ModelsJsonCatalogEntry, PiModelsConfig } from '../../pi-models-json'
+
+type ProviderConfigLike = {
+  models?: Array<{ id?: unknown }>
+  api?: unknown
+  baseUrl?: unknown
+} | undefined
+type ModelsConfigLike = Pick<PiModelsConfig, 'providers'> | { providers?: Record<string, ProviderConfigLike> }
+
+/**
+ * Only models explicitly added under a provider in models.json appear in settings and the
+ * model picker. The SDK catalog is still used as the spec source for explicit IDs, and the full
+ * catalog remains available on the separate `catalog` scope for settings autocomplete/search.
+ * Built-in SDK providers no longer expose their entire catalog just because a credential exists.
+ */
+function filterExplicitProviderModels(
+  models: readonly ModelEntry[],
+  config: ModelsConfigLike | null,
+): ModelEntry[] {
+  const providers = config?.providers
+  const providerMap: Record<string, ProviderConfigLike> =
+    providers && typeof providers === 'object' && !Array.isArray(providers) ? providers : {}
+  const explicit = explicitModelIdsByProvider({ providers: providerMap })
+
+  const localCatalog = new Map<string, ModelsJsonCatalogEntry>()
+  let localEntries: ModelsJsonCatalogEntry[] = []
+  try {
+    localEntries = modelsCatalogFromConfig({ providers: providerMap } as PiModelsConfig)
+  } catch {
+    localEntries = []
+  }
+  for (const entry of localEntries) {
+    if (!entry || typeof entry.id !== 'string') continue
+    const provider = typeof entry.provider === 'string' ? entry.provider : ''
+    const providerConfig = providerMap[provider] as { api?: unknown; baseUrl?: unknown } | undefined
+    const enriched: ModelsJsonCatalogEntry = { ...entry }
+    if (!enriched.api && typeof providerConfig?.api === 'string') enriched.api = providerConfig.api
+    if (!enriched.baseUrl && typeof providerConfig?.baseUrl === 'string') enriched.baseUrl = providerConfig.baseUrl
+    localCatalog.set(`${provider}\u0000${entry.id}`, enriched)
+  }
+
+  const providerDefaults = (provider: string): { api?: string; baseUrl?: string } => {
+    const providerConfig = providerMap[provider]
+    return {
+      ...(typeof providerConfig?.api === 'string' && providerConfig.api ? { api: providerConfig.api } : {}),
+      ...(typeof providerConfig?.baseUrl === 'string' && providerConfig.baseUrl ? { baseUrl: providerConfig.baseUrl } : {}),
+    }
+  }
+
+  const mergeEntry = (
+    sdkModel: ModelEntry | undefined,
+    local: ModelsJsonCatalogEntry | undefined,
+    provider: string,
+    id: string,
+  ): ModelEntry => {
+    const merged: ModelEntry = sdkModel
+      ? { ...sdkModel }
+      : { id, provider, available: local?.available ?? true }
+    merged.id = id
+    merged.provider = provider
+    if (!local) {
+      const defaults = providerDefaults(provider)
+      if (defaults.api) merged.api = defaults.api
+      if (defaults.baseUrl) merged.baseUrl = defaults.baseUrl
+      return merged
+    }
+    if (local.name && (local.name !== id || !merged.name)) merged.name = local.name
+    if (local.contextWindow > 0) merged.contextWindow = local.contextWindow
+    if (local.maxOutput > 0) {
+      merged.maxOutput = local.maxOutput
+      merged.maxTokens = local.maxOutput
+    }
+    if (local.api) merged.api = local.api
+    if (local.baseUrl) merged.baseUrl = local.baseUrl
+    if (typeof local.reasoning === 'boolean') merged.reasoning = local.reasoning
+    if (local.input?.length) merged.input = [...local.input]
+    if (local.cost) merged.cost = local.cost
+    if (local.thinkingLevelMap) merged.thinkingLevelMap = local.thinkingLevelMap
+    if (merged.available === undefined) merged.available = local.available
+    return merged
+  }
+
+  const sdkByKey = new Map<string, ModelEntry>()
+  for (const model of models) {
+    if (!model.provider || !model.id) continue
+    sdkByKey.set(`${model.provider}\u0000${model.id}`, model)
+  }
+
+  const seen = new Set<string>()
+  const out: ModelEntry[] = []
+  for (const [provider, ids] of explicit) {
+    for (const id of ids) {
+      const key = `${provider}\u0000${id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(mergeEntry(sdkByKey.get(key), localCatalog.get(key), provider, id))
+    }
+  }
+  return out
+}
 
 /**
  * SDK model listing runs in the preview utility process: importing the SDK on the main process
@@ -57,16 +163,29 @@ export function registerModelRuntimeHandlers(): void {
   registerHandler('ipc:model.list', async (req) => {
     const scope = req?.scope === 'available' ? 'available' : req?.scope === 'settings' ? 'settings' : 'catalog'
     let providerDisplayNames: Record<string, string> = {}
+    let localModelsConfig: ModelsConfigLike | null = null
     try {
-      const { config } = readModelsConfigRaw()
+      const { config, parseError } = readModelsConfigRaw()
+      if (!parseError) localModelsConfig = config as ModelsConfigLike
       for (const [k, prov] of Object.entries(config.providers || {})) {
         const nm = typeof prov?.name === 'string' ? prov.name.trim() : ''
         if (nm && nm !== k) providerDisplayNames[k] = nm
       }
     } catch {
       providerDisplayNames = {}
+      localModelsConfig = null
     }
 
+    let credentialChecker: ReturnType<typeof createProviderCredentialChecker> | null = null
+    /** Settings/available listings only expose models whose provider has usable credentials. */
+    const keepCredentialedModels = (models: readonly ModelEntry[]): ModelEntry[] => {
+      if (models.length === 0) return []
+      credentialChecker ??= createProviderCredentialChecker({
+        config: localModelsConfig,
+        authPath: join(resolveActiveAgentDir(), 'auth.json'),
+      })
+      return filterModelsByProviderCredentials(models, credentialChecker)
+    }
     const mapRegistry = (models: readonly ModelEntry[]) =>
       models.map((m) => {
         const provider = m.provider || ''
@@ -91,9 +210,8 @@ export function registerModelRuntimeHandlers(): void {
       })
 
     const catalogFromDisk = () => {
-      const { config, parseError } = readModelsConfigRaw()
-      if (parseError) return { models: [] as ReturnType<typeof mapRegistry> }
-      return { models: modelsCatalogFromConfig(config) }
+      if (!localModelsConfig) return { models: [] as ReturnType<typeof mapRegistry> }
+      return { models: modelsCatalogFromConfig(localModelsConfig as PiModelsConfig) }
     }
 
     if (scope === 'settings' && workerManager.isRunning) {
@@ -110,9 +228,12 @@ export function registerModelRuntimeHandlers(): void {
           const workerSnapshot = snapshot.filter(
             (model): model is typeof model & { id: string } => typeof model.id === 'string',
           )
+          const fullCatalog = augmentModelsWithGoogleAiPlan(workerSnapshot, 'settings')
           return {
             // Settings must show disabled providers/models too, so their switches can be re-enabled.
-            models: mapRegistry(augmentModelsWithGoogleAiPlan(workerSnapshot, 'settings')),
+            models: mapRegistry(keepCredentialedModels(filterExplicitProviderModels(fullCatalog, localModelsConfig))),
+            // Full SDK directory stays available for settings autocomplete and spec completion.
+            catalogModels: mapRegistry(fullCatalog),
           }
         }
       } catch (error) {
@@ -120,41 +241,64 @@ export function registerModelRuntimeHandlers(): void {
       }
     }
 
-    if (scope === 'catalog' || scope === 'settings') {
+    if (scope === 'settings') {
+      const fullCatalog = await resolveCatalogModels({
+        sdk: async () => augmentModelsWithGoogleAiPlan(await listModelsOffThread('catalog'), 'settings'),
+        catalog: () => augmentModelsWithGoogleAiPlan(catalogFromDisk().models, 'settings'),
+        onSdkError: (error) => console.error('[IPC] model.list settings failed:', error),
+      })
+      return {
+        models: mapRegistry(keepCredentialedModels(filterExplicitProviderModels(fullCatalog, localModelsConfig))),
+        // Full SDK directory for settings candidate search and ensureModelAdded spec lookup.
+        catalogModels: mapRegistry(fullCatalog),
+      }
+    }
+
+    if (scope === 'catalog') {
       const models = await resolveCatalogModels({
         sdk: async () => {
           const catalog = augmentModelsWithGoogleAiPlan(await listModelsOffThread('catalog'), scope)
-          return scope === 'settings'
-            ? mapRegistry(catalog)
-            : catalog.map((model) => ({
-                id: model.id,
-                name: model.name || model.id,
-                provider: model.provider || '',
-                contextWindow: model.contextWindow || 0,
-                maxOutput: model.maxOutput || model.maxTokens || 0,
-                available: true,
-              }))
+          return catalog.map((model) => ({
+            id: model.id,
+            name: model.name || model.id,
+            provider: model.provider || '',
+            contextWindow: model.contextWindow || 0,
+            maxOutput: model.maxOutput || model.maxTokens || 0,
+            available: true,
+          }))
         },
         catalog: () => mapRegistry(augmentModelsWithGoogleAiPlan(catalogFromDisk().models, scope)),
         onSdkError: (error) => console.error('[IPC] model.list catalog failed:', error),
       })
-      // Settings lists the complete catalog; disabling a provider/model only filters the pickers.
-      return { models: scope === 'settings' ? models : filterVisibleModels(models) }
+      return { models: filterVisibleModels(models) }
     }
 
+    const explicitAllowlist = localModelsConfig ? explicitModelAllowlist(localModelsConfig) : undefined
     const models = await resolveAvailableModels({
       worker: workerManager.isRunning
-        ? async () =>
-            mapRegistry(
-              augmentModelsWithGoogleAiPlan(
-                (await workerManager.getModels()).filter(
-                  (model): model is typeof model & { id: string } => typeof model.id === 'string',
+        ? async () => {
+            const workerModels = (await workerManager.getModels(explicitAllowlist)).filter(
+              (model): model is typeof model & { id: string } => typeof model.id === 'string',
+            )
+            return mapRegistry(
+              keepCredentialedModels(
+                filterExplicitProviderModels(
+                  augmentModelsWithGoogleAiPlan(workerModels, 'available'),
+                  localModelsConfig,
                 ),
-                'available',
               ),
             )
+          }
         : undefined,
-      sdk: async () => mapRegistry(augmentModelsWithGoogleAiPlan(await listModelsOffThread('available'), 'available')),
+      sdk: async () =>
+        mapRegistry(
+          keepCredentialedModels(
+            filterExplicitProviderModels(
+              augmentModelsWithGoogleAiPlan(await listModelsOffThread('available'), 'available'),
+              localModelsConfig,
+            ),
+          ),
+        ),
       onWorkerError: (error) => console.error('[IPC] model.list worker failed:', error),
       onSdkError: (error) => console.error('[IPC] model.list failed:', error),
     })

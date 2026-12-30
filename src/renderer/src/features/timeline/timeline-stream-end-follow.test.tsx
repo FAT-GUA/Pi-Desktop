@@ -186,7 +186,7 @@ describe('stream end + session switch-back follow behavior', () => {
     }
   })
 
-  it('does not pin to the bottom when stream-end collapsing shrinks content', async () => {
+  it('pins to the bottom when stream-end collapsing shrinks content while following', async () => {
     const ro = installTrackedResizeObserver()
     try {
       useUIStore.setState(
@@ -203,8 +203,8 @@ describe('stream end + session switch-back follow behavior', () => {
       await flushRaf()
       pane.scrollTop = 5860
       await flushRaf()
-      // Stream settles and the auto-collapsed content shrinks: the browser clamps
-      // naturally, no stream-end/ResizeObserver pin should pull to the bottom.
+      // Stream settles and the auto-collapsed content shrinks: restored follow pins
+      // to the new bottom instead of leaving the reader stranded mid-history.
       act(() => {
         useUIStore.setState({ streamingAssistantId: null })
       })
@@ -213,7 +213,7 @@ describe('stream end + session switch-back follow behavior', () => {
       act(() => ro.trigger(contentEl))
       pane.scrollTop = 4600
       await flushRaf()
-      expect(pane.scrollTop).toBe(4600)
+      expect(pane.scrollTop).toBe(5400)
     } finally {
       ro.restore()
     }

@@ -53,14 +53,12 @@ function ToolGroupSummaryImpl({
   groupId,
   tools,
   clusterChildren,
-  autoExpandedToolIds,
   thinkingText,
   foldedAssistantTexts,
 }: {
   groupId: string
   tools: ToolTimelineItem[]
   clusterChildren?: TimelineClusterChild[]
-  autoExpandedToolIds?: Set<string>
   thinkingText?: string
   foldedAssistantTexts?: string[]
 }) {
@@ -242,11 +240,7 @@ function ToolGroupSummaryImpl({
             const toolItem = child.item as unknown as ToolTimelineItem
             return (
               <div key={toolItem.id || toolItem.toolCallId}>
-                <ToolCallRow
-                  item={toolItem}
-                  compact
-                  autoExpandedInBudget={!!autoExpandedToolIds?.has(toolItem.id)}
-                />
+                <ToolCallRow item={toolItem} compact />
               </div>
             )
           })}
@@ -309,12 +303,7 @@ export const ToolGroupSummary = memo(ToolGroupSummaryImpl, (prev, next) => {
   if (prev.groupId !== next.groupId || prev.thinkingText !== next.thinkingText) return false
   if (prev.tools.length !== next.tools.length) return false
   for (let i = 0; i < prev.tools.length; i++) {
-    const pt = prev.tools[i]
-    const nt = next.tools[i]
-    if (pt !== nt) return false
-    if (!!prev.autoExpandedToolIds?.has(pt.id) !== !!next.autoExpandedToolIds?.has(nt.id)) {
-      return false
-    }
+    if (prev.tools[i] !== next.tools[i]) return false
   }
   return (
     sameClusterChildren(prev.clusterChildren, next.clusterChildren) &&

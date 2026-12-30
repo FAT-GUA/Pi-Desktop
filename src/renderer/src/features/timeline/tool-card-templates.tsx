@@ -360,6 +360,7 @@ function ToolAssetRows({ assets, className }: { assets: Asset[]; className?: str
             <>
               <MarkdownLink
                 href={a.path}
+                assumeFileExists
                 title={a.path}
                 className="font-mono text-muted-foreground hover:text-primary hover:underline truncate max-w-[240px]"
               >

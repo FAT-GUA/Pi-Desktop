@@ -14,9 +14,15 @@ export type ModelEntry = {
   id: string
   name?: string
   provider?: string
+  api?: string
+  baseUrl?: string
   contextWindow?: number
   maxOutput?: number
   maxTokens?: number
+  reasoning?: boolean
+  input?: string[]
+  cost?: Record<string, unknown>
+  thinkingLevelMap?: Record<string, string | null>
   available?: boolean
   managedBy?: 'active-sdk'
   auth?: ModelAuthProjection
@@ -200,7 +206,7 @@ export async function listAvailableModelsWithSdk(
   if (hasModernRuntime(module)) {
     const runtime = await module.ModelRuntime!.create!({
       modelsPath: join(agentDir, 'models.json'),
-      allowModelNetwork: true,
+      allowModelNetwork: false,
     })
     await registerCustomProviders(runtime, sdkEntryPath)
     if (runtime.getAvailable) return runtime.getAvailable()

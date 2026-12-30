@@ -72,7 +72,6 @@ import {
   startAnchorSettleGuard,
   type ViewportScrollAnchor,
 } from './timeline-scroll-anchor'
-import { pickAutoExpandedToolIds } from './timeline-tool-expand-policy'
 import { groupDisplayBlocksByTurn } from './timeline-turn-groups'
 import { TurnActivityBlock } from './turn-activity-block'
 import { findSettledTurnPromptId, scrollTimelinePromptIntoView } from './timeline-turn-completion'
@@ -109,17 +108,15 @@ function usePrefersReducedMotion(): boolean {
 const SmoothAssistantMarkdown = memo(function SmoothAssistantMarkdown({
   text,
   streaming,
-  deferCodeFold = false,
 }: {
   text: string
   streaming: boolean
-  deferCodeFold?: boolean
 }) {
   const reduced = usePrefersReducedMotion()
   const displayText = useSmoothText(text, streaming, !reduced)
   return (
     <Suspense fallback={<p className="whitespace-pre-wrap break-words">{displayText}</p>}>
-      <MarkdownView streaming={streaming} deferCodeFold={deferCodeFold}>{displayText}</MarkdownView>
+      <MarkdownView streaming={streaming}>{displayText}</MarkdownView>
     </Suspense>
   )
 })
@@ -137,7 +134,6 @@ const TimelineItemBase = memo(function TimelineItem({
   /** Mid-turn prose blocks float actions over the bottom edge without adding vertical gap. */
   floatingMessageActions = false,
   midTurnProse = false,
-  liveTurn = false,
   isEditing = false,
   editDisabled = false,
   onStartEdit,
@@ -151,8 +147,6 @@ const TimelineItemBase = memo(function TimelineItem({
   showMessageActions?: boolean
   floatingMessageActions?: boolean
   midTurnProse?: boolean
-  /** Row belongs to the live turn: defer automatic folding that would shrink live content. */
-  liveTurn?: boolean
   isEditing?: boolean
   editDisabled?: boolean
   onStartEdit?: (itemId: string) => void
@@ -397,11 +391,7 @@ const TimelineItemBase = memo(function TimelineItem({
               streaming && 'assistant-stream-live',
             )}
           >
-            <SmoothAssistantMarkdown
-              text={String(item.text ?? '')}
-              streaming={streaming}
-              deferCodeFold={liveTurn}
-            />
+            <SmoothAssistantMarkdown text={String(item.text ?? '')} streaming={streaming} />
           </div>
         ) : isInterrupted && !hasText ? (
           <div className="text-[12px] timeline-text-quiet">
@@ -626,8 +616,6 @@ export function Timeline() {
     isSubagentSessionPreview(s.subagentSessionGroup, s.historySessionFile),
   )
   const historyLoading = useUIStore((s) => s.historyLoading)
-  const activeRunId = useUIStore((s) => s.runState.activeRunId)
-  const timelineMaxAutoExpandedTools = useUIStore((s) => s.timelineMaxAutoExpandedTools)
   const { t } = useTranslation()
 
   // Turns alone are unbounded (one question can involve hundreds of tools). Keep
@@ -741,7 +729,6 @@ export function Timeline() {
       streamingTailLen: 0, // Compatibility only; ResizeObserver tracks actual growth.
       contentEpoch,
       agentRunning,
-      liveTurnActive: isSessionTurnLive,
       autoPinPausedRef: completionPinPausedRef,
       sessionKey: historySessionFile ?? null,
       suppressSessionDetachRef: sessionEntryBottomPendingRef,
@@ -1363,28 +1350,6 @@ export function Timeline() {
     }
   }, [followLiveRef, loadMoreHistory, syncFollowFromScroll, clearPendingCompletion, clearSessionEntryBottom])
 
-  const toolExpandSlots = useMemo(
-    () =>
-      visibleItems
-        .filter((row) => row.type === 'tool-call')
-        .map((row) => {
-          const toolRow = row as ToolTimelineItem
-          return { id: toolRow.id, runId: toolRow.runId, toolPhase: toolRow.toolPhase, suspended: !!toolRow.extensionUiSuspended }
-        }),
-    [visibleItems],
-  )
-  const prevAutoExpandedRef = useRef<Set<string>>(new Set())
-  const autoExpandedToolIds = useMemo(() => {
-    const next = pickAutoExpandedToolIds(toolExpandSlots, {
-      agentRunning,
-      activeRunId,
-      maxExpanded: timelineMaxAutoExpandedTools,
-    })
-    const prev = prevAutoExpandedRef.current
-    if (prev.size === next.size && [...next].every((id) => prev.has(id))) return prev
-    prevAutoExpandedRef.current = next
-    return next
-  }, [toolExpandSlots, agentRunning, activeRunId, timelineMaxAutoExpandedTools])
   // Structure-only fingerprint: stream text must not rebuild timings / rewind targets.
   const historyStructureEpoch = useMemo(
     () => segments.history.map(rowStructureKey).join('|'),
@@ -1507,7 +1472,6 @@ export function Timeline() {
       showMessageActions?: boolean
       floatingMessageActions?: boolean
       midTurnProse?: boolean
-      liveTurn?: boolean
       allowBootPlaceholder?: boolean
     },
   ) => {
@@ -1525,7 +1489,6 @@ export function Timeline() {
               groupId={stableGroupKey}
               tools={block.tools as unknown as ToolTimelineItem[]}
               clusterChildren={block.children}
-              autoExpandedToolIds={autoExpandedToolIds}
               thinkingText={groupThinking || undefined}
               foldedAssistantTexts={block.foldedAssistantTexts}
             />
@@ -1538,10 +1501,7 @@ export function Timeline() {
       return (
         <Fragment key={item.id || blockKey}>
           <div className="timeline-message-row timeline-activity-item">
-            <ToolCallRow
-              item={item as unknown as ToolTimelineItem}
-              autoExpandedInBudget={autoExpandedToolIds.has(item.id)}
-            />
+            <ToolCallRow item={item as unknown as ToolTimelineItem} />
           </div>
         </Fragment>
       )
@@ -1556,7 +1516,6 @@ export function Timeline() {
         showMessageActions={showMessageActions}
         floatingMessageActions={floatingMessageActions}
         midTurnProse={midTurnProse}
-        liveTurn={!!opts?.liveTurn}
         isEditing={activeEditingItemId === item.id}
         editDisabled={editDisabled}
         onStartEdit={onStartEditRow}
@@ -1627,7 +1586,6 @@ export function Timeline() {
     <OverlayScrollHost
       className="timeline-scroll-viewport timeline-scroll-with-dock min-h-0 flex-1 w-full"
       scrollClassName="timeline-scroll-with-dock-pane w-full"
-      showRailOnHostHover
       showOnPassiveScroll={false}
       scrollRef={scrollRef}
       onScroll={handleScroll}
@@ -1741,7 +1699,6 @@ export function Timeline() {
                     showMessageActions: isLastProse || isMidTurnProse,
                     floatingMessageActions: isMidTurnProse,
                     midTurnProse: isMidTurnProse,
-                    liveTurn: isLiveTurn,
                     allowBootPlaceholder: isLiveTurn && bi === turn.blocks.length - 1,
                   })}
                 </Fragment>
@@ -1777,7 +1734,6 @@ export function Timeline() {
             showMessageActions: isOrphanLast || isOrphanMidProse,
             floatingMessageActions: isOrphanMidProse,
             midTurnProse: isOrphanMidProse,
-            liveTurn: isSessionTurnLive,
             allowBootPlaceholder: isSessionTurnLive && i === displayItems.length - 1,
           })
         })}
@@ -1794,13 +1750,6 @@ export function Timeline() {
               ? TIMELINE_STREAM_TAIL_PAD_PX
               : 16,
         }}
-        aria-hidden
-      />
-      {/* Runtime shrink compensation: height is driven by --timeline-live-shrink-spacer
-          from useTimelineLiveFollow so live-turn content shrink never lowers scrollHeight. */}
-      <div
-        className="timeline-live-shrink-spacer"
-        data-pi-slot="timeline-live-shrink-spacer"
         aria-hidden
       />
       </div>

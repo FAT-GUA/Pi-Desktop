@@ -21,9 +21,9 @@ describe('ReplyPlaceholder', () => {
     })
   })
 
-  // The stage row sits on the same activity row as real thinking/tool rows, followed by the
-  // original three skeleton bars marking where the reply will land.
-  it('renders the activity row with the pixel wave and three skeleton bars', () => {
+  // The stage row sits on the same activity row as real thinking/tool rows, with the pixel wave
+  // and no skeleton bars.
+  it('renders the activity row with the pixel wave and no skeleton bars', () => {
     const { container } = render(<ReplyPlaceholder startedAt={Date.now()} labelSeed="opt-asst-1" />)
     const placeholder = container.querySelector('.reply-placeholder')
     expect(placeholder).not.toBeNull()
@@ -32,10 +32,7 @@ describe('ReplyPlaceholder', () => {
     expect(placeholder?.querySelectorAll('.timeline-activity-row')).toHaveLength(1)
     expect(placeholder?.querySelector('.pixel-wave')).not.toBeNull()
     expect(placeholder?.querySelectorAll('.pixel-wave > i')).toHaveLength(9)
-    const skeleton = placeholder?.querySelector('.reply-placeholder-skeleton')
-    expect(skeleton).not.toBeNull()
-    expect(skeleton?.querySelectorAll('span')).toHaveLength(3)
-    expect(skeleton).toHaveAttribute('aria-hidden', 'true')
+    expect(placeholder?.querySelector('.reply-placeholder-skeleton')).toBeNull()
   })
 
   // A first message waits on session + worker creation before the model starts; say so.

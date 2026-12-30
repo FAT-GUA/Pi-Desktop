@@ -392,6 +392,12 @@ describe('Timeline opens old sessions at the bottom', () => {
         const thumb = container.querySelector('.timeline-scroll-viewport .overlay-scrollbar-rail__thumb') as HTMLElement
         expect(thumb).toHaveClass('opacity-0')
 
+        const host = container.querySelector('.timeline-scroll-viewport') as HTMLElement
+        fireEvent.mouseEnter(host)
+        fireEvent.mouseMove(host)
+        expect(thumb).toHaveClass('opacity-0')
+        fireEvent.mouseLeave(host)
+
         const contentEl = container.querySelector('[data-pi-slot="timeline-column"]') as HTMLElement
         layout.setExtra(360)
         act(() => {

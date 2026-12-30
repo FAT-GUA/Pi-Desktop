@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Plus, Search } from '@renderer/components/icons'
 import { cn } from '@renderer/lib/utils'
@@ -20,6 +20,7 @@ export function ModelCatalogPicker({
 }) {
   const { t } = useTranslation('settings')
   const [q, setQ] = useState('')
+  const [visibleCount, setVisibleCount] = useState(80)
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase()
@@ -28,6 +29,12 @@ export function ModelCatalogPicker({
   }, [ids, q])
 
   const newCount = useMemo(() => ids.filter((id) => !localIds.has(id)).length, [ids, localIds])
+
+  // A remote /v1/models endpoint can return thousands of IDs. Render a bounded page so the
+  // fetched list cannot lock up the settings UI; typing in search narrows the candidates.
+  useEffect(() => {
+    setVisibleCount(80)
+  }, [ids.length, q])
 
   if (loading) {
     return (
@@ -100,7 +107,7 @@ export function ModelCatalogPicker({
         {filtered.length === 0 ? (
           <li className="py-6 text-center text-sm text-muted-foreground">{t('models.noMatchModel')}</li>
         ) : (
-          filtered.map((id, i) => {
+          filtered.slice(0, visibleCount).map((id, i) => {
             const added = localIds.has(id)
             return (
               <li
@@ -144,6 +151,17 @@ export function ModelCatalogPicker({
           })
         )}
       </ul>
+      {filtered.length > visibleCount ? (
+        <div className="border-t border-border/40 px-3 py-2 text-center">
+          <button
+            type="button"
+            className="settings-chip rounded-lg px-2.5 py-1 text-xs text-foreground-secondary hover:bg-foreground/[0.06] hover:text-foreground"
+            onClick={() => setVisibleCount((n) => n + 80)}
+          >
+            {t('models.showMore', { count: filtered.length - visibleCount })}
+          </button>
+        </div>
+      ) : null}
     </div>
   )
 }

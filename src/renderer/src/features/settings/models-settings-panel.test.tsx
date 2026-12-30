@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelInfo, PiModelsConfigPayload } from '@shared/ipc-contract'
 import { ipcClient } from '@renderer/lib/ipc-client'
+import { compactModelsDevResponse } from '@shared/models-dev-catalog'
 import { clearAvailableModelsCacheForTests } from '@renderer/lib/available-models-cache'
 import { useModelVisibility } from '@renderer/lib/model-visibility'
 import { useCliDialogStore } from '@renderer/features/cli/cli-dialog-store'
@@ -122,6 +123,12 @@ beforeEach(() => {
       case 'rightPanels.catalog': return { catalog: [] }
       case 'auth.snapshot': return readAuth()
       case 'auth.restoreSnapshot': return writeAuth(req.raw)
+      case 'auth.logout': {
+        const parsed = JSON.parse(authRaw || '{}') as Record<string, unknown>
+        if (req.providerId) delete parsed[String(req.providerId)]
+        authRaw = JSON.stringify(parsed)
+        return { ok: true }
+      }
       case 'auth.providers': return { providers: [
         { id: 'oauth-vendor', name: 'Subscription vendor', oauth: 'OAuth' },
         { id: 'key-vendor', name: 'Key vendor', apiKey: 'Key' },
@@ -226,18 +233,24 @@ describe('ModelsSettingsPanel', () => {
 
   it('does not duplicate a locally declared provider or copy SDK-only models into its saved draft', async () => {
     listSettings.mockResolvedValue([{ ...subscription, provider: 'custom' }, { ...subscription, provider: 'custom', id: 'model-a' }])
-    getConfig.mockResolvedValueOnce(initialConfig).mockResolvedValue(editedConfig)
+    const customLocal = { ...custom, apiKey: 'sk-custom' }
+    const initialLocal = { providers: { custom: customLocal } }
+    const editedLocal = { providers: { custom: { ...customLocal, name: 'Changed provider' } } }
+    getConfig.mockResolvedValueOnce(initialLocal).mockResolvedValue(editedLocal)
     render(<ModelsSettingsPanel />)
     await editProvider()
     expect(screen.getAllByText('model-a')).toHaveLength(1)
     expect(screen.queryByText('store-only')).toBeNull()
     expect(screen.queryByTestId('added-sdk-provider-list')).toBeNull()
     await act(commitAllSettingsSlices)
-    expect(getRequest('pi.models.set')).toEqual([['pi.models.set', { config: editedConfig }]])
+    expect(getRequest('pi.models.set')).toEqual([['pi.models.set', { config: editedLocal }]])
   })
 
-  it('applies pure overrides to one SDK card and saves only the config draft', async () => {
-    const anthropic = { modelOverrides: { 'store-only': { name: 'Overridden name' } } }
+  it('applies overrides to an added SDK model and saves only the config draft', async () => {
+    const anthropic = {
+      models: [{ id: 'store-only', name: 'Store only', contextWindow: 128000, maxTokens: 4096 }],
+      modelOverrides: { 'store-only': { name: 'Overridden name' } },
+    }
     getConfig.mockResolvedValue({ providers: { custom, anthropic } })
     listSettings.mockResolvedValue([subscription, subscription])
     render(<ModelsSettingsPanel />)
@@ -250,7 +263,8 @@ describe('ModelsSettingsPanel', () => {
     expect(getRequest('pi.models.set')).toEqual([
       ['pi.models.set', { config: { providers: { ...editedConfig.providers, anthropic } } }],
     ])
-    expect(getRequest('model.list')).toEqual([settingsRequest, settingsRequest, availableRequest])
+    expect(getRequest('model.list')).toEqual([settingsRequest, settingsRequest])
+    expect(getRequest('model.list')).not.toContainEqual(availableRequest)
   })
 
   it('does not promote overrides alone to an added provider when no credentials or models exist', async () => {
@@ -262,9 +276,84 @@ describe('ModelsSettingsPanel', () => {
     expect(dirtyIds()).toEqual([])
   })
 
+  it('merges a legacy models.json openrouter provider into the SDK section and saves the API key to auth.json', async () => {
+    const openrouter = {
+      models: [
+        { id: 'deepseek/deepseek-flash-latest', name: 'DeepSeek Flash' },
+        { id: 'openai/gpt-5', name: 'OpenRouter GPT-5' },
+      ],
+    }
+    getConfig.mockResolvedValue({ providers: { openrouter } })
+    listSettings.mockResolvedValue([
+      {
+        ...subscription,
+        provider: 'openrouter',
+        id: 'deepseek/deepseek-flash-latest',
+        name: 'DeepSeek Flash',
+        auth: { supported: true, configured: false, type: 'api_key' },
+      },
+      {
+        ...subscription,
+        provider: 'openrouter',
+        id: 'openai/gpt-5',
+        name: 'OpenRouter GPT-5',
+        auth: { supported: true, configured: false, type: 'api_key' },
+      },
+    ])
+    render(<ModelsSettingsPanel />)
+    const section = await screen.findByTestId('user-provider-section')
+    await waitFor(() => expect(section.querySelectorAll('[data-sdk-provider="openrouter"]')).toHaveLength(1))
+    expect(screen.queryByTestId('provider-header-openrouter')).toBeNull()
+    const card = section.querySelector('[data-sdk-provider="openrouter"]') as HTMLElement
+    fireEvent.click(within(card).getByText('openrouter'))
+    const keyInput = await within(card).findByTestId('api-key-input-openrouter')
+    expect(keyInput).toHaveValue('')
+    fireEvent.change(keyInput, { target: { value: 'test-synthetic-openrouter-key' } })
+    expect(dirtyIds()).toEqual(['pi-models'])
+    await act(commitAllSettingsSlices)
+    expect(getRequest('pi.models.set')).toEqual([])
+    expect(JSON.parse(authRaw).openrouter).toEqual({
+      type: 'api_key',
+      key: 'test-synthetic-openrouter-key',
+    })
+    await waitFor(() => expect(within(card).getByText('Local (2)')).toBeInTheDocument())
+    expect(screen.queryByTestId('provider-header-openrouter')).toBeNull()
+    expect(screen.getAllByTestId('provider-enabled-openrouter')).toHaveLength(1)
+
+    fireEvent.click(within(card).getByTestId('provider-delete-btn-openrouter'))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }))
+    await waitFor(() => expect(JSON.parse(authRaw).openrouter).toBeUndefined())
+    await waitFor(() => expect(
+      screen.getByTestId('user-provider-section').querySelectorAll('[data-sdk-provider="openrouter"]'),
+    ).toHaveLength(0))
+    expect(screen.queryByTestId('provider-header-openrouter')).toBeNull()
+    // Deleting an SDK provider persists the models.json removal immediately (no half-deleted draft state).
+    const saved = getRequest('pi.models.set').at(-1)?.[1].config
+    expect(saved.providers.openrouter).toBeUndefined()
+    expect(dirtyIds()).toEqual([])
+  })
+
+  it('deletes a custom provider after confirmation and persists the removal on save', async () => {
+    render(<ModelsSettingsPanel />)
+    await screen.findByTestId('provider-header-custom')
+    fireEvent.click(screen.getByTestId('provider-header-custom'))
+    fireEvent.click(screen.getByTestId('provider-delete-btn-custom'))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }))
+    expect(screen.queryByTestId('provider-header-custom')).toBeNull()
+    expect(dirtyIds()).toContain('pi-models')
+    await act(commitAllSettingsSlices)
+    expect(getRequest('pi.models.set').at(-1)?.[1].config.providers.custom).toBeUndefined()
+  })
+
   it('keeps a configured SDK provider after deleting its last model and reloading an empty catalog', async () => {
     authRaw = JSON.stringify({ anthropic: { type: 'oauth', access: 'fixture' } })
     listSettings.mockResolvedValueOnce([subscription])
+    const localModel = { id: 'store-only', name: 'Store only', contextWindow: 128000, maxTokens: 4096 }
+    getConfig
+      .mockResolvedValueOnce({ providers: { custom, anthropic: { models: [localModel] } } })
+      .mockResolvedValue({ providers: { custom } })
     render(<ModelsSettingsPanel />)
     const card = await openSubscription()
     expect(within(card).getByText('store-only')).toBeInTheDocument()
@@ -272,13 +361,13 @@ describe('ModelsSettingsPanel', () => {
     expect(within(card).queryByText('store-only')).toBeNull()
     expect(dirtyIds()).toEqual(['pi-models'])
     await act(commitAllSettingsSlices)
-    expect(getRequest('model.visibility.set').at(-1)?.[1]).toMatchObject({ removedProviderModels: { anthropic: ['store-only'] } })
+    expect(getRequest('model.visibility.set')).toEqual([])
+    expect(getRequest('pi.models.set')).toEqual([['pi.models.set', { config: { providers: { custom } } }]])
     await changeRuntime()
-    expect(listSettings).toHaveBeenCalledTimes(2)
+    expect(listSettings).toHaveBeenCalledTimes(3)
     expect(screen.getByText('anthropic')).toBeInTheDocument()
     expect(screen.getByText('Local (0)')).toBeInTheDocument()
     expect(screen.queryByText('fixture')).toBeNull()
-    expect(getRequest('pi.models.set')).toEqual([])
     expect(dirtyIds()).toEqual([])
   })
 
@@ -308,7 +397,7 @@ describe('ModelsSettingsPanel', () => {
     expect(getRequest('pi.models.set')).toEqual([])
   })
 
-  it('writes the edited provider, reloads normalized config and refreshes available models', async () => {
+  it('writes the edited provider and reloads normalized config without prefetching available models', async () => {
     getConfig.mockResolvedValueOnce(initialConfig).mockResolvedValue({ providers: { custom: { ...custom, name: 'Normalized' } } })
     render(<ModelsSettingsPanel />)
     const input = await editProvider()
@@ -316,7 +405,8 @@ describe('ModelsSettingsPanel', () => {
     expect(input).toHaveValue('Normalized')
     expect(getRequest('pi.models.set')).toEqual([['pi.models.set', { config: editedConfig }]])
     expect(getRequest('pi.models.get')).toHaveLength(2)
-    expect(getRequest('model.list')).toEqual([settingsRequest, settingsRequest, availableRequest])
+    expect(getRequest('model.list')).toEqual([settingsRequest, settingsRequest])
+    expect(getRequest('pi.models.catalog')).toEqual([])
     expect(getRequest('model.visibility.set')).toEqual([])
     expect(dirtyIds()).toEqual([])
   })
@@ -430,9 +520,22 @@ describe('ModelsSettingsPanel', () => {
     expect(dialog.queryByText(other)).toBeNull()
     expect(dialog.queryByText('already-added')).toBeNull()
     expect(dialog.queryByText('custom')).toBeNull()
-    fireEvent.click(dialog.getByRole('button', { name: action }))
-    expect(useCliDialogStore.getState().dialog).toEqual({ kind: 'auth', mode: 'login', providerId: id, authType })
-    expect(screen.queryByRole('dialog')).toBeNull()
+    if (category === 'API Key') {
+      // Ollama comes from its API-key preset exactly once; clicking a provider shows only a key input.
+      expect(dialog.getAllByText('Ollama')).toHaveLength(1)
+      fireEvent.click(within(dialog.getByTestId(`api-key-provider-${id}`)).getByRole('button', { name: action }))
+      expect(dialog.getByTestId('provider-api-key-input')).toBeInTheDocument()
+      expect(dialog.queryByTestId('new-provider-baseurl-input')).toBeNull()
+      expect(useCliDialogStore.getState().dialog).toBeNull()
+      expect(screen.getByRole('dialog')).toBe(dialog.getByTestId('provider-add-form').closest('[role="dialog"]'))
+    } else {
+      fireEvent.click(dialog.getByRole('button', { name: action }))
+      expect(useCliDialogStore.getState().dialog).toEqual({ kind: 'auth', mode: 'login', providerId: id, authType })
+      expect(screen.queryByRole('dialog')).toBeNull()
+    }
+    expect(getRequest('pi.models.fetchForProvider')).toEqual([])
+    expect(getRequest('pi.models.fetch')).toEqual([])
+    expect(getRequest('pi.models.set')).toEqual([])
   })
 
   it('refreshes auth and settings after sign-in and cancels pending retries on unmount (#162)', async () => {
@@ -445,6 +548,8 @@ describe('ModelsSettingsPanel', () => {
     expect(screen.getByText(/API key.*environment/)).toBeInTheDocument()
     expect(getRequest('model.list')).toEqual([settingsRequest, availableRequest, settingsRequest])
     expect(getRequest('auth.snapshot')).toHaveLength(2)
+    expect(getRequest('pi.models.fetchForProvider')).toEqual([])
+    expect(getRequest('pi.models.set')).toEqual([])
     panel.unmount()
     await vi.advanceTimersByTimeAsync(1500)
     expect(getRequest('model.list')).toHaveLength(3)
@@ -457,8 +562,15 @@ describe('ModelsSettingsPanel model ID edits', () => {
   const overrides = { middle: { name: 'Edited' }, reserved: { name: 'Independent' } }
   const catalog = ['first', 'middle', 'third'].map((id) => ({ ...subscription, id, baseUrl }))
 
+  const localModels = [
+    { id: 'first', name: subscription.name, baseUrl, contextWindow: 128000, maxTokens: 4096 },
+    { id: 'middle', name: 'Edited', baseUrl, contextWindow: 128000, maxTokens: 4096 },
+    { id: 'third', name: subscription.name, baseUrl, contextWindow: 128000, maxTokens: 4096 },
+  ]
+
   async function openIdEditor(config: PiModelsConfigPayload) {
-    getConfig.mockResolvedValue(config)
+    const anthropic = { models: localModels, ...(config.providers?.anthropic || {}) }
+    getConfig.mockResolvedValue({ providers: { ...config.providers, anthropic } })
     listSettings.mockResolvedValue(catalog)
     render(<StrictMode><SettingsDraftProvider><ModelsSettingsPanel /><SettingsSaveBar /></SettingsDraftProvider></StrictMode>)
     const card = await openSubscription()
@@ -503,28 +615,30 @@ describe('ModelsSettingsPanel model ID edits', () => {
       models: [
         { id: 'discarded', name: subscription.name, baseUrl, contextWindow: 128000, maxTokens: 4096 },
         { id: 'changed', name: 'Edited', baseUrl, contextWindow: 128000, maxTokens: 4096 },
+        { id: 'third', name: subscription.name, baseUrl, contextWindow: 128000, maxTokens: 4096 },
       ],
       modelOverrides: { changed: overrides.middle, reserved: overrides.reserved },
     } } }
     getConfig.mockResolvedValue(saved)
     await act(commitAllSettingsSlices)
     expect(getRequest('pi.models.set')).toEqual([['pi.models.set', { config: saved }]])
-    expect(screen.queryByTestId('added-sdk-provider-list')).toBeNull()
-    expect(screen.getByTestId('provider-header-anthropic')).toBeInTheDocument()
+    expect(screen.getByTestId('added-sdk-provider-list')).toBeInTheDocument()
+    expect(screen.queryByTestId('provider-header-anthropic')).toBeNull()
     await expectButtons(false)
   })
 
   it('edits the selected duplicate by index on an explicit custom provider also in the SDK snapshot', async () => {
     const models = [{ id: 'same', name: 'A' }, { id: 'same', name: 'B' }]
-    getConfig.mockResolvedValue({ providers: { anthropic: { baseUrl, models } } })
-    listSettings.mockResolvedValue(catalog)
+    const customCatalog = catalog.map((model) => ({ ...model, provider: 'my-provider' }))
+    getConfig.mockResolvedValue({ providers: { 'my-provider': { baseUrl, apiKey: 'sk-custom', models } } })
+    listSettings.mockResolvedValue(customCatalog)
     render(<StrictMode><ModelsSettingsPanel /></StrictMode>)
-    fireEvent.click(await screen.findByTestId('provider-header-anthropic'))
+    fireEvent.click(await screen.findByTestId('provider-header-my-provider'))
     fireEvent.click(screen.getAllByTitle('same')[1])
     fireEvent.change(screen.getAllByLabelText('Model ID')[1], { target: { value: 'second' } })
     await act(commitAllSettingsSlices)
-    expect(getRequest('pi.models.set')).toEqual([['pi.models.set', { config: { providers: { anthropic: {
-      baseUrl, models: [models[0], { id: 'second', name: 'B' }],
+    expect(getRequest('pi.models.set')).toEqual([['pi.models.set', { config: { providers: { 'my-provider': {
+      baseUrl, apiKey: 'sk-custom', models: [models[0], { id: 'second', name: 'B' }],
     } } } }]])
   })
 })
@@ -773,10 +887,15 @@ describe('ModelsSettingsPanel number drafts', () => {
   it.each(['custom', 'SDK'])('uses the saved %s limit after an equal readback without blur', async (source) => {
     const isSdk = source === 'SDK'
     const local = (maxTokens: number) => ({ custom: { ...custom, models: [{ id: 'model-a', maxTokens }] } })
-    const saved = {
-      providers: isSdk ? { anthropic: { modelOverrides: { 'store-only': { maxTokens: 420 } } } } : local(420),
-    }
-    getConfig.mockResolvedValueOnce({ providers: isSdk ? {} : local(42) }).mockResolvedValue(saved)
+    const sdkModel = { id: 'store-only', name: 'Store only', contextWindow: 128000, maxTokens: 4096 }
+    const sdkLocal = (overrideMax?: number) => ({
+      anthropic: {
+        models: [sdkModel],
+        ...(overrideMax !== undefined ? { modelOverrides: { 'store-only': { maxTokens: overrideMax } } } : {}),
+      },
+    })
+    const saved = { providers: isSdk ? sdkLocal(420) : local(420) }
+    getConfig.mockResolvedValueOnce({ providers: isSdk ? sdkLocal() : local(42) }).mockResolvedValue(saved)
     if (isSdk) listSettings.mockResolvedValue([subscription])
     renderWithSaveBar()
     if (isSdk) {
@@ -806,6 +925,9 @@ describe('ModelsSettingsPanel number drafts', () => {
 
   it('allows clearing an inherited SDK limit and reverting to it without adding an override', async () => {
     listSettings.mockResolvedValue([subscription])
+    getConfig.mockResolvedValue({
+      providers: { anthropic: { models: [{ id: 'store-only', name: 'Store only', contextWindow: 128000, maxTokens: 4096 }] } },
+    })
     renderWithSaveBar()
     const card = await openSubscription()
     fireEvent.click(within(card).getByTitle('store-only'))
@@ -987,5 +1109,399 @@ describe('SettingsPage model draft lifetime', () => {
     expect(listSettings).toHaveBeenCalledTimes(requests[1])
     expect(writeAuth).toHaveBeenCalledTimes(saved ? 1 : 0)
     expect(JSON.parse(authRaw)).toEqual(credentials(saved ? 'fixture-b' : 'fixture-a'))
+  })
+})
+
+describe('ModelsSettingsPanel SDK local model addition', () => {
+  const snapshot = compactModelsDevResponse({
+    anthropic: {
+      id: 'anthropic',
+      name: 'Anthropic',
+      api: 'https://api.anthropic.com',
+      models: {
+        'claude-sonnet-4-5': {
+          id: 'claude-sonnet-4-5',
+          name: 'Claude Sonnet 4.5',
+          release_date: '2025-09-29',
+          reasoning: true,
+          reasoning_options: [{ type: 'effort', values: ['low', 'medium', 'high'] }],
+          modalities: { input: ['text', 'image'], output: ['text'] },
+          limit: { context: 200000, output: 64000 },
+          cost: { input: 3, output: 15, cache_read: 0.3, cache_write: 3.75 },
+        },
+      },
+    },
+  })
+
+  function mockRemoteFetch(ids: string[]) {
+    const base = vi.mocked(ipcClient.invoke).getMockImplementation()!
+    vi.mocked(ipcClient.invoke).mockImplementation(async (method, req) => {
+      if (method === 'pi.models.fetchForProvider') {
+        return { ok: true, ids, baseUrl: 'https://api.anthropic.com', api: 'anthropic-messages' }
+      }
+      return base(method, req)
+    })
+  }
+
+  beforeEach(() => {
+    useUpstreamModelCatalogStore.setState({ snapshot, loading: false, error: null, attempted: true })
+  })
+
+  it('starts a configured SDK provider with zero models until the user fetches and adds them', async () => {
+    listSettings.mockResolvedValue([subscription])
+    getConfig.mockResolvedValue({ providers: {} })
+    render(<ModelsSettingsPanel />)
+    const card = await openSubscription()
+    expect(within(card).getByText('Local (0)')).toBeInTheDocument()
+    expect(within(card).queryByText('store-only')).toBeNull()
+    expect(getRequest('pi.models.fetchForProvider')).toEqual([])
+    expect(getRequest('pi.models.set')).toEqual([])
+    expect(dirtyIds()).toEqual([])
+  })
+
+  it('fetches candidates without adding, then adds a clicked model with upstream specs', async () => {
+    listSettings.mockResolvedValue([subscription])
+    getConfig.mockResolvedValue({ providers: {} })
+    mockRemoteFetch(['claude-sonnet-4-5'])
+    render(<ModelsSettingsPanel />)
+    const card = await openSubscription()
+    fireEvent.click(within(card).getByRole('button', { name: 'Fetch models' }))
+    const addButton = await within(card).findByRole('button', { name: 'Add claude-sonnet-4-5' })
+    expect(getRequest('pi.models.fetchForProvider')).toEqual([
+      ['pi.models.fetchForProvider', { providerId: 'anthropic' }],
+    ])
+    expect(within(card).getByText('Local (0)')).toBeInTheDocument()
+    expect(dirtyIds()).toEqual([])
+    expect(getRequest('pi.models.set')).toEqual([])
+
+    fireEvent.click(addButton)
+    expect(within(card).getByText('Local (1)')).toBeInTheDocument()
+    expect(dirtyIds()).toEqual(['pi-models'])
+    await act(commitAllSettingsSlices)
+    const saved = getRequest('pi.models.set')[0][1].config.providers.anthropic
+    expect(saved).toMatchObject({ baseUrl: 'https://api.anthropic.com', api: 'anthropic-messages' })
+    expect(saved.models).toEqual([expect.objectContaining({
+      id: 'claude-sonnet-4-5',
+      name: 'Claude Sonnet 4.5',
+      contextWindow: 200000,
+      maxTokens: 64000,
+      reasoning: true,
+      input: ['text', 'image'],
+      cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
+    })])
+  })
+
+  it('merges a local models.json definition with the SDK catalog model without duplicating rows', async () => {
+    listSettings.mockResolvedValue([subscription])
+    getConfig.mockResolvedValue({
+      providers: { anthropic: { models: [{ id: 'store-only', name: 'Local name', maxTokens: 1234 }] } },
+    })
+    render(<ModelsSettingsPanel />)
+    const card = await openSubscription()
+    expect(within(card).getByText('Local (1)')).toBeInTheDocument()
+    expect(within(card).getAllByTitle('store-only')).toHaveLength(1)
+    expect(within(card).getByText('Local name')).toBeInTheDocument()
+    expect(dirtyIds()).toEqual([])
+  })
+
+  it('adds an SDK catalog model with both SDK connection fields and upstream specs', async () => {
+    listSettings.mockResolvedValue([{
+      ...subscription,
+      id: 'claude-sonnet-4-5',
+      name: 'claude-sonnet-4-5',
+      contextWindow: 0,
+      maxOutput: 0,
+      api: 'anthropic-messages',
+      baseUrl: 'https://sdk.example',
+      auth: { supported: true, configured: false, type: 'oauth' },
+    }])
+    getConfig.mockResolvedValue({
+      providers: { anthropic: { api: 'anthropic-messages', baseUrl: 'https://sdk.example' } },
+    })
+    render(<ModelsSettingsPanel />)
+    const card = await openSubscription()
+    const input = within(card).getByTestId('model-autocomplete-input-anthropic')
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'claude-sonnet-4-5' } })
+    const list = within(card).getByTestId('model-autocomplete-list-anthropic')
+    fireEvent.click(within(list).getByText('claude-sonnet-4-5'))
+    expect(within(card).getByText('Local (1)')).toBeInTheDocument()
+    expect(getRequest('pi.models.fetchForProvider')).toEqual([])
+    await act(commitAllSettingsSlices)
+    const saved = getRequest('pi.models.set')[0][1].config.providers.anthropic
+    expect(saved).toMatchObject({ baseUrl: 'https://sdk.example', api: 'anthropic-messages' })
+    expect(saved.models).toEqual([expect.objectContaining({
+      id: 'claude-sonnet-4-5',
+      name: 'Claude Sonnet 4.5',
+      api: 'anthropic-messages',
+      baseUrl: 'https://sdk.example',
+      contextWindow: 200000,
+      maxTokens: 64000,
+      reasoning: true,
+      input: ['text', 'image'],
+      cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
+    })])
+  })
+
+  it('fills an incomplete existing local model, restores removed state and enables visibility', async () => {
+    listSettings.mockResolvedValue([{
+      ...subscription,
+      id: 'claude-sonnet-4-5',
+      name: 'SDK Claude',
+      api: 'anthropic-messages',
+      baseUrl: 'https://sdk.example',
+    }])
+    getConfig.mockResolvedValue({
+      providers: { anthropic: { models: [{ id: 'claude-sonnet-4-5', name: 'Pinned name', maxTokens: 1234 }] } },
+    })
+    readVisibility.mockResolvedValue({
+      disabledProviders: [],
+      disabledModels: ['anthropic\u0000claude-sonnet-4-5'],
+      removedProviderModels: { anthropic: ['claude-sonnet-4-5'] },
+    })
+    render(<ModelsSettingsPanel />)
+    const card = await openSubscription()
+    await waitFor(() => expect(within(card).getByText('Local (0)')).toBeInTheDocument())
+    const input = within(card).getByTestId('model-autocomplete-input-anthropic')
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'claude-sonnet-4-5' } })
+    fireEvent.click(within(within(card).getByTestId('model-autocomplete-list-anthropic')).getByText('claude-sonnet-4-5'))
+    expect(within(card).getByText('Local (1)')).toBeInTheDocument()
+    const visibility = useModelVisibility.getState()
+    expect(visibility.removedProviderModels.anthropic).not.toContain('claude-sonnet-4-5')
+    expect(visibility.disabledModels).not.toContain('anthropic\u0000claude-sonnet-4-5')
+    await act(commitAllSettingsSlices)
+    const saved = getRequest('pi.models.set')[0][1].config.providers.anthropic
+    expect(saved.models).toEqual([expect.objectContaining({
+      id: 'claude-sonnet-4-5',
+      name: 'Pinned name',
+      maxTokens: 1234,
+      api: 'anthropic-messages',
+      baseUrl: 'https://sdk.example',
+      contextWindow: 200000,
+      reasoning: true,
+      input: ['text', 'image'],
+      cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
+    })])
+  })
+
+  it('creates a custom provider with empty models and no automatic fetch', async () => {
+    getConfig.mockResolvedValue({ providers: {} })
+    render(<ModelsSettingsPanel />)
+    fireEvent.click(await screen.findByTestId('open-add-provider-btn'))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.change(dialog.getByTestId('new-provider-key-input'), { target: { value: 'relay-new' } })
+    fireEvent.change(dialog.getByTestId('new-provider-baseurl-input'), { target: { value: 'https://relay.example/v1' } })
+    fireEvent.click(dialog.getByTestId('confirm-add-provider-btn'))
+    expect(await screen.findByTestId('provider-header-relay-new')).toBeInTheDocument()
+    expect(getRequest('pi.models.fetchForProvider')).toEqual([])
+    expect(getRequest('pi.models.fetch')).toEqual([])
+    expect(getRequest('pi.models.catalog')).toEqual([])
+    expect(screen.queryByText('store-only')).toBeNull()
+    await act(commitAllSettingsSlices)
+    const saved = getRequest('pi.models.set')[0][1].config.providers['relay-new']
+    expect(saved).toMatchObject({ baseUrl: 'https://relay.example/v1', models: [] })
+    expect(getRequest('model.list')).toEqual([settingsRequest, settingsRequest])
+  })
+
+  it('adds OpenRouter and Ollama once each through the key-only API Key form and shows them immediately', async () => {
+    listSettings.mockResolvedValue([
+      {
+        ...subscription,
+        provider: 'openrouter',
+        id: 'openai/gpt-5',
+        name: 'OpenRouter GPT-5',
+        auth: { supported: true, configured: false, type: 'api_key' },
+      },
+    ])
+    render(<ModelsSettingsPanel />)
+    await screen.findByText('Original provider')
+    const base = vi.mocked(ipcClient.invoke).getMockImplementation()!
+    vi.mocked(ipcClient.invoke).mockImplementation(async (method, req) => {
+      if (method === 'auth.providers') {
+        return {
+          providers: [
+            { id: 'openai', name: 'OpenAI', apiKey: 'API key', oauth: null, configured: false },
+            { id: 'anthropic', name: 'Anthropic', apiKey: 'API key', oauth: 'OAuth', configured: false },
+            { id: 'google', name: 'Google Gemini', apiKey: 'API key', oauth: null, configured: false },
+            { id: 'deepseek', name: 'DeepSeek', apiKey: 'API key', oauth: null, configured: false },
+            {
+              id: 'openrouter',
+              name: 'OpenRouter',
+              apiKey: 'API key',
+              oauth: 'OAuth',
+              configured: !!authRaw && !!JSON.parse(authRaw).openrouter,
+            },
+            { id: 'ollama', name: 'Ollama', apiKey: 'API key', oauth: null, configured: false },
+          ],
+        }
+      }
+      return base(method, req)
+    })
+    fireEvent.click(screen.getByTestId('open-add-provider-btn'))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.click(dialog.getByRole('button', { name: 'API Key' }))
+    expect(await dialog.findByText('OpenAI')).toBeInTheDocument()
+    expect(dialog.getByText('Anthropic')).toBeInTheDocument()
+    expect(dialog.getByText('Google Gemini')).toBeInTheDocument()
+    expect(dialog.getByText('DeepSeek')).toBeInTheDocument()
+    expect(dialog.getAllByText('OpenRouter')).toHaveLength(1)
+    expect(dialog.getAllByText('Ollama')).toHaveLength(1)
+    expect(dialog.getByRole('button', { name: 'Custom' })).toBeInTheDocument()
+
+    fireEvent.click(dialog.getByTestId('api-key-provider-openrouter'))
+    expect(dialog.getByTestId('provider-api-key-input')).toBeInTheDocument()
+    expect(dialog.queryByTestId('new-provider-baseurl-input')).toBeNull()
+    expect(dialog.queryByTestId('new-provider-key-input')).toBeNull()
+    fireEvent.change(dialog.getByTestId('provider-api-key-input'), { target: { value: 'test-synthetic-openrouter-key' } })
+    fireEvent.click(dialog.getByTestId('confirm-api-key-btn'))
+
+    expect(await screen.findByTestId('provider-enabled-openrouter')).toBeInTheDocument()
+    expect(writeAuth).toHaveBeenCalledWith(expect.stringContaining('"openrouter"'))
+    expect(JSON.parse(authRaw).openrouter).toEqual({
+      type: 'api_key',
+      key: 'test-synthetic-openrouter-key',
+    })
+    expect(screen.queryByTestId('provider-header-openrouter')).toBeNull()
+    expect(screen.getAllByTestId('provider-enabled-openrouter')).toHaveLength(1)
+    const openrouterCard = screen.getByTestId('user-provider-section').querySelector('[data-sdk-provider="openrouter"]') as HTMLElement
+    fireEvent.click(within(openrouterCard).getByText('openrouter'))
+    expect(await within(openrouterCard).findByText('Local (0)')).toBeInTheDocument()
+    expect(within(openrouterCard).queryByText('openai/gpt-5')).toBeNull()
+    expect(getRequest('pi.models.fetchForProvider')).toEqual([])
+    expect(getRequest('pi.models.fetch')).toEqual([])
+    expect(getRequest('pi.models.catalog')).toEqual([])
+
+    // Reopening the picker no longer offers the now-added provider.
+    fireEvent.click(screen.getByTestId('open-add-provider-btn'))
+    const reopened = within(screen.getByRole('dialog'))
+    fireEvent.click(reopened.getByRole('button', { name: 'API Key' }))
+    expect(await reopened.findByText('Ollama')).toBeInTheDocument()
+    expect(reopened.queryByTestId('api-key-provider-openrouter')).toBeNull()
+  })
+
+  it('keeps a key-only Ollama preset in the SDK provider area without a custom card', async () => {
+    getConfig.mockResolvedValue({ providers: {} })
+    render(<ModelsSettingsPanel />)
+    await screen.findByTestId('open-add-provider-btn')
+    fireEvent.click(screen.getByTestId('open-add-provider-btn'))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.click(dialog.getByRole('button', { name: 'API Key' }))
+    expect(await dialog.findByText('Ollama')).toBeInTheDocument()
+    fireEvent.click(dialog.getByTestId('api-key-provider-ollama'))
+    expect(dialog.queryByTestId('new-provider-baseurl-input')).toBeNull()
+    fireEvent.change(dialog.getByTestId('provider-api-key-input'), { target: { value: 'ollama-key' } })
+    fireEvent.click(dialog.getByTestId('confirm-api-key-btn'))
+
+    const section = await screen.findByTestId('user-provider-section')
+    await waitFor(() => expect(section.querySelectorAll('[data-sdk-provider="ollama"]')).toHaveLength(1))
+    expect(screen.queryByTestId('provider-header-ollama')).toBeNull()
+    expect(screen.getAllByTestId('provider-enabled-ollama')).toHaveLength(1)
+    const card = section.querySelector('[data-sdk-provider="ollama"]') as HTMLElement
+    fireEvent.click(within(card).getByText('ollama'))
+    expect(await within(card).findByTestId('api-key-input-ollama')).toHaveValue('ollama-key')
+    await act(commitAllSettingsSlices)
+    const saved = getRequest('pi.models.set')[0][1].config.providers.ollama
+    expect(saved).toMatchObject({
+      baseUrl: 'http://localhost:11434/v1',
+      api: 'openai-completions',
+      apiKey: 'ollama-key',
+      models: [],
+    })
+  })
+
+  it('shows an API-key-authenticated provider immediately while the model list refresh is still pending', async () => {
+    listSettings.mockResolvedValue([])
+    render(<ModelsSettingsPanel />)
+    await screen.findByText('Original provider')
+    const pendingModels = deferred<ModelInfo[]>()
+    listSettings.mockReturnValueOnce(pendingModels.promise)
+    authRaw = JSON.stringify({ openai: { type: 'api_key', key: 'fixture-login' } })
+    await act(async () => { notifyProviderAuthChanged() })
+    expect(await screen.findByTestId('provider-enabled-openai')).toBeInTheDocument()
+    expect(screen.getByText(/API key · stored/)).toBeInTheDocument()
+    await act(async () => { pendingModels.resolve([]) })
+  })
+
+  it('persists the API key when adding a custom provider with models: [] and no automatic fetch', async () => {
+    getConfig.mockResolvedValue({ providers: {} })
+    render(<ModelsSettingsPanel />)
+    fireEvent.click(await screen.findByTestId('open-add-provider-btn'))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.change(dialog.getByTestId('new-provider-key-input'), { target: { value: 'relay-key' } })
+    fireEvent.change(dialog.getByTestId('new-provider-baseurl-input'), { target: { value: 'https://relay.example/v1' } })
+    fireEvent.change(dialog.getByPlaceholderText('sk-... or $MY_API_KEY'), { target: { value: 'fixture-key' } })
+    fireEvent.click(dialog.getByTestId('confirm-add-provider-btn'))
+    expect(await screen.findByTestId('provider-header-relay-key')).toBeInTheDocument()
+    expect(getRequest('pi.models.fetchForProvider')).toEqual([])
+    expect(getRequest('pi.models.fetch')).toEqual([])
+    expect(getRequest('pi.models.catalog')).toEqual([])
+    await act(commitAllSettingsSlices)
+    const saved = getRequest('pi.models.set')[0][1].config.providers['relay-key']
+    expect(saved).toMatchObject({
+      baseUrl: 'https://relay.example/v1',
+      apiKey: 'fixture-key',
+      models: [],
+    })
+  })
+
+  it('expands existing provider cards and adds providers without loading the upstream catalog', async () => {
+    getConfig.mockResolvedValue({ providers: { custom } })
+    render(<ModelsSettingsPanel />)
+    fireEvent.click(await screen.findByTestId('provider-header-custom'))
+    expect(screen.getByTestId('provider-name-input-custom')).toBeInTheDocument()
+    expect(getRequest('pi.models.catalog')).toEqual([])
+    fireEvent.click(screen.getByTestId('open-add-provider-btn'))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.change(dialog.getByTestId('new-provider-key-input'), { target: { value: 'relay-two' } })
+    fireEvent.change(dialog.getByTestId('new-provider-baseurl-input'), { target: { value: 'https://relay2.example/v1' } })
+    fireEvent.click(dialog.getByTestId('confirm-add-provider-btn'))
+    expect(await screen.findByTestId('provider-name-input-relay-two')).toBeInTheDocument()
+    expect(getRequest('pi.models.catalog')).toEqual([])
+    fireEvent.click(screen.getByTestId('sync-models-dev-btn'))
+    await waitFor(() => expect(getRequest('pi.models.catalog')).toEqual([
+      ['pi.models.catalog', { force: true }],
+    ]))
+  })
+
+  it('adds all fetched candidates only after the explicit Add All click', async () => {
+    listSettings.mockResolvedValue([subscription])
+    getConfig.mockResolvedValue({ providers: {} })
+    mockRemoteFetch(['claude-sonnet-4-5', 'store-only'])
+    render(<ModelsSettingsPanel />)
+    const card = await openSubscription()
+    fireEvent.click(within(card).getByRole('button', { name: 'Fetch models' }))
+    const addAll = await within(card).findByRole('button', { name: 'Add All' })
+    expect(within(card).getByText('Local (0)')).toBeInTheDocument()
+    expect(dirtyIds()).toEqual([])
+    fireEvent.click(addAll)
+    expect(within(card).getByText('Local (2)')).toBeInTheDocument()
+    await act(commitAllSettingsSlices)
+    const saved = getRequest('pi.models.set')[0][1].config.providers.anthropic
+    expect(saved.models).toEqual([
+      expect.objectContaining({ id: 'claude-sonnet-4-5', contextWindow: 200000, reasoning: true }),
+      expect.objectContaining({ id: 'store-only', name: 'Store only', contextWindow: 128000, maxTokens: 4096 }),
+    ])
+  })
+
+  it('manual batch add writes every model with merged specs', async () => {
+    listSettings.mockResolvedValue([subscription])
+    getConfig.mockResolvedValue({ providers: {} })
+    render(<ModelsSettingsPanel />)
+    const card = await openSubscription()
+    fireEvent.click(within(card).getByRole('button', { name: 'Manual batch add' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByRole('textbox'), {
+      target: { value: 'claude-sonnet-4-5\nstore-only' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add 2' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(within(card).getByText('Local (2)')).toBeInTheDocument()
+    await act(commitAllSettingsSlices)
+    const saved = getRequest('pi.models.set')[0][1].config.providers.anthropic
+    expect(saved.models).toEqual([
+      expect.objectContaining({ id: 'claude-sonnet-4-5', contextWindow: 200000, reasoning: true }),
+      expect.objectContaining({ id: 'store-only', name: 'Store only', contextWindow: 128000, maxTokens: 4096 }),
+    ])
   })
 })

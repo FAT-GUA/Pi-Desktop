@@ -64,6 +64,36 @@ describe('worker model catalog handlers', () => {
     })
   })
 
+  it('filters available models to the explicit allowlist passed by Main', async () => {
+    const runtime = modelRuntimeWith({
+      models: [
+        { provider: 'openai', id: 'gpt/new', name: 'GPT New' },
+        { provider: 'openrouter', id: 'openai/gpt-5', name: 'OpenRouter GPT-5' },
+        { provider: 'openrouter', id: 'deepseek/flash', name: 'DeepSeek Flash' },
+      ],
+    })
+    st.modelRuntime = runtime
+    const reply = vi.fn()
+
+    await handleGetmodels({ explicitModels: { openai: ['gpt/new'], openrouter: ['deepseek/flash'] } }, reply)
+    expect(runtime.getAvailable).toHaveBeenCalledOnce()
+    const payload = reply.mock.calls[0]?.[0] as { models: Array<{ provider: string; id: string }> }
+    expect(payload.models.map((model) => `${model.provider}/${model.id}`)).toEqual([
+      'openai/gpt/new',
+      'openrouter/deepseek/flash',
+    ])
+  })
+
+  it('passes scoped provider IDs to runtime.refresh on save', async () => {
+    const runtime = modelRuntimeWith({ models: [] })
+    st.modelRuntime = runtime
+    const reply = vi.fn()
+
+    await handleReloadmodels({ providers: ['openai', 'openai', ' '] }, reply)
+    expect(runtime.refresh).toHaveBeenCalledWith({ allowNetwork: false, providers: ['openai'] })
+    expect(reply).toHaveBeenCalledWith({ type: 'reloadModels-done', ok: true })
+  })
+
   it('returns a secret-free settings snapshot from the live Worker-owned runtime', async () => {
     const getAuth = vi.fn(() => ({ apiKey: 'sk-secret' }))
     const runtime = modelRuntimeWith({

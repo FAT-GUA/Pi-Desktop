@@ -60,6 +60,7 @@ vi.mock('./registry', () => ({
 
 vi.mock('../pi-models-json', () => ({
   readModelsConfig: mocks.readModelsConfig,
+  readModelsConfigRaw: vi.fn(() => ({ path: 'active-agent/models.json', config: { providers: {} } })),
   writeModelsConfig: mocks.writeModelsConfig,
   fetchRemoteModelIds: vi.fn(),
 }))

@@ -120,6 +120,7 @@ describe('same-session model reload', () => {
     await handleReloadmodels({ type: 'reloadModels' }, reloadReply)
     expect(reloadReply).toHaveBeenCalledWith({ type: 'reloadModels-done', ok: true })
     expect(runtime.refresh).toHaveBeenCalledOnce()
+    expect(runtime.refresh).toHaveBeenCalledWith({ allowNetwork: false })
     expect(state.model).toBe(fixedModel)
     expect(st.modelRefreshPending).toBe(false)
 

@@ -365,9 +365,46 @@ function providerMatchesHint(
   return false
 }
 
+type UpstreamSpecIndex = {
+  exact: Map<string, UpstreamCatalogModel[]>
+  normalized: Map<string, UpstreamCatalogModel[]>
+  canonical: Map<string, UpstreamCatalogModel[]>
+  stripped: Map<string, UpstreamCatalogModel[]>
+}
+
+const specIndexCache = new WeakMap<readonly UpstreamCatalogModel[], UpstreamSpecIndex>()
+
+function pushIndex(map: Map<string, UpstreamCatalogModel[]>, key: string, model: UpstreamCatalogModel): void {
+  if (!key) return
+  const list = map.get(key)
+  if (list) list.push(model)
+  else map.set(key, [model])
+}
+
+function getSpecIndex(models: readonly UpstreamCatalogModel[]): UpstreamSpecIndex {
+  const cached = specIndexCache.get(models)
+  if (cached) return cached
+  const index: UpstreamSpecIndex = {
+    exact: new Map(),
+    normalized: new Map(),
+    canonical: new Map(),
+    stripped: new Map(),
+  }
+  for (const model of models) {
+    pushIndex(index.exact, model.id.toLowerCase(), model)
+    pushIndex(index.normalized, model.normalizedId, model)
+    if (model.canonicalId) pushIndex(index.canonical, normalizeCatalogModelId(model.canonicalId), model)
+    const stripped = stripVersionTail(model.normalizedId)
+    if (stripped.length >= 4) pushIndex(index.stripped, stripped, model)
+  }
+  specIndexCache.set(models, index)
+  return index
+}
+
 /**
  * Resolve best-matching upstream metadata spec for a given model ID.
  * Priority: same provider exact -> global exact -> canonical_model_id normalized -> version-tail stripped.
+ * Uses a per-catalog index so bulk autocomplete over large remote model lists is O(lookup), not O(catalog).
  */
 export function resolveUpstreamModelSpec(
   catalog: UpstreamCatalogSnapshot | null | undefined,
@@ -379,11 +416,20 @@ export function resolveUpstreamModelSpec(
   const norm = normalizeCatalogModelId(modelId)
   if (!norm) return null
   const stripped = stripVersionTail(norm)
+  const index = getSpecIndex(catalog.models)
+
+  const candidates = new Set<UpstreamCatalogModel>()
+  for (const m of index.exact.get(rawLower) ?? []) candidates.add(m)
+  for (const m of index.normalized.get(norm) ?? []) candidates.add(m)
+  for (const m of index.canonical.get(norm) ?? []) candidates.add(m)
+  if (stripped && stripped.length >= 4) {
+    for (const m of index.stripped.get(stripped) ?? []) candidates.add(m)
+  }
 
   let best: UpstreamCatalogModel | null = null
   let bestRank = -1
 
-  for (const m of catalog.models) {
+  for (const m of candidates) {
     const sameProv = providerMatchesHint(m, hint)
     const canonicalNorm = m.canonicalId ? normalizeCatalogModelId(m.canonicalId) : ''
     let rank = -1

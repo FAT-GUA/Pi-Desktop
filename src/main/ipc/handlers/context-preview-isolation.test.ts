@@ -149,7 +149,7 @@ describe('context.preview session isolation', () => {
     expect(mocks.getSettingsSnapshot).not.toHaveBeenCalled()
     ready = true
     release()
-    await expect(result).resolves.toEqual({ models: [] })
+    await expect(result).resolves.toEqual({ models: [], catalogModels: [] })
     expect(mocks.awaitReady).toHaveBeenCalledOnce()
     expect(mocks.getSettingsSnapshot).toHaveBeenCalledOnce()
     expect(mocks.resolveCatalogModels).not.toHaveBeenCalled()
@@ -175,7 +175,7 @@ describe('context.preview session isolation', () => {
       worker.cwd = '/other'
       return [{ id: 'wrong-workspace' }]
     })
-    await expect(mocks.handlers.get('ipc:model.list')!({ scope: 'settings' })).resolves.toEqual({ models: [] })
+    await expect(mocks.handlers.get('ipc:model.list')!({ scope: 'settings' })).resolves.toEqual({ models: [], catalogModels: [] })
     expect(mocks.getSettingsSnapshot).toHaveBeenCalledTimes(phase === 'ready' ? 0 : 1)
     expect(mocks.resolveCatalogModels).toHaveBeenCalledOnce()
     expect(mocks.start).not.toHaveBeenCalled()
@@ -196,7 +196,7 @@ describe('context.preview session isolation', () => {
       scope: 'settings',
     })
 
-    expect(result).toEqual({ models: [expect.objectContaining(workerModel)] })
+    expect(result).toEqual({ models: [], catalogModels: [expect.objectContaining(workerModel)] })
     expect(mocks.getSettingsSnapshot).toHaveBeenCalledOnce()
     expect(mocks.listCatalogModelsWithSdk).not.toHaveBeenCalled()
     expect(mocks.resolveCatalogModels).not.toHaveBeenCalled()
@@ -219,7 +219,7 @@ describe('context.preview session isolation', () => {
       scope: 'settings',
     })
 
-    expect(result).toEqual({ models: [expect.objectContaining(catalogModel)] })
+    expect(result).toEqual({ models: [], catalogModels: [expect.objectContaining(catalogModel)] })
     expect(mocks.getSettingsSnapshot).toHaveBeenCalledOnce()
     expect(mocks.listCatalogModelsWithSdk).toHaveBeenCalledOnce()
     expect(mocks.listAvailableModelsWithSdk).not.toHaveBeenCalled()
@@ -240,7 +240,8 @@ describe('context.preview session isolation', () => {
     })
 
     expect(result).toEqual({
-      models: [expect.objectContaining(catalogModel)],
+      models: [],
+      catalogModels: [expect.objectContaining(catalogModel)],
     })
     expect(mocks.listCatalogModelsWithSdk).toHaveBeenCalledOnce()
     expect(mocks.listAvailableModelsWithSdk).not.toHaveBeenCalled()

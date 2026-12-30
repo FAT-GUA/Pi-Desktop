@@ -22,7 +22,7 @@ export function PixelWave({ className }: { className?: string }) {
  * Optimistic reply slot shown the moment a message is sent, until the first token / tool / run
  * event. A first message can wait several seconds on session + worker creation before the model
  * even starts, so the label names the real stage and the wait time instead of a generic
- * "thinking", and two skeleton lines hold the space the reply will take.
+ * "thinking".
  */
 export function ReplyPlaceholder({ startedAt, labelSeed }: { startedAt?: number; labelSeed: string }) {
   const { t } = useTranslation()
@@ -47,11 +47,6 @@ export function ReplyPlaceholder({ startedAt, labelSeed }: { startedAt?: number;
         showElapsed
         leadingGlyph={<PixelWave />}
       />
-      <div className="reply-placeholder-skeleton" aria-hidden>
-        <span />
-        <span />
-        <span />
-      </div>
     </div>
   )
 }

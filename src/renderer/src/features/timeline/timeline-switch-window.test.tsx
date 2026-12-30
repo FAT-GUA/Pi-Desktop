@@ -105,9 +105,9 @@ describe('timeline mounted window on session switch (D261-style)', () => {
     act(() => useUIStore.setState({ ...session, streamingAssistantId: 'reply' }))
     expect(container.querySelector('[data-item-id="question"]')).toBeNull()
     await nextFrames()
-    // While the turn is live, the full steady window stays mounted with flat activity
-    // (no mid-turn summaries) and both prose blocks visible.
-    expect(container.querySelectorAll('.tool-group-hit')).toHaveLength(0)
+    // While the turn is live, the full steady window stays mounted, activity after
+    // following prose is already sealed into summary rows, and both prose blocks stay visible.
+    expect(container.querySelectorAll('.tool-group-hit')).toHaveLength(2)
     expect(container.querySelector('[data-item-id="question"]')).not.toBeNull()
     expect(container.querySelector('[data-item-id="earlier-2"]')).not.toBeNull()
     expect(container.querySelector('[data-item-id="earlier-0"]')).toBeNull()

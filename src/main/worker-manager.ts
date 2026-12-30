@@ -1031,8 +1031,8 @@ export class WorkerManager {
     const r = await this.request('getClassifierModels')
     return (r.models as { id: string; name: string; provider: string; available: boolean }[]) || []
   }
-  async getModels(): Promise<WorkerModelRow[]> {
-    const r = await this.request('getModels')
+  async getModels(explicitModels?: Record<string, string[]>): Promise<WorkerModelRow[]> {
+    const r = await this.request('getModels', explicitModels ? { explicitModels } : undefined)
     return (r.models as WorkerModelRow[]) || []
   }
   /** Send one message to every live worker (e.g. settings that each session reads itself). */
@@ -1046,11 +1046,14 @@ export class WorkerManager {
    * runtimes) reads the new config when it creates its runtime, so its not-ready reply is
    * benign; any real refresh failure still rejects.
    */
-  async reloadModels(): Promise<void> {
+  async reloadModels(providers?: readonly string[]): Promise<void> {
     const slots = [...this.pool.values()].filter((slot) => !slot.stopping)
     if (slots.length === 0) return
+    const scoped = providers && providers.length > 0
+      ? { providers: [...new Set(providers)] }
+      : undefined
     const results = await Promise.allSettled(
-      slots.map((slot) => this.requestOnSlot(slot, 'reloadModels')),
+      slots.map((slot) => this.requestOnSlot(slot, 'reloadModels', scoped)),
     )
     const failed = results.find(
       (result): result is PromiseRejectedResult =>

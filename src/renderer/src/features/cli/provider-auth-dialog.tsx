@@ -239,15 +239,15 @@ export function ProviderAuthDialog({ providerId, authType, onClose }: { provider
           }
           if (step.ok) {
             toast.success(t('composer:cli.auth.loggedIn', { provider }))
+            // The credential is already persisted; show the provider right away and only
+            // refresh the server-side model catalog in the background.
+            notifyProviderAuthChanged()
             const activeProvider = activeProviderIdRef.current
             if (activeProvider) {
-              // Pull the provider's latest server-side model catalog before refreshing UI lists.
               void ipcClient
                 .invoke('model.refreshCatalog', { provider: activeProvider })
                 .catch(() => undefined)
                 .finally(() => notifyProviderAuthChanged())
-            } else {
-              notifyProviderAuthChanged()
             }
             if (providerId) onClose()
           } else if (step.error !== 'cancelled') {

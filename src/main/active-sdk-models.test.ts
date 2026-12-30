@@ -176,6 +176,42 @@ describe('active SDK model compatibility', () => {
     expect(getAvailable).not.toHaveBeenCalled()
   })
 
+  it('should_project_sdk_openrouter_catalog_specs_and_api_key_auth_for_merging', async () => {
+    const models = [
+      {
+        id: 'openai/gpt-5',
+        name: 'OpenRouter GPT-5',
+        provider: 'openrouter',
+        api: 'openai-completions',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        contextWindow: 400000,
+        maxOutput: 128000,
+      },
+    ]
+    const create = vi.fn(async () => ({
+      getModels: () => models,
+      getProviderAuthStatus: vi.fn((provider: string) => ({
+        configured: provider === 'openrouter',
+        source: provider === 'openrouter' ? 'stored' : undefined,
+      })),
+      listCredentials: vi.fn(async () => [{ providerId: 'openrouter', type: 'api_key' }]),
+    }))
+
+    await expect(listCatalogModelsWithSdk({ ModelRuntime: { create } }, '/agent')).resolves.toEqual([
+      expect.objectContaining({
+        id: 'openai/gpt-5',
+        name: 'OpenRouter GPT-5',
+        provider: 'openrouter',
+        api: 'openai-completions',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        contextWindow: 400000,
+        maxOutput: 128000,
+        available: true,
+        auth: { supported: true, configured: true, source: 'stored', type: 'api_key' },
+      }),
+    ])
+  })
+
   it('should_use_the_legacy_catalog_when_a_hybrid_modern_runtime_lacks_getModels', async () => {
     const models = [{ id: 'legacy-catalog', provider: 'custom' }]
     const runtimeCreate = vi.fn(async () => ({
@@ -372,7 +408,7 @@ describe('active SDK model compatibility', () => {
     await expect(listAvailableModelsWithSdk({ ModelRuntime: { create } }, '/agent')).resolves.toEqual(models)
     expect(create).toHaveBeenCalledWith({
       modelsPath: join('/agent', 'models.json'),
-      allowModelNetwork: true,
+      allowModelNetwork: false,
     })
     expect(getAvailable).toHaveBeenCalledOnce()
   })
@@ -386,7 +422,7 @@ describe('active SDK model compatibility', () => {
     await expect(listAvailableModelsWithSdk({ ModelRuntime: { create } }, '/agent')).resolves.toEqual(models)
     expect(create).toHaveBeenCalledWith({
       modelsPath: join('/agent', 'models.json'),
-      allowModelNetwork: true,
+      allowModelNetwork: false,
     })
   })
 

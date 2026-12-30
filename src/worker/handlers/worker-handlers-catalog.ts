@@ -23,28 +23,39 @@ import {
 // Reloads read models.json, so overlapping saves must not overlap refresh(): serialize them and
 // coalesce requests that arrive mid-refresh into one follow-up pass. Only the final pass applies
 // the model snapshot so an older save can never overwrite a newer one.
-let modelReloadGeneration = 0
-let modelReloadAppliedGeneration = 0
+let queuedFullRefresh = false
+let queuedProviders = new Set<string>()
 let modelReloadDrain: Promise<void> | null = null
 
-function reloadModelRuntime(): Promise<void> {
-  modelReloadGeneration += 1
+function reloadModelRuntime(providers?: readonly string[]): Promise<void> {
+  if (!providers) {
+    queuedFullRefresh = true
+  } else {
+    for (const providerId of providers) queuedProviders.add(providerId)
+  }
   if (!modelReloadDrain) {
     modelReloadDrain = (async () => {
-      while (modelReloadAppliedGeneration < modelReloadGeneration) {
+      while (queuedFullRefresh || queuedProviders.size > 0) {
+        const full = queuedFullRefresh
+        const scoped = [...queuedProviders]
+        queuedFullRefresh = false
+        queuedProviders = new Set()
         const runtime = st.modelRuntime
         if (!runtime) throw new Error('MODEL_RUNTIME_NOT_READY')
-        const runGeneration = modelReloadGeneration
         try {
-          await runtime.refresh()
+          // Saving models.json must reload local definitions only. A networked refresh would
+          // wait on every provider's remote catalog before the settings save can resolve.
+          await runtime.refresh({
+            allowNetwork: false,
+            ...(!full && scoped.length > 0 ? { providers: scoped } : {}),
+          })
         } catch (error) {
           // A newer save arrived while this refresh failed; retry with the latest config so the
           // last write still wins. Only report the error when no newer reload is outstanding.
-          if (runGeneration !== modelReloadGeneration) continue
+          if (queuedFullRefresh || queuedProviders.size > 0) continue
           throw error
         }
-        modelReloadAppliedGeneration = runGeneration
-        if (runGeneration !== modelReloadGeneration) continue
+        if (queuedFullRefresh || queuedProviders.size > 0) continue
         st.modelRefreshPending = st.session != null
         if (st.session && !isSessionBusy() && applyLatestModelFromRegistry()) {
           st.modelRefreshPending = false
@@ -63,7 +74,10 @@ export async function handleReloadmodels(msg: WorkerIncomingMessage, reply: Work
       reply({ type: 'error', error: 'MODEL_RUNTIME_NOT_READY' })
       return
     }
-    await reloadModelRuntime()
+    const providers = Array.isArray(msg.providers)
+      ? msg.providers.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+      : undefined
+    await reloadModelRuntime(providers)
     reply({ type: 'reloadModels-done', ok: true })
   } catch (e: unknown) {
     reply({ type: 'error', error: `reloadModels failed: ${errorMessage(e)}` })
@@ -71,12 +85,16 @@ export async function handleReloadmodels(msg: WorkerIncomingMessage, reply: Work
   return
 }
 
-
 export async function handleGetmodels(msg: WorkerIncomingMessage, reply: WorkerReply): Promise<void> {
         try {
-          const models = st.modelRuntime
+          const all = st.modelRuntime
             ? await st.modelRuntime.getAvailable()
             : []
+          const allowlist = msg.explicitModels
+          const models = allowlist
+            ? all.filter((model: { provider?: string; id?: string }) =>
+                Boolean(model.provider && model.id && allowlist[model.provider]?.includes(model.id)))
+            : all
           reply({
             type: 'getModels-done',
             models: models.map((m: { id: string; name?: string; provider: string; api?: string; baseUrl?: string; contextWindow?: number; maxOutput?: number; reasoning?: boolean; input?: string[]; cost?: unknown; thinkingLevelMap?: Record<string, string | null> }) => ({

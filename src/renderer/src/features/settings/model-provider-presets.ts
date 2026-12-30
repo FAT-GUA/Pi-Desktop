@@ -1,6 +1,13 @@
 import type { PiModelsProviderConfig } from '@shared/ipc-contract'
 import type { UpstreamCatalogSnapshot } from '@shared/models-dev-catalog'
 import type { TFunction } from 'i18next'
+import {
+  KNOWN_SDK_BUILTIN_PROVIDER_IDS,
+  SDK_AREA_PRESET_PROVIDER_IDS,
+  isBuiltInSdkProviderId,
+  isSdkManagedProviderId,
+} from '@shared/sdk-provider-ids'
+export { KNOWN_SDK_BUILTIN_PROVIDER_IDS, SDK_AREA_PRESET_PROVIDER_IDS, isBuiltInSdkProviderId, isSdkManagedProviderId }
 
 export type ProviderPresetId =
   | 'custom-openai'
@@ -12,7 +19,6 @@ export type ProviderPresetId =
   | 'zhipu'
   | 'qwen'
   | 'minimax'
-  | 'openrouter'
   | 'siliconflow'
   | 'groq'
   | 'atlascloud'
@@ -28,7 +34,7 @@ export type ProviderPreset = {
   tagline: string
   taglineKey?: string
   aliases?: string[]
-  /** Default isolated provider key (avoids built-in SDK provider collision so only user-added models appear). */
+  /** Default provider key for this preset (built-in SDK ID when the vendor exists natively). */
   defaultKey: string
   /** Built-in SDK provider key if this vendor also exists natively in Pi SDK. */
   sdkBuiltInKey?: string
@@ -38,64 +44,8 @@ export type ProviderPreset = {
   config: PiModelsProviderConfig
 }
 
-/** Known built-in Pi SDK provider IDs whose built-in catalog models merge in when reused in models.json. */
-export const KNOWN_SDK_BUILTIN_PROVIDER_IDS = new Set([
-  'amazon-bedrock',
-  'ant-ling',
-  'anthropic',
-  'azure',
-  'baseten',
-  'cerebras',
-  'cloudflare-ai-gateway',
-  'cloudflare-workers-ai',
-  'deepseek',
-  'fireworks',
-  'github-copilot',
-  'google',
-  'google-vertex',
-  'groq',
-  'huggingface',
-  'kimi-coding',
-  'meta',
-  'minimax',
-  'minimax-cn',
-  'mistral',
-  'moonshotai',
-  'moonshotai-cn',
-  'nvidia',
-  'openai',
-  'openai-codex',
-  'opencode',
-  'opencode-go',
-  'openrouter',
-  'qwen-token-plan',
-  'qwen-token-plan-cn',
-  'qwen-token-plan-individual',
-  'radius',
-  'together',
-  'vercel-ai-gateway',
-  'xai',
-  'xiaomi',
-  'xiaomi-token-plan-ams',
-  'xiaomi-token-plan-cn',
-  'xiaomi-token-plan-sgp',
-  'zai',
-  'zai-coding-cn',
-])
-
-export function isBuiltInSdkProviderId(
-  providerId: string,
-  runtimeSdkProviderIds?: Iterable<string>,
-): boolean {
-  const normalized = providerId.trim().toLowerCase()
-  if (!normalized) return false
-  if (KNOWN_SDK_BUILTIN_PROVIDER_IDS.has(normalized)) return true
-  if (runtimeSdkProviderIds) {
-    for (const id of runtimeSdkProviderIds) {
-      if (id.toLowerCase() === normalized) return true
-    }
-  }
-  return false
+export function normalizeProviderKey(raw: string): string {
+  return raw.trim().toLowerCase()
 }
 
 export function validateProviderKey(
@@ -103,12 +53,13 @@ export function validateProviderKey(
   existing: Record<string, unknown>,
   currentId?: string,
 ): { ok: true; key: string } | { ok: false; reason: 'empty' | 'invalid-chars' | 'duplicate' } {
-  const key = raw.trim()
+  const key = normalizeProviderKey(raw)
   if (!key) return { ok: false, reason: 'empty' }
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(key)) {
+  if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(key)) {
     return { ok: false, reason: 'invalid-chars' }
   }
-  if (key !== currentId && Object.prototype.hasOwnProperty.call(existing, key)) {
+  const current = currentId ? normalizeProviderKey(currentId) : ''
+  if (key !== current && Object.keys(existing).some((id) => normalizeProviderKey(id) === key)) {
     return { ok: false, reason: 'duplicate' }
   }
   return { ok: true, key }
@@ -138,7 +89,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     tagline: 'Official or OpenAI-compatible',
     taglineKey: 'settings:models.presetTaglines.openai',
     aliases: ['gpt', 'chatgpt', 'o3', 'codex'],
-    defaultKey: 'openai-custom',
+    defaultKey: 'openai',
     sdkBuiltInKey: 'openai',
     apiKeyPlaceholder: '$OPENAI_API_KEY',
     accentClass: 'bg-emerald-600',
@@ -154,7 +105,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     tagline: 'Claude Messages API',
     taglineKey: 'settings:models.presetTaglines.anthropic',
     aliases: ['claude', 'sonnet', 'opus'],
-    defaultKey: 'anthropic-custom',
+    defaultKey: 'anthropic',
     sdkBuiltInKey: 'anthropic',
     apiKeyPlaceholder: '$ANTHROPIC_API_KEY',
     accentClass: 'bg-orange-600',
@@ -170,7 +121,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     tagline: 'Gemini API',
     taglineKey: 'settings:models.presetTaglines.gemini',
     aliases: ['google', 'gemini'],
-    defaultKey: 'gemini-custom',
+    defaultKey: 'google',
     sdkBuiltInKey: 'google',
     apiKeyPlaceholder: '$GEMINI_API_KEY',
     accentClass: 'bg-blue-600',
@@ -186,7 +137,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     tagline: 'OpenAI-compatible',
     taglineKey: 'settings:models.presetTaglines.openaiCompatible',
     aliases: ['深度求索', 'ds', 'r1', 'v3'],
-    defaultKey: 'deepseek-custom',
+    defaultKey: 'deepseek',
     sdkBuiltInKey: 'deepseek',
     apiKeyPlaceholder: '$DEEPSEEK_API_KEY',
     accentClass: 'bg-cyan-600',
@@ -202,8 +153,8 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     tagline: 'OpenAI-compatible',
     taglineKey: 'settings:models.presetTaglines.openaiCompatible',
     aliases: ['kimi', '月之暗面'],
-    defaultKey: 'moonshot-custom',
-    sdkBuiltInKey: 'moonshot',
+    defaultKey: 'moonshotai-cn',
+    sdkBuiltInKey: 'moonshotai-cn',
     apiKeyPlaceholder: '$MOONSHOT_API_KEY',
     accentClass: 'bg-amber-600',
     config: {
@@ -220,7 +171,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     taglineKey: 'settings:models.presetTaglines.openaiCompatible',
     aliases: ['智谱', 'glm', 'bigmodel'],
     defaultKey: 'zhipu-custom',
-    sdkBuiltInKey: 'zhipu',
+
     apiKeyPlaceholder: '$ZHIPU_API_KEY',
     accentClass: 'bg-indigo-600',
     config: {
@@ -236,7 +187,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     taglineKey: 'settings:models.presetTaglines.openaiCompatible',
     aliases: ['通义千问', '阿里云', '百炼', 'dashscope', 'alibaba'],
     defaultKey: 'qwen-custom',
-    sdkBuiltInKey: 'qwen',
+
     apiKeyPlaceholder: '$DASHSCOPE_API_KEY',
     accentClass: 'bg-sky-600',
     config: {
@@ -251,7 +202,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     tagline: 'OpenAI-compatible',
     taglineKey: 'settings:models.presetTaglines.openaiCompatible',
     aliases: ['海螺', 'minimaxi'],
-    defaultKey: 'minimax-custom',
+    defaultKey: 'minimax',
     sdkBuiltInKey: 'minimax',
     apiKeyPlaceholder: '$MINIMAX_API_KEY',
     accentClass: 'bg-rose-600',

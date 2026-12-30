@@ -285,7 +285,7 @@ describe('buildTimelineDisplayItems — flat until prose seals', () => {
     expect(afterSettled.map((b) => b.kind)).toEqual(['single', 'tool-group'])
   })
 
-  it('keeps live-turn thinking/tool segments flat past prose while earlier settled turns stay collapsed', () => {
+  it('seals live-turn thinking/tool segments after prose exactly like settled history', () => {
     const items: TimelineRawItem[] = [
       user('u-old', 'old'),
       thinking('th-old', 'old plan'),
@@ -298,23 +298,9 @@ describe('buildTimelineDisplayItems — flat until prose seals', () => {
       tool('t-live-2', 'edit'),
       assistant('a-final', 'final answer'),
     ]
-    const live = buildTimelineDisplayItems(items, { turnSettled: false, keepLiveTurnOpen: true })
-    expect(live.map((b) => (b.kind === 'single' ? b.item.id : b.kind))).toEqual([
-      'u-old',
-      'tool-group',
-      'a-old',
-      'u-live',
-      'th-live',
-      't-live',
-      'a-mid',
-      't-live-2',
-      'a-final',
-    ])
-    // The historical turn keeps its sealed summary during the live turn.
-    expect(live[1].kind === 'tool-group' && live[1].tools.map((r) => r.id)).toEqual(['t-old'])
-
-    const settled = buildTimelineDisplayItems(items, { turnSettled: true, keepLiveTurnOpen: false })
-    expect(settled.map((b) => b.kind)).toEqual([
+    const live = buildTimelineDisplayItems(items, { turnSettled: false })
+    const settled = buildTimelineDisplayItems(items, { turnSettled: true })
+    expect(live.map((b) => b.kind)).toEqual([
       'single',
       'tool-group',
       'single',
@@ -324,12 +310,16 @@ describe('buildTimelineDisplayItems — flat until prose seals', () => {
       'tool-group',
       'single',
     ])
-    if (settled[4].kind === 'tool-group') {
-      expect(settled[4].tools.map((r) => r.id)).toEqual(['t-live'])
-      expect(settled[4].thinkingText).toContain('live plan')
+    expect(live.map((b) => b.kind)).toEqual(settled.map((b) => b.kind))
+    if (live[1].kind === 'tool-group') {
+      expect(live[1].tools.map((r) => r.id)).toEqual(['t-old'])
     }
-    if (settled[6].kind === 'tool-group') {
-      expect(settled[6].tools.map((r) => r.id)).toEqual(['t-live-2'])
+    if (live[4].kind === 'tool-group') {
+      expect(live[4].tools.map((r) => r.id)).toEqual(['t-live'])
+      expect(live[4].thinkingText).toContain('live plan')
+    }
+    if (live[6].kind === 'tool-group') {
+      expect(live[6].tools.map((r) => r.id)).toEqual(['t-live-2'])
     }
   })
 

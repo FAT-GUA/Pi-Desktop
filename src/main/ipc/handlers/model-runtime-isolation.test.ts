@@ -55,7 +55,15 @@ beforeEach(() => {
   mocks.getActiveSdkModule.mockResolvedValue({ host: true })
   mocks.listAvailableModelsWithSdk.mockResolvedValue([hostModel])
   mocks.listCatalogModelsWithSdk.mockResolvedValue([hostModel])
-  mocks.readModelsConfigRaw.mockReturnValue({ path: '//wsl/models.json', config: { models: [wslModel] } })
+  mocks.readModelsConfigRaw.mockReturnValue({
+    path: '//wsl/models.json',
+    config: {
+      models: [wslModel],
+      providers: {
+        'wsl-provider': { apiKey: 'test-wsl-key', models: [{ id: 'wsl-model' }] },
+      },
+    },
+  })
   registerModelRuntimeHandlers()
 })
 
@@ -113,6 +121,10 @@ describe('R12 model list stays inside the active runtime', () => {
 
   it('should_keep_host_sdk_fallback_when_host_preview_fails', async () => {
     mocks.runtime = { mode: 'host', distro: null }
+    mocks.readModelsConfigRaw.mockReturnValue({
+      path: '/host/.pi/agent/models.json',
+      config: { providers: { 'host-provider': { apiKey: 'test-host-key', models: [{ id: 'windows-only' }] } } },
+    })
     mocks.previewListModels.mockRejectedValue(new Error('preview crashed'))
     const result = await list('available')
     expect(result.models.map((model) => model.id)).toEqual(['windows-only'])

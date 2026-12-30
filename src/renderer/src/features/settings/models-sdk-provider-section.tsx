@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Eye, EyeOff, Trash2 } from '@renderer/components/icons'
-import { notifyProviderAuthChanged, showAuth } from '@renderer/features/cli/cli-actions'
+import { showAuth } from '@renderer/features/cli/cli-actions'
 import { ipcClient } from '@renderer/lib/ipc-client'
 import { toast } from 'sonner'
 import { cn } from '@renderer/lib/utils'
@@ -17,7 +17,7 @@ import { ManualModelAddDialog } from './manual-model-add-dialog'
 import {
   computeSpecFillPatch,
   resolveUpstreamModelSpec,
-  type UpstreamCatalogModel,
+  type UpstreamCatalogSnapshot,
 } from '@shared/models-dev-catalog'
 import {
   ensureUpstreamCatalogLoaded,
@@ -37,10 +37,13 @@ interface ModelsSdkProviderSectionProps {
   renames: SdkModelRename[]
   onRenamesChange: (renames: SdkModelRename[]) => void
   providerIds: string[]
+  /** Providers already rendered as user-managed cards; never duplicate them here. */
+  excludedProviderIds?: readonly string[]
   modelsByProvider: Record<string, ModelInfo[]>
   providerConfig?: (providerId: string) => PiModelsProviderConfig | undefined
   baselineProviderConfig?: (providerId: string) => PiModelsProviderConfig | undefined
   onUpdateProviderConfig?: (providerId: string, updater: (config: PiModelsProviderConfig) => void) => void
+  onDeleteProvider?: (providerId: string) => void | Promise<void>
   apiKeyValues?: Record<string, string>
   onApiKeyChange?: (providerId: string, value: string) => void
   authOverrides?: Record<string, { supported: boolean; configured: boolean; type: 'api_key' | 'oauth'; source?: string }>
@@ -62,15 +65,76 @@ function cleanOverridePatch(patch: Partial<LocalModelEntry>): Record<string, unk
   return out
 }
 
+function sdkCatalogBaseEntry(id: string, sdkModel: ModelInfo | undefined): LocalModelEntry {
+  const entry: LocalModelEntry = { id }
+  if (!sdkModel) return entry
+  if (sdkModel.name) entry.name = sdkModel.name
+  if (sdkModel.api) entry.api = sdkModel.api
+  if (sdkModel.baseUrl) entry.baseUrl = sdkModel.baseUrl
+  if (sdkModel.contextWindow) entry.contextWindow = sdkModel.contextWindow
+  if (sdkModel.maxOutput) entry.maxTokens = sdkModel.maxOutput
+  if (sdkModel.reasoning !== undefined) entry.reasoning = sdkModel.reasoning
+  if (sdkModel.input?.length) entry.input = sdkModel.input as LocalModelEntry['input']
+  if (sdkModel.cost) entry.cost = sdkModel.cost
+  if (sdkModel.thinkingLevelMap) entry.thinkingLevelMap = sdkModel.thinkingLevelMap
+  return entry
+}
+
+const ADDED_SPEC_FIELDS = ['api', 'baseUrl', 'contextWindow', 'maxTokens', 'input', 'cost', 'thinkingLevelMap'] as const
+
+type AddedModelOptions = {
+  catalog: UpstreamCatalogSnapshot | null
+  providerId: string
+  sdkModel?: ModelInfo
+  baseUrl?: string
+  api?: string
+}
+
+function buildAddedLocalModel(id: string, opts: AddedModelOptions): LocalModelEntry {
+  const { catalog, providerId, sdkModel, baseUrl, api } = opts
+  const catalogEntry = sdkCatalogBaseEntry(id, sdkModel)
+  const spec = resolveUpstreamModelSpec(catalog, id, { providerId, baseUrl })
+  const merged: LocalModelEntry = spec
+    ? { ...catalogEntry, ...computeSpecFillPatch(catalogEntry, spec, { overwriteExisting: false }) }
+    : { ...defaultModelEntry(id, { catalog, providerId, baseUrl }), ...catalogEntry }
+  if (api) merged.api = api
+  if (baseUrl) merged.baseUrl = baseUrl
+  merged.id = id
+  return merged
+}
+
+/** Fill missing SDK/upstream specs on an existing local entry without overwriting user values. */
+function fillExistingModelSpecs(existing: LocalModelEntry, id: string, opts: AddedModelOptions): LocalModelEntry {
+  const { catalog, providerId, sdkModel, baseUrl, api } = opts
+  const next: LocalModelEntry = { ...existing }
+  const spec = resolveUpstreamModelSpec(catalog, id, { providerId, baseUrl })
+  if (spec) Object.assign(next, computeSpecFillPatch(next, spec, { overwriteExisting: false }))
+  const sdkBase = sdkCatalogBaseEntry(id, sdkModel)
+  const target = next as Record<string, unknown>
+  const source = sdkBase as Record<string, unknown>
+  if ((!next.name || next.name === next.id) && sdkBase.name && sdkBase.name !== next.id) {
+    next.name = sdkBase.name
+  }
+  for (const key of ADDED_SPEC_FIELDS) {
+    if (target[key] == null && source[key] != null) target[key] = source[key]
+  }
+  if (next.reasoning === undefined && sdkBase.reasoning !== undefined) next.reasoning = sdkBase.reasoning
+  if (target.api == null && api) target.api = api
+  if (target.baseUrl == null && baseUrl) target.baseUrl = baseUrl
+  return next
+}
+
 /** Built-in providers that have been added (configured OAuth or API key), shown as a flat list. */
 export function ModelsSdkProviderSection({
   providerIds,
+  excludedProviderIds,
   renames,
   onRenamesChange,
   modelsByProvider,
   providerConfig,
   baselineProviderConfig,
   onUpdateProviderConfig,
+  onDeleteProvider,
   apiKeyValues,
   onApiKeyChange,
   authOverrides,
@@ -86,79 +150,143 @@ export function ModelsSdkProviderSection({
   const catalogSnapshot = useUpstreamModelCatalogStore((st) => st.snapshot)
   const catalogLoading = useUpstreamModelCatalogStore((st) => st.loading)
 
-  useEffect(() => {
-    void ensureUpstreamCatalogLoaded()
-  }, [])
-
   const visibility = useModelVisibility()
   const disabledProviders = visibility.disabledProviders
   const disabledModels = visibility.disabledModels
   const removedProviderModels = visibility.removedProviderModels || {}
 
+  const hasLocalProviderConfig = (id: string): boolean => {
+    const cfg = providerConfig?.(id)
+    if (!cfg) return false
+    return Boolean(
+      cfg.baseUrl || cfg.apiKey || cfg.api || (Array.isArray(cfg.models) && cfg.models.length > 0),
+    )
+  }
   const authOf = (id: string) => authOverrides?.[id] ?? modelsByProvider[id]?.find((model) => model.auth)?.auth
-  const configuredIds = useMemo(
-    () => providerIds
-      .filter((id) => {
-        const auth = authOf(id)
-        return !!auth?.supported && !!auth?.configured
-      })
-      .sort((a, b) => (modelsByProvider[a]?.[0]?.name || a).localeCompare(modelsByProvider[b]?.[0]?.name || b)),
-    [providerIds, modelsByProvider, authOverrides],
-  )
+  const authForDisplay = (id: string) => {
+    const auth = authOf(id)
+    if (auth) return auth
+    if (!hasLocalProviderConfig(id)) return undefined
+    const cfg = providerConfig?.(id)
+    return {
+      supported: true,
+      configured: Boolean(cfg?.apiKey && cfg.apiKey.trim()),
+      type: 'api_key' as const,
+    }
+  }
+  const excluded = new Set(excludedProviderIds ?? [])
+  const visibleProviderIds = providerIds
+    .filter((id) => {
+      if (excluded.has(id)) return false
+      const auth = authOf(id)
+      if (auth?.supported === false) return false
+      if (auth?.configured) return true
+      return hasLocalProviderConfig(id)
+    })
+    .sort((a, b) => (modelsByProvider[a]?.[0]?.name || a).localeCompare(modelsByProvider[b]?.[0]?.name || b))
 
-
-  if (configuredIds.length === 0) return null
+  const ensureModelsAdded = (providerId: string, ids: string[]) => {
+    const unique = [...new Set(ids.filter(Boolean))]
+    if (!unique.length) return
+    const providerModels = modelsByProvider[providerId] || []
+    const providerCfg = providerConfig?.(providerId)
+    const remoteInfo = remoteCatalog[providerId]
+    const snap = useUpstreamModelCatalogStore.getState().snapshot
+    visibility.ensureModelsAdded(providerId, unique)
+    const byId = new Map(providerModels.map((model) => [model.id, model]))
+    const prepared = unique.map((id) => {
+      const sdkModel = byId.get(id)
+      const buildOpts: AddedModelOptions = {
+        catalog: snap,
+        providerId,
+        sdkModel,
+        baseUrl: sdkModel?.baseUrl || remoteInfo?.baseUrl || providerCfg?.baseUrl,
+        api: sdkModel?.api || remoteInfo?.api || providerCfg?.api,
+      }
+      return { id, buildOpts, built: buildAddedLocalModel(id, buildOpts) }
+    })
+    // One draft update for the whole batch: per-model patchDraft clones freeze the UI when a
+    // fetched provider returns hundreds or thousands of models and the user clicks Add All.
+    onUpdateProviderConfig?.(providerId, (cfg) => {
+      const models = [...((cfg.models || []) as LocalModelEntry[])]
+      let mutated = false
+      for (const { id, buildOpts, built } of prepared) {
+        if (!cfg.baseUrl && buildOpts.baseUrl) {
+          cfg.baseUrl = buildOpts.baseUrl
+          mutated = true
+        }
+        if (!cfg.api && buildOpts.api) {
+          cfg.api = buildOpts.api
+          mutated = true
+        }
+        const existingIndex = models.findIndex((m) => m.id === id)
+        if (existingIndex === -1) {
+          models.push(built)
+          mutated = true
+          continue
+        }
+        const existing = models[existingIndex]
+        const filled = fillExistingModelSpecs(existing, id, buildOpts)
+        if (JSON.stringify(filled) !== JSON.stringify(existing)) {
+          models[existingIndex] = filled
+          mutated = true
+        }
+      }
+      if (mutated) cfg.models = models
+    })
+  }
+  const ensureModelAdded = (providerId: string, id: string) => ensureModelsAdded(providerId, [id])
+  if (visibleProviderIds.length === 0) return null
 
 
   return (
     <>
       <div className="space-y-2" data-testid="added-sdk-provider-list">
-        {configuredIds.map((providerId) => {
+        {visibleProviderIds.map((providerId) => {
           const models = modelsByProvider[providerId] || []
-          const auth = authOf(providerId)
+          const auth = authForDisplay(providerId)
           const isOAuth = auth?.type === 'oauth'
           const providerEnabled = !disabledProviders.includes(providerId)
           const config = providerConfig?.(providerId)
           const overrides = (config?.modelOverrides || {}) as Record<string, Record<string, unknown>>
           const addedDefs = (config?.models || []) as LocalModelEntry[]
           const catalogIds = new Set(models.map((m) => m.id))
-          const localModels = new Map(addedDefs.map((def) => [def.id, {
-            ...def,
-            name: def.name ?? def.id,
-            provider: providerId,
-            contextWindow: def.contextWindow ?? 0,
-            maxOutput: def.maxTokens ?? 0,
-            available: true,
-          }]))
+          const catalogById = new Map(models.map((m) => [m.id, m]))
+          const localModels = new Map(addedDefs.map((def) => [def.id, def]))
           const providerRenames = renames.filter((r) => r.providerId === providerId && localModels.has(r.id))
-          const byOrigin = new Map(providerRenames.map((r) => [r.originId, r.id]))
           const byId = new Map(providerRenames.map((r) => [r.id, r]))
-          const removedSet = new Set(removedProviderModels[providerId] || [])
-          // Substitute renamed definitions in their original catalog slots, never append them twice.
-          const activeModels: ModelInfo[] = [
-            ...models.map((model) => localModels.get(byOrigin.get(model.id) ?? '') ?? model),
-            ...[...localModels.values()].filter((model) => !catalogIds.has(byId.get(model.id)?.originId ?? model.id)),
-          ].filter((model) => !removedSet.has(byId.get(model.id)?.originId ?? model.id))
-          const localIds = new Set(activeModels.map((m) => m.id))
           const originIdOf = (id: string) => byId.get(id)?.originId ?? id
+          const defsByOrigin = new Map<string, LocalModelEntry>()
+          for (const def of addedDefs) defsByOrigin.set(originIdOf(def.id), def)
+          const removedSet = new Set(removedProviderModels[providerId] || [])
           const remoteInfo = remoteCatalog[providerId]
-          const snap = useUpstreamModelCatalogStore.getState().snapshot
-          const ensureModelAdded = (id: string) => {
-            visibility.restoreRemovedModel(providerId, id)
-            const existingCatalog = models.some((m) => m.id === id)
-            const existingDef = addedDefs.some((m) => m.id === id)
-            if (existingCatalog || existingDef) {
-              visibility.setModelEnabled(providerId, id, true)
-              return
-            }
-            const built = defaultModelEntry(id, { catalog: snap, providerId, baseUrl: remoteInfo?.baseUrl })
-            onUpdateProviderConfig?.(providerId, (cfg) => {
-              if (!cfg.baseUrl && remoteInfo?.baseUrl) cfg.baseUrl = remoteInfo.baseUrl
-              if (!cfg.api && remoteInfo?.api) cfg.api = remoteInfo.api
-              cfg.models = [...(cfg.models || []), built]
-            })
-            visibility.setModelEnabled(providerId, id, true)
+          const providerBaseUrl = remoteInfo?.baseUrl || config?.baseUrl
+          const mergedModel = (sdkModel: ModelInfo | undefined, def: LocalModelEntry | undefined, id: string): ModelInfo => ({
+            id,
+            name: def?.name ?? sdkModel?.name ?? id,
+            provider: providerId,
+            providerName: sdkModel?.providerName,
+            api: def?.api ?? config?.api ?? sdkModel?.api,
+            baseUrl: def?.baseUrl ?? config?.baseUrl ?? sdkModel?.baseUrl,
+            contextWindow: def?.contextWindow ?? sdkModel?.contextWindow ?? 0,
+            maxOutput: def?.maxTokens ?? sdkModel?.maxOutput ?? 0,
+            reasoning: def?.reasoning ?? sdkModel?.reasoning,
+            input: (def?.input ?? sdkModel?.input) as ModelInfo['input'],
+            cost: def?.cost ?? sdkModel?.cost,
+            thinkingLevelMap: def?.thinkingLevelMap ?? sdkModel?.thinkingLevelMap,
+            available: true,
+          })
+          // Adding a provider starts with no models. The SDK catalog only supplies specs and
+          // autocomplete suggestions; models enter this card after the user clicks Fetch models
+          // and explicitly adds them (or adds them through the manual/batch dialog).
+          const activeModels: ModelInfo[] = []
+          for (const def of addedDefs) {
+            const origin = originIdOf(def.id)
+            if (removedSet.has(origin) || removedSet.has(def.id)) continue
+            const sdkModel = catalogById.get(origin) ?? catalogById.get(def.id)
+            activeModels.push(mergedModel(sdkModel, def, def.id))
           }
+          const localIds = new Set(activeModels.map((m) => m.id))
           const removeModel = (id: string) => {
             // Delete removes the model from this provider's list (catalog models are
             // tracked as removed locally and can be re-added via search/fetch).
@@ -179,7 +307,8 @@ export function ModelsSdkProviderSection({
             })
             const rename = byId.get(id)
             if (rename) onRenamesChange(renames.filter((r) => r !== rename))
-            visibility.deleteModel(providerId, byId.get(id)?.originId ?? id)
+            // Model removal is persisted from models.json; no visibility tombstone is needed now
+            // that SDK provider cards expose only explicitly added models.
           }
           const renameModel = (oldId: string, nextId: string): boolean => {
             if (!nextId || /\s/.test(nextId)) return false
@@ -235,6 +364,8 @@ export function ModelsSdkProviderSection({
             return true
           }
           const fetchRemote = () => {
+            // Explicit Fetch models click: warm the optional upstream spec catalog off the add path.
+            void ensureUpstreamCatalogLoaded()
             setFetchingRemote(providerId)
             setRemoteCatalog((prev) => ({ ...prev, [providerId]: { ...(prev[providerId] || { ids: [] }) } }))
             void ipcClient
@@ -261,7 +392,7 @@ export function ModelsSdkProviderSection({
               toast.message(t('models.noNewModels'))
               return
             }
-            for (const id of missing) ensureModelAdded(id)
+            ensureModelsAdded(providerId, missing)
             toast.success(t('models.addedModels', { count: missing.length }))
           }
           return (
@@ -289,7 +420,7 @@ export function ModelsSdkProviderSection({
                   </div>
                 </div>
                 <span className="shrink-0 rounded-full bg-muted/70 px-2 py-0.5 text-[11px] tabular-nums text-foreground-secondary">
-                  {t('models.modelCount', { count: models.length })}
+                  {t('models.modelCount', { count: activeModels.length })}
                 </span>
                 <ModelVisibilitySwitch
                   checked={providerEnabled}
@@ -371,19 +502,25 @@ export function ModelsSdkProviderSection({
                   fetchingRemote={fetchingRemote === providerId}
                   sdkModels={models}
                   localIds={localIds}
-                  onEnsureCatalog={() => void ensureUpstreamCatalogLoaded()}
-                  onAddModel={(id) => ensureModelAdded(id)}
+                  onAddModel={(id) => ensureModelAdded(providerId, id)}
                   onAddAllRemote={addAllRemote}
                   onFetchRemote={fetchRemote}
                   onOpenBatchAdd={() => setManualAddProviderId(providerId)}
                 />
                 <ProviderUsageSummary providerId={providerId} enabled />
+                {activeModels.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-[var(--border-base)] px-3 py-4 text-center text-[12px] text-foreground-secondary">
+                    {t('models.autocompleteEmptyHint')}
+                  </p>
+                ) : null}
                 <div className="space-y-1.5">
                   {activeModels.map((model) => {
                     const rowKey = modelKey(providerId, byId.get(model.id)?.originId ?? model.id)
                     const rowExpanded = expandedModels[rowKey] === true
                     const override = overrides[model.id] || {}
-                    const matchedSpec = resolveUpstreamModelSpec(catalogSnapshot, model.id, { providerId, baseUrl: remoteInfo?.baseUrl })
+                    const matchedSpec =
+                      resolveUpstreamModelSpec(catalogSnapshot, model.id, { providerId, baseUrl: providerBaseUrl }) ??
+                      resolveUpstreamModelSpec(catalogSnapshot, originIdOf(model.id), { providerId, baseUrl: providerBaseUrl })
                     const baseEntry = {
                       ...model,
                       ...override,
@@ -470,29 +607,13 @@ export function ModelsSdkProviderSection({
         open={!!manualAddProviderId}
         providerLabel={manualAddProviderId || ''}
         existingIds={new Set(manualAddProviderId ? [
-          ...(modelsByProvider[manualAddProviderId] || []).map((m) => m.id),
           ...(((providerConfig?.(manualAddProviderId)?.models || []) as LocalModelEntry[]).map((m) => m.id)),
         ] : [])}
         onConfirm={(ids) => {
           const pid = manualAddProviderId
           setManualAddProviderId(null)
           if (!pid) return
-          for (const id of ids) {
-            const existingCatalog = (modelsByProvider[pid] || []).some((m) => m.id === id)
-            const existingDef = ((providerConfig?.(pid)?.models || []) as LocalModelEntry[]).some((m) => m.id === id)
-            if (existingCatalog || existingDef) {
-              visibility.setModelEnabled(pid, id, true)
-              continue
-            }
-            const snap = useUpstreamModelCatalogStore.getState().snapshot
-            const built = defaultModelEntry(id, { catalog: snap, providerId: pid, baseUrl: remoteCatalog[pid]?.baseUrl })
-            onUpdateProviderConfig?.(pid, (cfg) => {
-              if (!cfg.baseUrl && remoteCatalog[pid]?.baseUrl) cfg.baseUrl = remoteCatalog[pid].baseUrl
-              if (!cfg.api && remoteCatalog[pid]?.api) cfg.api = remoteCatalog[pid].api
-              cfg.models = [...(cfg.models || []), built]
-            })
-            visibility.setModelEnabled(pid, id, true)
-          }
+          ensureModelsAdded(pid, ids)
         }}
         onCancel={() => setManualAddProviderId(null)}
       />
@@ -506,16 +627,9 @@ export function ModelsSdkProviderSection({
           const target = deleteTarget
           setDeleteTarget(null)
           if (!target) return
-          void ipcClient
-            .invoke('auth.logout', { providerId: target })
-            .then((res) => {
-              if (res?.ok === false) toast.error(t('composer:cli.auth.logoutFailed'), { description: res.error })
-              else {
-                toast.success(t('composer:cli.auth.loggedOut', { provider: target }))
-                notifyProviderAuthChanged()
-              }
-            })
-            .catch((e: unknown) => toast.error(t('composer:cli.auth.logoutFailed'), { description: e instanceof Error ? e.message : String(e) }))
+          // Panel persists the config removal and auth logout together; keeping both immediate
+          // avoids a half-deleted state if the user discards unrelated draft edits afterwards.
+          void Promise.resolve(onDeleteProvider?.(target))
         }}
       />
     </>
