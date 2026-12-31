@@ -1,5 +1,5 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, ChevronRight, Plus, Sparkles, Trash2 } from '@renderer/components/icons'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowRight, CheckCircle2, ChevronRight, Loader2, Plus, Sparkles, Trash2, XCircle } from '@renderer/components/icons'
 import { Switch } from '@renderer/components/ui/switch'
 import { useTranslation } from 'react-i18next'
 import { ModelVisibilitySwitch } from './model-visibility-switch'
@@ -9,6 +9,7 @@ import type { PiModelsProviderConfig } from '@shared/ipc-contract'
 import type { UpstreamCatalogModel } from '@shared/models-dev-catalog'
 import { ModelAdvancedFields } from './model-advanced-fields'
 import { getIn, hasAdvanced, parseNumberInput, setIn } from './model-advanced'
+import { ipcClient } from '@renderer/lib/ipc-client'
 
 export type LocalModelEntry = NonNullable<PiModelsProviderConfig['models']>[number]
 
@@ -129,7 +130,14 @@ function countConfiguredAdvanced(model: LocalModelEntry): number {
   return count
 }
 
+type ConnectivityState =
+  | { phase: 'idle' }
+  | { phase: 'testing' }
+  | { phase: 'success'; latencyMs?: number; status?: number; responseText?: string }
+  | { phase: 'error'; message: string; latencyMs?: number; status?: number }
+
 export function ModelEntryEditor({
+  providerKey,
   model,
   expanded,
   matchedSpec,
@@ -143,6 +151,7 @@ export function ModelEntryEditor({
   showRemove = true,
   onRename,
 }: {
+  providerKey?: string
   model: LocalModelEntry
   expanded: boolean
   matchedSpec?: UpstreamCatalogModel | null
@@ -158,6 +167,53 @@ export function ModelEntryEditor({
 }) {
   const { t } = useTranslation('settings')
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [testState, setTestState] = useState<ConnectivityState>({ phase: 'idle' })
+
+  useEffect(() => {
+    setTestState({ phase: 'idle' })
+  }, [providerKey, model.id])
+
+  const handleTest = useCallback(async () => {
+    if (!providerKey || !model.id.trim() || testState.phase === 'testing') return
+    setTestState({ phase: 'testing' })
+    try {
+      const res = await ipcClient.invoke('pi.models.test', { providerKey, modelId: model.id })
+      if (!res?.ok) {
+        setTestState({
+          phase: 'error',
+          message: res?.error || t('models.testFailed'),
+          latencyMs: res?.latencyMs,
+          status: res?.status,
+        })
+        return
+      }
+      setTestState({
+        phase: 'success',
+        latencyMs: res?.latencyMs,
+        status: res?.status,
+        responseText: res?.responseText,
+      })
+    } catch (error) {
+      setTestState({
+        phase: 'error',
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [providerKey, model.id, testState.phase, t])
+
+  const testSummary = (() => {
+    if (testState.phase === 'idle') return null
+    if (testState.phase === 'testing') return t('models.testingModel')
+    const meta = [
+      testState.latencyMs !== undefined ? `${testState.latencyMs}ms` : null,
+      testState.status !== undefined ? `HTTP ${testState.status}` : null,
+    ].filter(Boolean)
+    if (testState.phase === 'success') {
+      return [t('models.testConnected'), ...meta, testState.responseText || null].filter(Boolean).join(' · ')
+    }
+    return [t('models.testFailed'), ...meta, testState.message].filter(Boolean).join(' · ')
+  })()
+
   const input = Array.isArray(model.input) ? model.input : ['text']
   const hasImage = input.includes('image')
   const cost = (model.cost ?? {}) as Record<string, unknown>
@@ -290,6 +346,52 @@ export function ModelEntryEditor({
           <div className="settings-model-entry-panel space-y-4 border-t px-4 py-3.5">
             {/* Tier 1: Core essentials (clean, compact, immediately scannable) */}
             <div className="space-y-3">
+              {providerKey ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid={`model-test-btn-${model.id}`}
+                    disabled={!model.id.trim() || testState.phase === 'testing'}
+                    onClick={() => void handleTest()}
+                    className={cn(
+                      'inline-flex h-[26px] items-center gap-1 rounded-md border px-2 text-[11.5px] transition-colors disabled:pointer-events-none disabled:opacity-50',
+                      testState.phase === 'success'
+                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
+                        : testState.phase === 'error'
+                          ? 'border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15'
+                          : 'border-border/80 bg-background text-foreground-secondary hover:bg-[var(--bg-hover)] hover:text-foreground',
+                    )}
+                  >
+                    {testState.phase === 'testing' ? (
+                      <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2} />
+                    ) : testState.phase === 'success' ? (
+                      <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
+                    ) : testState.phase === 'error' ? (
+                      <XCircle className="h-3 w-3" strokeWidth={2} />
+                    ) : null}
+                    <span>
+                      {testState.phase === 'testing'
+                        ? t('models.testing')
+                        : t('models.testConnectivity')}
+                    </span>
+                  </button>
+                  {testSummary ? (
+                    <span
+                      title={testSummary}
+                      className={cn(
+                        'min-w-0 truncate text-[11.5px]',
+                        testState.phase === 'success'
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : testState.phase === 'error'
+                            ? 'text-destructive'
+                            : 'text-foreground-secondary',
+                      )}
+                    >
+                      {testSummary}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-[12px] font-medium text-foreground">{t('models.groupBasics')}</h4>
                 {matchedSpec && onApplySpec ? (

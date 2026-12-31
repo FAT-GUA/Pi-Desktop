@@ -21,6 +21,7 @@ export type WslPreviewRequest = {
     | 'extensions.install'
     | 'packages.op'
     | 'model.list'
+    | 'model.test'
     | 'context.preview'
     | 'warm'
     | 'system.prompt'

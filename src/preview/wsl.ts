@@ -27,6 +27,7 @@ import { queryUsageLogs, refreshUsageAsync, summarizeUsage } from '../main/usage
 import { readUsageRequestDetailFromFile } from '../main/usage-request-detail'
 import type { UsageLogSortField, UsageStopStatus } from '@shared/usage-summary'
 import { runPackageOp, type PackageOpRequest } from './package-ops'
+import { testModelConnectivity } from '../main/model-connectivity'
 
 if (process.env[WORKER_STDIO_ENV] !== '1') throw new Error('WSL preview requires stdio mode')
 const distro = process.env[WORKER_WSL_DISTRO_ENV]
@@ -43,6 +44,7 @@ type WslPreviewRequest = WorkerIncomingMessage & {
     | 'pi.settings.get'
     | 'pi.settings.set'
     | 'model.list'
+    | 'model.test'
     | 'context.preview'
     | 'warm'
     | 'system.prompt'
@@ -133,6 +135,16 @@ async function handleRequest(message: WslPreviewRequest): Promise<void> {
         managedBy: m.managedBy,
         auth: m.auth ? JSON.parse(JSON.stringify(m.auth)) : undefined,
       }))
+    } else if (message.type === 'model.test') {
+      const sdk = await import(message.sdkPath)
+      const m = message as unknown as Record<string, unknown>
+      result = await testModelConnectivity(sdk, {
+        providerKey: String(m.providerKey || ''),
+        provider: m.provider as never,
+        model: m.model as never,
+        agentDir: String(m.agentDir || sdk.getAgentDir()),
+        timeoutMs: typeof m.timeoutMs === 'number' ? m.timeoutMs : undefined,
+      })
     } else if (message.type === 'context.preview') {
       const sdk = await import(message.sdkPath)
       const sessionFile = String(message.sessionFile || '')

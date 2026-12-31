@@ -1,4 +1,4 @@
-import { BrowserWindow, shell } from 'electron'
+import { BrowserWindow, nativeTheme, shell } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import { resolveAppIcon } from './app-icon'
 import { resolvePreloadEntry, resolveRendererEntry } from './utility-entry-path'
@@ -9,6 +9,8 @@ const isWin = process.platform === 'win32'
 const useFrameless = isWin || isMac || isLinux
 import { configStore } from './config-store'
 import { customThemeRendererArgument } from './custom-theme-startup'
+import { resolveSystemPrefersDarkSync, resolveWindowBackgroundColor } from './window-background'
+import { systemDarkRendererArgument } from '@shared/window-theme'
 import { workerManager } from './worker-manager'
 import { installWindowCloseGuard, type CloseToTraySetting } from './window-close-guard'
 import { keepInBackground } from './e2e-background'
@@ -77,6 +79,7 @@ export function isE2eTestMode(): boolean {
 
 export function createWindow(closeToTray: CloseToTraySetting): BrowserWindow {
   const saved = readSavedWindowBounds()
+  const systemPrefersDark = resolveSystemPrefersDarkSync(process.platform, nativeTheme.shouldUseDarkColors)
   mainWindow = new BrowserWindow({
     width: saved?.width ?? DEFAULT_W,
     height: saved?.height ?? DEFAULT_H,
@@ -84,6 +87,8 @@ export function createWindow(closeToTray: CloseToTraySetting): BrowserWindow {
     minWidth: MIN_W,
     minHeight: MIN_H,
     show: false,
+    // Match the app theme before the renderer's first paint (avoids a white flash on dark startup).
+    backgroundColor: resolveWindowBackgroundColor(configStore.get('theme'), systemPrefersDark),
     autoHideMenuBar: true,
     frame: !useFrameless,
     ...(isMac && useFrameless
@@ -93,7 +98,11 @@ export function createWindow(closeToTray: CloseToTraySetting): BrowserWindow {
     icon: resolveAppIcon(),
     webPreferences: {
       preload: resolvePreloadEntry('index.cjs'),
-      additionalArguments: [customThemeRendererArgument(), ...(isE2eTestMode() ? ['--pi-e2e'] : [])],
+      additionalArguments: [
+        customThemeRendererArgument(),
+        systemDarkRendererArgument(systemPrefersDark),
+        ...(isE2eTestMode() ? ['--pi-e2e'] : []),
+      ],
       sandbox: readRendererSandboxEnabled(),
       contextIsolation: true,
       nodeIntegration: false,

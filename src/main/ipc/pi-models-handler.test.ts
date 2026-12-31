@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (request: Record<string, unknown>) => Promise<unknown>>(),
   readModelsConfig: vi.fn(),
+  readModelsConfigRaw: vi.fn(),
+  testModel: vi.fn(),
   writeModelsConfig: vi.fn(),
   reloadModels: vi.fn(),
   sendEvent: vi.fn(),
@@ -60,7 +62,7 @@ vi.mock('./registry', () => ({
 
 vi.mock('../pi-models-json', () => ({
   readModelsConfig: mocks.readModelsConfig,
-  readModelsConfigRaw: vi.fn(() => ({ path: 'active-agent/models.json', config: { providers: {} } })),
+  readModelsConfigRaw: mocks.readModelsConfigRaw,
   writeModelsConfig: mocks.writeModelsConfig,
   fetchRemoteModelIds: vi.fn(),
 }))
@@ -121,7 +123,7 @@ vi.mock('../sdk-manager', () => ({
 vi.mock('./sdk-session', () => ({ probeSelectedSdk: mocks.probe }))
 vi.mock('../sdk-selection-transaction', () => ({ confirmSdkSelection: mocks.confirmSdkSelection }))
 vi.mock('../session-preview-process', () => ({
-  sessionPreviewProcess: { stop: mocks.stopPreview },
+  sessionPreviewProcess: { stop: mocks.stopPreview, testModel: mocks.testModel },
 }))
 vi.mock('../wsl/runtime-config', () => ({
   getAgentRuntimeConfig: mocks.runtime,
@@ -161,6 +163,8 @@ beforeEach(() => {
   mocks.spawn.mockReset()
   mocks.userData = ''
   mocks.readModelsConfig.mockReset()
+  mocks.readModelsConfigRaw.mockReset().mockReturnValue({ path: 'active-agent/models.json', config: { providers: {} } })
+  mocks.testModel.mockReset()
   mocks.writeModelsConfig.mockReset()
   mocks.reloadModels.mockReset()
   mocks.sendEvent.mockReset()
@@ -194,6 +198,33 @@ beforeEach(() => {
 })
 
 describe('pi.models IPC handlers', () => {
+  it('tests a configured model connectivity through the preview process', async () => {
+    mocks.readModelsConfigRaw.mockReturnValue({ path: 'active-agent/models.json', config })
+    mocks.testModel.mockResolvedValue({ ok: true, latencyMs: 12, status: 200, responseText: 'OK' })
+
+    const response = await mocks.handlers.get('ipc:pi.models.test')!({
+      providerKey: 'custom',
+      modelId: 'model-a',
+    })
+
+    expect(response).toEqual({ ok: true, latencyMs: 12, status: 200, responseText: 'OK' })
+    expect(mocks.testModel).toHaveBeenCalledWith({
+      providerKey: 'custom',
+      provider: config.providers.custom,
+      model: config.providers.custom.models[0],
+      agentDir: expect.any(String),
+    })
+  })
+
+  it('rejects a connectivity test for an unknown provider or model', async () => {
+    mocks.readModelsConfigRaw.mockReturnValue({ path: 'active-agent/models.json', config })
+    await expect(mocks.handlers.get('ipc:pi.models.test')!({
+      providerKey: 'missing',
+      modelId: 'model-a',
+    })).resolves.toEqual({ ok: false, error: 'Provider not found: missing' })
+    expect(mocks.testModel).not.toHaveBeenCalled()
+  })
+
   it('returns the install-npm hint before registry lookup or npm download when npm is missing', async () => {
     mocks.readNpmStatus.mockReturnValue({ installed: false, version: null, managed: false })
     const response = await mocks.handlers.get('ipc:sdk.install')!({ version: '0.83.0' })

@@ -1294,7 +1294,12 @@
     "addProviderTypeLabel": "Provider type",
     "refreshModelsBtn": "Refresh model list",
     "modelId": "Model ID",
-    "renameModelNeedBaseUrl": "Fetch the provider model list first before renaming this model ID"
+    "renameModelNeedBaseUrl": "Fetch the provider model list first before renaming this model ID",
+    "testConnectivity": "Test connectivity",
+    "testing": "Testing…",
+    "testingModel": "Testing model connectivity…",
+    "testConnected": "Connected",
+    "testFailed": "Connection failed"
   },
   "prompts": {
     "title": "Prompts & Context",

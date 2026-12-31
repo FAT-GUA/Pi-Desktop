@@ -4,6 +4,24 @@
 
 ## [Unreleased]
 
+## [0.0.9] — 2026-12-31
+
+### 外观与启动
+
+- **暗色启动首帧**：修复系统为暗色模式时启动 Pi 会先闪白再转暗的问题。主进程在创建窗口前同步读取系统明暗设置，窗口背景直接使用暗色底色；首屏主题脚本优先使用主进程传入的系统明暗值，不再依赖尚未就绪的 `prefers-color-scheme`。
+- **生产环境主题脚本**：修复生产版 CSP 拦截 `index.html` 内联脚本导致首屏主题与启动动画脚本从未执行的问题，按脚本哈希精确放行。
+- 浅色模式启动保持白色，行为不变。
+
+### 模型
+
+- **模型连通性测试**：设置 → 模型 → 已添加的供应商 → 展开模型，新增「测试连通性」按钮。通过当前 SDK 的 `ModelRuntime` 发送一次极小请求，验证 baseUrl、API 类型、请求头与鉴权配置，并显示延迟、HTTP 状态与返回文本；失败时显示脱敏后的错误原因。测试在主进程外的 preview 进程执行，兼容 WSL 模式，不阻塞界面。
+
+### English
+
+- **Dark startup without white flash**: on a dark system theme the Pi window is created with the dark background immediately; the first-paint theme script now prefers the system dark value passed from the main process instead of the not-yet-ready `prefers-color-scheme`.
+- **Production CSP for inline scripts**: allow the two inline scripts in `index.html` (theme bootstrap and boot-splash pixel grid) by exact SHA-256 hashes, so they actually run in production builds.
+- **Model connectivity test**: in Settings → Models → added provider → expanded model, a new "Test connectivity" button sends a tiny request through the SDK `ModelRuntime` to verify baseUrl, API type, headers and auth, showing latency, HTTP status and response text, or a redacted error. It runs in the preview process (also under WSL) so the UI never blocks.
+
 ## [0.0.8] — 2026-12-30
 
 ### 模型与供应商

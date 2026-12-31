@@ -9,6 +9,7 @@ import { workerManager } from '../../worker-manager'
 import { configStore } from '../../config-store'
 import { readPiInfo, readResourceList } from '../../pi-info'
 import { readModelsConfig, readModelsConfigRaw, writeModelsConfig, fetchRemoteModelIds } from '../../pi-models-json'
+import { buildModelConnectivityProbe } from '../../model-connectivity'
 import { getUpstreamModelCatalog } from '../../models-dev-catalog'
 import { remoteTap } from '../../remote/tap'
 import { clearGlobalSdkPathCache, readSdkSelection } from '../../sdk-loader'
@@ -241,6 +242,23 @@ export function registerPiSdkHandlers(): void {
   registerHandler('ipc:pi.models.catalog', async (req) =>
     getUpstreamModelCatalog({ force: req?.force === true }),
   )
+
+  registerHandler('ipc:pi.models.test', async (req) => {
+    const providerKey = String(req?.providerKey || '').trim()
+    const modelId = String(req?.modelId || '').trim()
+    if (!providerKey || !modelId) return { ok: false, error: 'providerKey and modelId are required' }
+    const { config } = readModelsConfigRaw()
+    const probe = buildModelConnectivityProbe(config, providerKey, modelId)
+    if ('error' in probe) return { ok: false, error: probe.error }
+    // Run in the preview utility process (native or WSL): the SDK import and the
+    // provider request stay off the main thread, matching model.list.
+    return sessionPreviewProcess.testModel({
+      providerKey,
+      provider: probe.provider,
+      model: probe.model,
+      agentDir: resolveActiveAgentDir(),
+    })
+  })
 
   registerHandler('ipc:sdk.status', async (req) => {
     const refresh = req?.refresh === true

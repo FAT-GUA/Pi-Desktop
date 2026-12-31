@@ -19,6 +19,7 @@ import { queryUsageLogs, refreshUsageAsync, summarizeUsage } from '../main/usage
 import { readUsageRequestDetailFromFile } from '../main/usage-request-detail'
 import type { UsageLogSortField, UsageStopStatus } from '@shared/usage-summary'
 import { runPackageOp, withNpmCommand, type PackageOpRequest } from './package-ops'
+import { testModelConnectivity, type ModelConnectivityRequest } from '../main/model-connectivity'
 
 if (!process.parentPort) throw new Error('preview worker requires parentPort')
 
@@ -37,6 +38,7 @@ type PreviewRequest = {
     | 'extensions.probe'
     | 'packages.op'
     | 'model.list'
+    | 'model.test'
     | 'context.preview'
     | 'warm'
     | 'system.prompt'
@@ -116,6 +118,11 @@ process.parentPort.on('message', async (event: { data?: PreviewRequest } | Previ
         managedBy: m.managedBy,
         auth: m.auth ? JSON.parse(JSON.stringify(m.auth)) : undefined,
       }))
+    } else if (message.type === 'model.test') {
+      const sdk = message.activeSdkPath
+        ? await import(pathToFileURL(message.activeSdkPath).href)
+        : await import('@earendil-works/pi-coding-agent')
+      result = await testModelConnectivity(sdk, message.payload as unknown as ModelConnectivityRequest)
     } else if (message.type === 'context.preview') {
       const sdk = message.activeSdkPath
         ? await import(pathToFileURL(message.activeSdkPath).href)

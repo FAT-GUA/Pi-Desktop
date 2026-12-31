@@ -155,6 +155,7 @@ export class SessionPreviewProcess {
       | 'extensions.install'
       | 'packages.op'
       | 'model.list'
+      | 'model.test'
       | 'context.preview'
       | 'warm'
       | 'system.prompt'
@@ -349,6 +350,11 @@ export class SessionPreviewProcess {
 
   listModels(scope: 'available' | 'catalog', agentDir: string): Promise<ModelEntry[]> {
     return this.request('model.list', { scope, agentDir })
+  }
+
+  testModel(payload: Record<string, unknown>): Promise<unknown> {
+    // Host mode runs in the local utility process; WSL mode goes through the distro runner.
+    return this.request('model.test', payload, { timeoutMs: 90_000 })
   }
 
   getContextPreview(sessionFile: string, leafId: string | null | undefined): Promise<SessionContextPreview> {

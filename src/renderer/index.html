@@ -12,8 +12,11 @@
         try {
           var raw = localStorage.getItem('pi-desktop-ui');
           var theme = raw ? (JSON.parse(raw).state || {}).theme : null;
+          var systemDark = window.piDesktop && typeof window.piDesktop.systemPrefersDark === 'boolean'
+            ? window.piDesktop.systemPrefersDark
+            : window.matchMedia('(prefers-color-scheme: dark)').matches;
           var isDark = theme === 'dark'
-            || (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            || (theme !== 'light' && systemDark);
           if (isDark) document.documentElement.classList.add('dark');
           var customThemeDisabled = window.piDesktop
             && window.piDesktop.customThemeDisabled === true;

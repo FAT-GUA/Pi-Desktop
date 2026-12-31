@@ -297,6 +297,35 @@ describe('Model autocomplete & two-tier entry editor', () => {
     expect(screen.getByLabelText('maxTokens')).toHaveValue('42')
   })
 
+  it('tests connectivity from the expanded model editor and shows latency/status', async () => {
+    vi.mocked(ipcClient.invoke).mockResolvedValueOnce({
+      ok: true,
+      latencyMs: 123,
+      status: 200,
+      responseText: 'OK',
+    })
+    render(
+      <ModelEntryEditor
+        providerKey="relay"
+        model={{ id: 'claude-sonnet-4-5' }}
+        expanded
+        onToggleExpand={vi.fn()}
+        onChange={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByTestId('model-test-btn-claude-sonnet-4-5'))
+
+    expect(await screen.findByText(/models\.testConnected/)).toBeInTheDocument()
+    expect(screen.getByText(/123ms/)).toBeInTheDocument()
+    expect(screen.getByText(/HTTP 200/)).toBeInTheDocument()
+    expect(ipcClient.invoke).toHaveBeenCalledWith('pi.models.test', {
+      providerKey: 'relay',
+      modelId: 'claude-sonnet-4-5',
+    })
+  })
+
   it('keeps core fields concise while preserving all advanced settings inside collapsible drawer', () => {
     render(
       <ModelEntryEditor

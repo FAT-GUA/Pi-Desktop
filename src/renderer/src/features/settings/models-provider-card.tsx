@@ -368,6 +368,7 @@ export function ModelsProviderCard({
                     return (
                       <div key={`${pid}-${modelIndex}`} className={rowExpanded ? undefined : 'settings-virtual-row settings-virtual-row-sm'}>
                         <ModelEntryEditor
+                          providerKey={pid}
                           model={m}
                           expanded={rowExpanded}
                           matchedSpec={matchedSpec}

@@ -1295,7 +1295,12 @@
     "addProviderTypeLabel": "Способ добавления",
     "refreshModelsBtn": "Обновить список моделей",
     "modelId": "ID модели",
-    "renameModelNeedBaseUrl": "Сначала загрузите список моделей провайдера, чтобы изменить ID модели"
+    "renameModelNeedBaseUrl": "Сначала загрузите список моделей провайдера, чтобы изменить ID модели",
+    "testConnectivity": "Проверить соединение",
+    "testing": "Проверка…",
+    "testingModel": "Проверка соединения с моделью…",
+    "testConnected": "Подключено",
+    "testFailed": "Ошибка подключения"
   },
   "prompts": {
     "title": "Промпты и контекст",

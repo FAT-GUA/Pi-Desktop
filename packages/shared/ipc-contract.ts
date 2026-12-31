@@ -217,6 +217,18 @@ export interface PiModelsFetchResponse {
   error?: string
 }
 
+export interface PiModelsTestRequest {
+  providerKey: string
+  modelId: string
+}
+export interface PiModelsTestResponse {
+  ok: boolean
+  latencyMs?: number
+  status?: number
+  responseText?: string
+  error?: string
+}
+
 // ── ThinkingLevel ──
 export type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export interface ThinkingLevelSetRequest {
@@ -421,6 +433,7 @@ export interface IpcMethodMap {
   'pi.models.get': { request: PiModelsGetRequest; response: PiModelsGetResponse }
   'pi.models.set': { request: PiModelsSetRequest; response: PiModelsSetResponse }
   'pi.models.fetch': { request: PiModelsFetchRequest; response: PiModelsFetchResponse }
+  'pi.models.test': { request: PiModelsTestRequest; response: PiModelsTestResponse }
   'pi.models.catalog': { request: { force?: boolean }; response: UpstreamCatalogSnapshot }
   'thinkingLevel.set': { request: ThinkingLevelSetRequest; response: ThinkingLevelSetResponse }
   'commands.list': { request: CommandsListRequest; response: CommandsListResponse }

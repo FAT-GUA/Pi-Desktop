@@ -100,7 +100,9 @@ app.whenReady().then(() => {
         responseHeaders: {
           ...details.responseHeaders,
           'Content-Security-Policy': [
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://pbs.twimg.com; media-src 'self' blob:; connect-src 'self' https://api.github.com; font-src 'self' data:"
+            // Hashes below cover the two inline scripts in src/renderer/index.html (theme bootstrap
+            // and boot-splash pixel grid). Keep them in sync when editing those inline scripts.
+            "default-src 'self'; script-src 'self' 'sha256-UF+/flHdxclk+mnTNLA5BZBRJo9E+ZwfDHuWfgR7bFk=' 'sha256-EeCJnPixh2SPEg+QdhrJS7BbMVn0k42uDIgcRCYgFhk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://pbs.twimg.com; media-src 'self' blob:; connect-src 'self' https://api.github.com; font-src 'self' data:"
           ]
         }
       })

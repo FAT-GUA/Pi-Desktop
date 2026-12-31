@@ -1292,7 +1292,12 @@
     "addProviderTypeLabel": "添加方式",
     "refreshModelsBtn": "刷新模型列表",
     "modelId": "模型 ID",
-    "renameModelNeedBaseUrl": "请先点击「拉取模型」获取供应商地址后再修改该模型 ID"
+    "renameModelNeedBaseUrl": "请先点击「拉取模型」获取供应商地址后再修改该模型 ID",
+    "testConnectivity": "测试连通性",
+    "testing": "测试中…",
+    "testingModel": "正在测试模型连通性…",
+    "testConnected": "已连通",
+    "testFailed": "连接失败"
   },
   "prompts": {
     "title": "提示词与上下文",

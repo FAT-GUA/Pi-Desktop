@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AppEvent } from '@shared/app-events'
 import { CUSTOM_THEME_DISABLED_RENDERER_ARGUMENT } from '@shared/custom-theme'
+import { systemDarkFromRendererArgv } from '@shared/window-theme'
 import { isAllowedIpcChannel } from '@shared/ipc-channels'
 
 const EVENTS_CHANNEL = 'ipc:events'
@@ -12,6 +13,7 @@ const APP_UPDATE_DOWNLOAD_PROGRESS_CHANNEL = 'ipc:app-update-download-progress'
 
 const api = {
   customThemeDisabled: process.argv.includes(CUSTOM_THEME_DISABLED_RENDERER_ARGUMENT),
+  systemPrefersDark: systemDarkFromRendererArgv(process.argv),
   /** Playwright smoke runs only (PI_E2E): lets tests reach renderer state for visual checks. */
   e2e: process.argv.includes('--pi-e2e'),
   platform: process.platform,

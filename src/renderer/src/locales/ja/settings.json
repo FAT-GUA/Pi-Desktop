@@ -1293,7 +1293,12 @@
     "addProviderTypeLabel": "追加方法",
     "refreshModelsBtn": "モデル一覧を更新",
     "modelId": "モデル ID",
-    "renameModelNeedBaseUrl": "このモデル ID を変更する前に「モデル一覧を取得」を実行してください"
+    "renameModelNeedBaseUrl": "このモデル ID を変更する前に「モデル一覧を取得」を実行してください",
+    "testConnectivity": "接続をテスト",
+    "testing": "テスト中…",
+    "testingModel": "モデルの接続をテストしています…",
+    "testConnected": "接続済み",
+    "testFailed": "接続に失敗しました"
   },
   "prompts": {
     "title": "プロンプトとコンテキスト",
