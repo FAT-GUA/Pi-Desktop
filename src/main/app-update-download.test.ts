@@ -64,7 +64,7 @@ const url = 'https://example.test/pi-desktop-update.exe'
 const fileName = 'pi-desktop-update-test.exe'
 const rpmUrl = 'https://example.test/Pi-Desktop-0.0.7-x86_64.rpm'
 const rpmFileName = 'Pi-Desktop-0.0.7-x86_64.rpm'
-const rpmExecPath = '/opt/pi-desktop-humanities/pi-desktop-humanities'
+const rpmExecPath = '/opt/Pi/pi-desktop-humanities'
 
 const originalPlatform = process.platform
 
@@ -224,6 +224,18 @@ describe('downloadAndLaunchUpdate network wiring', () => {
     expect(result.ok).toBe(true)
     expect(electron.openPath).toHaveBeenCalledWith(result.path)
     expect(childProcess.spawn).not.toHaveBeenCalled()
+  })
+
+  it('makes a downloaded AppImage executable before opening it', async () => {
+    electron.fetch.mockResolvedValue(response('appimage-bytes'))
+
+    const result = await downloadAndLaunchUpdate({ url: 'https://example.test/Pi.AppImage', fileName: 'Pi-Desktop-0.1.4-x86_64.AppImage' })
+
+    expect(result.ok).toBe(true)
+    expect(electron.openPath).toHaveBeenCalledWith(result.path)
+    const { stat } = await import('node:fs/promises')
+    const mode = (await stat(result.path!)).mode
+    expect(mode & 0o111).not.toBe(0)
   })
 })
 

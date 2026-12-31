@@ -25,6 +25,7 @@ vi.mock('./config-store', () => ({
 import {
   checkGitHubReleaseUpdate,
   classifyAssetName,
+  detectLinuxInstallFormat,
   pickDownloadAsset,
 } from './github-release-check'
 
@@ -72,7 +73,12 @@ describe('pickDownloadAsset architecture (#97)', () => {
 
   it('should_keep_windows_and_linux_x64_choices', () => {
     expect(pickDownloadAsset(release, 'win32', 'x64')?.name).toBe('pi.Desktop-Setup-0.5.8-x64.exe')
-    expect(pickDownloadAsset(release, 'linux', 'x64')?.name).toBe('pi.Desktop-0.5.8-x86_64.AppImage')
+    expect(pickDownloadAsset(release, 'linux', 'x64', 'appimage')?.name).toBe(
+      'pi.Desktop-0.5.8-x86_64.AppImage',
+    )
+    expect(pickDownloadAsset(release, 'linux', 'x64', 'rpm')?.name).toBe(
+      'pi.Desktop-0.5.8-x86_64.AppImage',
+    )
   })
 
   it('should_accept_assets_without_architecture_label', () => {
@@ -85,14 +91,17 @@ describe('pickDownloadAsset architecture (#97)', () => {
     expect(pickDownloadAsset([asset('pi.Desktop-0.5.8-arm64.dmg')], 'darwin', 'x64')).toBeNull()
   })
 
-  it('should_keep_appimage_and_deb_ahead_of_rpm_on_linux', () => {
+  it('should_pick_the_installed_linux_package_format_first', () => {
     const linuxAssets = [
       asset('Pi-Desktop-0.5.8-x86_64.rpm'),
       asset('Pi-Desktop-0.5.8-amd64.deb'),
       asset('Pi-Desktop-0.5.8-x86_64.AppImage'),
     ]
-    expect(pickDownloadAsset(linuxAssets, 'linux', 'x64')?.kind).toBe('appimage')
-    expect(pickDownloadAsset(linuxAssets.slice(0, 2), 'linux', 'x64')?.kind).toBe('deb')
+    expect(pickDownloadAsset(linuxAssets, 'linux', 'x64', 'rpm')?.kind).toBe('rpm')
+    expect(pickDownloadAsset(linuxAssets, 'linux', 'x64', 'deb')?.kind).toBe('deb')
+    expect(pickDownloadAsset(linuxAssets, 'linux', 'x64', 'appimage')?.kind).toBe('appimage')
+    // Unknown/unspecified install format keeps the AppImage-first fallback.
+    expect(pickDownloadAsset(linuxAssets, 'linux', 'x64', null)?.kind).toBe('appimage')
   })
 
   it('should_pick_rpm_on_linux_when_only_rpm_is_published', () => {
@@ -123,6 +132,58 @@ describe('pickDownloadAsset architecture (#97)', () => {
     const rpmOnly = [asset('Pi-Desktop-0.5.8-x86_64.rpm')]
     expect(pickDownloadAsset(rpmOnly, 'win32', 'x64')).toBeNull()
     expect(pickDownloadAsset(rpmOnly, 'darwin', 'x64')).toBeNull()
+  })
+})
+
+describe('detectLinuxInstallFormat', () => {
+  it('detects AppImage from APPIMAGE env or executable name', () => {
+    expect(
+      detectLinuxInstallFormat({
+        platform: 'linux',
+        env: { APPIMAGE: '/home/u/Pi.AppImage' },
+        execPath: '/tmp/.mount_Pi/pi-desktop-humanities',
+        exists: () => false,
+      }),
+    ).toBe('appimage')
+    expect(
+      detectLinuxInstallFormat({
+        platform: 'linux',
+        env: {},
+        execPath: '/home/u/Pi-Desktop-0.1.4-x86_64.AppImage',
+        exists: () => false,
+      }),
+    ).toBe('appimage')
+  })
+
+  it('prefers RPM on RPM-based systems installed under /opt', () => {
+    expect(
+      detectLinuxInstallFormat({
+        platform: 'linux',
+        env: {},
+        execPath: '/opt/Pi/pi-desktop-humanities',
+        exists: (path) => path === '/usr/bin/dnf',
+      }),
+    ).toBe('rpm')
+    expect(
+      detectLinuxInstallFormat({
+        platform: 'linux',
+        env: {},
+        execPath: '/opt/Pi/pi-desktop-humanities',
+        exists: (path) => path === '/usr/bin/rpm',
+      }),
+    ).toBe('rpm')
+  })
+
+  it('detects deb on Debian systems and skips detection on non-Linux', () => {
+    expect(
+      detectLinuxInstallFormat({
+        platform: 'linux',
+        env: {},
+        execPath: '/opt/Pi/pi-desktop-humanities',
+        exists: (path) => path === '/var/lib/dpkg/status',
+      }),
+    ).toBe('deb')
+    expect(detectLinuxInstallFormat({ platform: 'win32', env: {}, execPath: 'C:/Pi.exe' })).toBeNull()
   })
 })
 

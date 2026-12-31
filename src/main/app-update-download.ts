@@ -1,7 +1,7 @@
 import { app, net, shell } from 'electron'
 import { spawn } from 'node:child_process'
 import { createWriteStream, existsSync } from 'node:fs'
-import { mkdir, unlink } from 'node:fs/promises'
+import { chmod, mkdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
@@ -15,8 +15,11 @@ export const APP_UPDATE_DOWNLOAD_PROGRESS_CHANNEL = 'ipc:app-update-download-pro
 
 const PKEXEC_PATH = '/usr/bin/pkexec'
 const DNF_PATH = '/usr/bin/dnf'
-/** Installed RPM entry point; differs from the dev/user-version binary. */
-const RPM_APP_EXEC_PATH = '/opt/pi-desktop-humanities/pi-desktop-humanities'
+/** Installed RPM entry points, current and legacy; differs from the dev/AppImage binary. */
+const RPM_APP_EXEC_PATHS = [
+  '/opt/Pi/pi-desktop-humanities',
+  '/opt/pi-desktop-humanities/pi-desktop-humanities',
+]
 const STDERR_TAIL_LIMIT = 300
 const APP_UPDATE_RELAUNCH_DELAY_MS = 200
 
@@ -121,11 +124,12 @@ function installRpmUpdate(dest: string): Promise<InstallResult> {
 function scheduleAppRelaunch(): void {
   setTimeout(() => {
     try {
-      if (existsSync(RPM_APP_EXEC_PATH)) {
-        log.info('[Updater] relaunching installed rpm:', RPM_APP_EXEC_PATH)
-        app.relaunch({ execPath: RPM_APP_EXEC_PATH, args: process.argv.slice(1) })
+      const execPath = RPM_APP_EXEC_PATHS.find((candidate) => existsSync(candidate))
+      if (execPath) {
+        log.info('[Updater] relaunching installed rpm:', execPath)
+        app.relaunch({ execPath, args: process.argv.slice(1) })
       } else {
-        log.warn('[Updater] installed rpm binary missing, relaunching current executable:', RPM_APP_EXEC_PATH)
+        log.warn('[Updater] installed rpm binary missing, relaunching current executable')
         app.relaunch()
       }
       allowQuitForAppUpdate()
@@ -226,6 +230,10 @@ export async function downloadAndLaunchUpdate(opts: {
 
     sendProgress({ phase: 'launching', ...completeProgress })
 
+    if (fileName.toLowerCase().endsWith('.appimage')) {
+      // Downloaded files are not executable by default; xdg-open needs +x to launch an AppImage.
+      await chmod(dest, 0o755)
+    }
     const openError = await shell.openPath(dest)
     if (openError) {
       throw new Error(openError)

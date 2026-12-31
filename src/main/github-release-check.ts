@@ -1,4 +1,5 @@
 import { app, net } from 'electron'
+import { existsSync } from 'node:fs'
 import log from 'electron-log'
 import type { AppUpdateAsset, AppUpdateAssetKind } from '@shared/app-update'
 import { fetchLatestGitHubRelease, type GhAsset } from './github-release-fetch'
@@ -130,10 +131,35 @@ export function assetArch(name: string): string | null {
  * Assets labelled for another architecture are never offered: installing them
  * leaves an app that cannot launch (#97, Intel Mac got the arm64 dmg).
  */
+export type LinuxInstallFormat = 'rpm' | 'deb' | 'appimage' | null
+
+/**
+ * Detect how this Linux app was installed so updates download the matching package.
+ * An AppImage identifies itself via APPIMAGE / .AppImage execPath; otherwise distinguish
+ * RPM/Debian installs by the system package manager.
+ */
+export function detectLinuxInstallFormat(input?: {
+  platform?: NodeJS.Platform
+  env?: NodeJS.ProcessEnv
+  execPath?: string
+  exists?: (path: string) => boolean
+}): LinuxInstallFormat {
+  const platform = input?.platform ?? process.platform
+  if (platform !== 'linux') return null
+  const env = input?.env ?? process.env
+  const execPath = input?.execPath ?? process.execPath
+  const exists = input?.exists ?? existsSync
+  if (env.APPIMAGE || /\.appimage$/i.test(execPath)) return 'appimage'
+  if (exists('/var/lib/rpm') || exists('/usr/bin/dnf') || exists('/usr/bin/rpm')) return 'rpm'
+  if (exists('/var/lib/dpkg/status') || exists('/usr/bin/dpkg')) return 'deb'
+  return null
+}
+
 export function pickDownloadAsset(
   allAssets: AppUpdateAsset[],
   platform: NodeJS.Platform = process.platform,
   arch: string = process.arch,
+  linuxFormat: LinuxInstallFormat = platform === 'linux' ? detectLinuxInstallFormat() : null,
 ): AppUpdateAsset | null {
   const assets = allAssets
     .filter((asset) => {
@@ -148,7 +174,11 @@ export function pickDownloadAsset(
       ? ['setup', 'portable']
       : platform === 'darwin'
         ? ['dmg', 'zip']
-        : ['appimage', 'deb', 'rpm']
+        : linuxFormat === 'rpm'
+          ? ['rpm', 'appimage', 'deb']
+          : linuxFormat === 'deb'
+            ? ['deb', 'appimage', 'rpm']
+            : ['appimage', 'deb', 'rpm']
 
   for (const kind of preference) {
     const match = assets.find((asset) => asset.kind === kind)
@@ -165,12 +195,12 @@ export function pickDownloadAsset(
       null
     )
   }
-  return (
-    assets.find((asset) => asset.name.toLowerCase().endsWith('.appimage')) ||
-    assets.find((asset) => asset.name.toLowerCase().endsWith('.deb')) ||
-    assets.find((asset) => asset.name.toLowerCase().endsWith('.rpm')) ||
-    null
-  )
+  for (const kind of preference) {
+    const ext = kind === 'appimage' ? '.appimage' : `.${kind}`
+    const match = assets.find((asset) => asset.name.toLowerCase().endsWith(ext))
+    if (match) return match
+  }
+  return null
 }
 
 function mapAssets(raw: GhAsset[] | undefined): AppUpdateAsset[] {

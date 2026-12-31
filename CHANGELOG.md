@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+## [0.1.5] — 2026-12-31
+
+### 修复
+
+- **Linux 应用内更新选错安装包**：检测当前安装形态（AppImage / RPM / deb），RPM 安装时优先下载并安装 `.rpm`，不再优先下载 AppImage 导致下载完成后没有后续。
+- **RPM 更新重启路径**：同步修正 RPM 安装后的重启入口为 `/opt/Pi/pi-desktop-humanities`（保留旧路径兼容），并让下载的 AppImage 在启动前补齐可执行权限。
+
+### English
+
+- **Linux in-app updater picked the wrong package**: detect the installed format (AppImage / RPM / deb) so RPM installs download and install the `.rpm` instead of an AppImage, which left downloads without install/restart prompts.
+- **RPM update relaunch path**: relaunch the current `/opt/Pi/pi-desktop-humanities` binary (keeping legacy path fallback) and mark downloaded AppImages executable before opening them.
 ## [0.1.4] — 2026-12-31
 
 ### 修复
