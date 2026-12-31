@@ -154,6 +154,17 @@ describe('Timeline first-open animation plays once', () => {
     expect(column()?.classList.contains(FADE_CLASS)).toBe(true)
   })
 
+  it('renders assistant markdown on the first frame instead of raw markdown fallback', () => {
+    const items = [
+      { id: 'm-u', type: 'user-message', text: 'question', timestamp: 0, sessionEntryId: 'm-e1' },
+      { id: 'm-a', type: 'assistant-message', text: '**bold** and `code`', timestamp: 1, sessionEntryId: 'm-e2' },
+    ] as TimelineItem[]
+    useUIStore.setState(sessionState('/tmp/proj/markdown.jsonl', items))
+    const { container } = render(<Timeline />)
+    expect(container.querySelector('strong')?.textContent).toBe('bold')
+    expect(container.textContent).not.toContain('**bold**')
+  })
+
   it('content fade-in is opacity-only and disabled for reduced motion', () => {
     const keyframes = globalsCss.match(/@keyframes timeline-content-fade-in\s*\{([\s\S]*?)\n  \}/)?.[1] ?? ''
     expect(keyframes).toContain('opacity: 0')

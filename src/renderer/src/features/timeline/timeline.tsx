@@ -8,7 +8,7 @@ import {
   CornerDownLeft, AlertCircle,
   Copy, Pencil, Undo2, GitFork,
 } from '@renderer/components/icons'
-import { lazy, Suspense, useState, memo, useRef, useEffect, useLayoutEffect, useCallback, useMemo, Fragment, type MouseEvent as ReactMouseEvent } from 'react'
+import { useState, memo, useRef, useEffect, useLayoutEffect, useCallback, useMemo, Fragment, type MouseEvent as ReactMouseEvent } from 'react'
 import { SessionOpenLoadingView } from './session-open-loading'
 import { ThinkingChainBlock } from './thinking-chain-block'
 import { ReplyPlaceholder } from './reply-placeholder'
@@ -83,7 +83,7 @@ import { isSessionPreviewComposeLocked } from '@renderer/lib/session-worker-sync
 import { UserMessageBubble } from './user-message-content'
 import { TimelineSelectionToolbar } from './timeline-selection-toolbar'
 
-const MarkdownView = lazy(() => import('./markdown-view'))
+import MarkdownView from './markdown-view'
 
 /** Opacity-only entry fade applied on the content column's first rendered frame. */
 export const TIMELINE_CONTENT_ENTER_MS = 80
@@ -114,11 +114,7 @@ const SmoothAssistantMarkdown = memo(function SmoothAssistantMarkdown({
 }) {
   const reduced = usePrefersReducedMotion()
   const displayText = useSmoothText(text, streaming, !reduced)
-  return (
-    <Suspense fallback={<p className="whitespace-pre-wrap break-words">{displayText}</p>}>
-      <MarkdownView streaming={streaming}>{displayText}</MarkdownView>
-    </Suspense>
-  )
+  return <MarkdownView streaming={streaming}>{displayText}</MarkdownView>
 })
 
 // Scrolling every ancestor also shifts the entire app frame by a pixel at fractional zoom.

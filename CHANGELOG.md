@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [0.1.4] — 2026-12-31
+
+### 修复
+
+- **旧会话打开时的 Markdown 原始文本闪现**：助手消息的 `MarkdownView` 由懒加载 `React.lazy` + `Suspense` 改为同步导入。此前第一次打开旧会话会先渲染一帧未解析的 Markdown 原文（`**粗体**`、反引号、`-` 列表符号），随后才替换成正式排版；现在首帧直接显示解析后的 Markdown 排版，不再出现布局跳动。
+
+### English
+
+- **Raw Markdown flash when opening old sessions**: import `MarkdownView` eagerly instead of `React.lazy` + `Suspense`. Previously the first frame rendered unparsed Markdown source (`**bold**`, backticks, `-` list markers) before swapping to formatted Markdown; now the very first frame shows the rendered Markdown layout with no layout jump.
 ## [0.1.3] — 2026-12-31
 
 ### 修复
