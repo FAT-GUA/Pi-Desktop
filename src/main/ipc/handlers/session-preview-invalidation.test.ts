@@ -85,8 +85,6 @@ vi.mock('../../sandbox-workspaces', () => ({
   isSandboxWorkspacePath: vi.fn(() => false),
   renameSandboxWorkspace: vi.fn(),
 }))
-vi.mock('../../pi-rewind-read', () => ({ listRewindCheckpoints: vi.fn() }))
-vi.mock('../../session-branch-anchors', () => ({ listMessageAnchorsFromSessionFile: vi.fn() }))
 vi.mock('../../session-file-meta', () => ({ readSessionIdFromFile: vi.fn() }))
 vi.mock('../../session-leaf-override', () => ({
   getSessionLeafOverride: vi.fn(),

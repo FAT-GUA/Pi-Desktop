@@ -18,7 +18,6 @@ import { ipcClient, onGitWorkspaceChanged } from '@renderer/lib/ipc-client'
 import { activateWorkspace } from '@renderer/lib/activate-workspace'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { useDraftWorktreeStore } from '@renderer/stores/draft-worktree-store'
-import { usePanelIntentStore } from '@renderer/stores/panel-intent-store'
 import { BranchStatusTrigger } from '@renderer/features/git/branch-status'
 import { cn } from '@renderer/lib/utils'
 import { ComposerProjectPicker } from './composer-project-picker'
@@ -59,9 +58,6 @@ export function ComposerContextStrip({
   const setFromOrigin = useDraftWorktreeStore((s) => s.setFromOrigin)
   const setExistingWorktreePath = useDraftWorktreeStore((s) => s.setExistingWorktreePath)
   const reset = useDraftWorktreeStore((s) => s.reset)
-
-  const openGitHubPr = usePanelIntentStore((s) => s.openGitHubPr)
-  const openWorktreesPanel = usePanelIntentStore((s) => s.openWorktreesPanel)
 
   const [open, setOpen] = useState(false)
   const [isRepo, setIsRepo] = useState(false)
@@ -272,16 +268,6 @@ export function ComposerContextStrip({
                 <span className="text-[11.5px] font-semibold text-foreground">
                   {t('composer:worktree.title')}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpen(false)
-                    openWorktreesPanel()
-                  }}
-                  className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-[var(--bg-hover)] hover:text-foreground"
-                >
-                  {t('common:worktrees.manageAll')}
-                </button>
               </div>
 
               <div className="flex flex-col gap-1">
@@ -426,31 +412,6 @@ export function ComposerContextStrip({
               <div className="mb-1 px-1 text-[11px] font-medium text-muted-foreground">
                 {t('common:worktrees.quickTitle')}
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false)
-                  openWorktreesPanel({ expandCreate: true })
-                }}
-                className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-foreground transition-colors hover:bg-[var(--bg-hover)]"
-              >
-                <Plus className="h-3.5 w-3.5 text-[var(--brand)]" />
-                <span>{t('common:worktrees.newParallel')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false)
-                  openWorktreesPanel()
-                }}
-                className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] text-foreground-secondary transition-colors hover:bg-[var(--bg-hover)] hover:text-foreground"
-              >
-                <span className="flex items-center gap-2">
-                  <FolderGit2 className="h-3.5 w-3.5 opacity-75" />
-                  <span>{t('common:worktrees.manageAll')}</span>
-                </span>
-                <span className="font-mono text-[11px] text-muted-foreground">{worktrees.length}</span>
-              </button>
               {siblingWorktrees.length > 0 && (
                 <div className="mt-1 border-t border-border/55 pt-1.5">
                   <div className="mb-1 px-1 text-[10.5px] text-muted-foreground">
@@ -489,18 +450,16 @@ export function ComposerContextStrip({
   const branchNode = hasGitContext && showBranch ? (
     <div className="flex shrink-0 items-center gap-1">
       {branchPr && branchMode === 'full' && (
-        <button
-          type="button"
-          onClick={() => openGitHubPr(branchPr.number)}
+        <span
           title={`PR #${branchPr.number}: ${branchPr.title}`}
           className={
             isStatusBar
               ? 'workbench-status-trigger tabular-nums'
               : cn(
-                  'inline-flex h-6 items-center gap-1.5 text-[11.5px] text-foreground-secondary transition-colors',
+                  'inline-flex h-6 items-center gap-1.5 text-[11.5px] text-foreground-secondary',
                   isPill
-                    ? 'rounded-full border border-border/75 bg-background/85 px-2.5 hover:border-border hover:bg-[var(--bg-hover)] hover:text-foreground'
-                    : 'rounded-md border border-transparent px-1.5 hover:bg-[var(--bg-hover)] hover:text-foreground',
+                    ? 'rounded-full border border-border/75 bg-background/85 px-2.5'
+                    : 'rounded-md border border-transparent px-1.5',
                 )
           }
         >
@@ -524,7 +483,7 @@ export function ComposerContextStrip({
           ) : branchPr.checksState === 'pending' ? (
             <Clock className="h-3 w-3 text-sky-500" />
           ) : null}
-        </button>
+        </span>
       )}
       <BranchStatusTrigger
         variant={isStatusBar ? 'statusbar' : 'inline'}

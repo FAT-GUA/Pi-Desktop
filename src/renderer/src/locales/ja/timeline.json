@@ -128,7 +128,6 @@
     "showMoreFiles": "残り {{count}} 件を表示",
     "showFewerFiles": "折りたたむ",
     "filesReviewLink": "{{count}} 個のファイル → 表示",
-    "review": "表示",
     "openFileHint": "{{path}}\nクリックでファイルを表示 · 右クリックでレビュー",
     "verbRead": "{{detail}} を読み取り",
     "skillContext": "スキルのコンテキストを読み込み · {{name}}",

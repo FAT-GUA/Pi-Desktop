@@ -3,8 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight, FileCode2 } from '@renderer/components/icons'
 import { cn } from '@renderer/lib/utils'
 import { useUIStore } from '@renderer/stores/ui-store'
-import { showRightPanelTab } from '@renderer/stores/right-dock-store'
-import { openReviewSessionForPath } from '@renderer/lib/open-workspace-path'
 import { openTimelineFile } from './open-timeline-file'
 import type { TimelineDisplayItem } from './timeline-display-items'
 import {
@@ -16,14 +14,6 @@ import { DiffStatBadge } from './diff-stat-badge'
 
 /** Show this many files before "Show N more" (Cursor-style). */
 const FILES_PREVIEW_LIMIT = 6
-
-function openReviewPanel(path?: string) {
-  if (path) openReviewSessionForPath(path)
-  else {
-    showRightPanelTab('review')
-    window.dispatchEvent(new CustomEvent('pi-desktop:review-scope', { detail: 'session' }))
-  }
-}
 
 function fileExtensionLabel(path: string): string {
   const base = path.split(/[/\\]/).pop() || path
@@ -59,10 +49,6 @@ function FileChangeRow({ file }: { file: TurnFileStat }) {
       type="button"
       className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-[var(--bg-hover)]"
       onClick={() => void openTimelineFile(file.path)}
-      onContextMenu={(event) => {
-        event.preventDefault()
-        openReviewPanel(file.path)
-      }}
       title={t('timeline:activity.openFileHint', { path: file.path })}
     >
       <FileTypeGlyph path={file.path} />
@@ -129,16 +115,6 @@ export const TurnActivityBlock = memo(function TurnActivityBlock({
             {t('timeline:activity.filesChangedTitle', { count: totalFiles })}
           </span>
           <DiffStatBadge additions={summary.additions} deletions={summary.deletions} className="shrink-0" />
-        </button>
-        <button
-          type="button"
-          className={cn(
-            'shrink-0 rounded-md px-1.5 py-0.5 text-[12px] font-medium',
-            'timeline-text-quiet hover:bg-[var(--bg-hover)] hover:opacity-100',
-          )}
-          onClick={() => openReviewPanel(summary.files[0]?.path)}
-        >
-          {t('timeline:activity.review')}
         </button>
       </div>
 

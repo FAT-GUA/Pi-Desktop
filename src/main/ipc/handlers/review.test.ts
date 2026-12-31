@@ -5,8 +5,6 @@ const mocks = vi.hoisted(() => ({
   authorizeProjectCwd: vi.fn(),
   getTrustedWorkspaceRoot: vi.fn(),
   readGitWorkspaceSnapshot: vi.fn(),
-  stageHunks: vi.fn(),
-  unstageHunks: vi.fn(),
 }))
 
 vi.mock('../registry', () => ({
@@ -27,8 +25,6 @@ vi.mock('../../trusted-workspace', () => ({
 }))
 vi.mock('../../git-workspace', () => ({
   readGitWorkspaceSnapshot: (...args: unknown[]) => mocks.readGitWorkspaceSnapshot(...args),
-  stageHunks: (...args: unknown[]) => mocks.stageHunks(...args),
-  unstageHunks: (...args: unknown[]) => mocks.unstageHunks(...args),
 }))
 
 import { registerReviewHandlers } from './review'

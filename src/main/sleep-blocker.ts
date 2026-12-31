@@ -1,6 +1,5 @@
 import { powerSaveBlocker } from 'electron'
 import { configStore } from './config-store'
-import { workerManager } from './worker-manager'
 
 let blockerId: number | null = null
 let sessionBusy = false
@@ -61,8 +60,4 @@ export function _resetSleepBlockerForTests(): void {
   sessionBusy = false
   lastAllowed = null
   blockerId = null
-}
-
-export function _sleepBlockerDepsForTests(): { workerManager: typeof workerManager } {
-  return { workerManager }
 }

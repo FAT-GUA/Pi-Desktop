@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } fr
 import { createSidebarShiftGuard } from '@renderer/lib/sidebar-shift-guard'
 import { removePinnedSession } from '@renderer/lib/pinned-sessions'
 import { cn } from '@renderer/lib/utils'
-import { usePanelIntentStore } from '@renderer/stores/panel-intent-store'
 import { useTranslation } from 'react-i18next'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { Folder, FolderOpen, Plus, Search, X } from '@renderer/components/icons'
@@ -981,24 +980,6 @@ export function ProjectSidebar({
                             >
                               {group.projects.length}
                             </span>
-                          </button>
-                          <button
-                            type="button"
-                            title={t('common:worktrees.newParallel')}
-                            aria-label={t('common:worktrees.newParallel')}
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              if (group.repositoryPath && !workspacePathsEqual(currentWorkspace, group.repositoryPath)) {
-                                void activateWorkspace(group.repositoryPath).then(() => {
-                                  usePanelIntentStore.getState().openWorktreesPanel({ expandCreate: true })
-                                })
-                              } else {
-                                usePanelIntentStore.getState().openWorktreesPanel({ expandCreate: true })
-                              }
-                            }}
-                            className="absolute right-1.5 flex h-6 w-6 items-center justify-center rounded-md text-foreground-secondary opacity-0 transition-opacity hover:bg-foreground/[0.08] hover:text-foreground focus-visible:opacity-100 group-hover/repo-head:opacity-100"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
                           </button>
                         </div>
                         <SidebarAnimatedCollapse open={open}>

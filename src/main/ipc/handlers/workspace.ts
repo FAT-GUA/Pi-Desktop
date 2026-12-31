@@ -106,8 +106,4 @@ export function registerWorkspaceHandlers(): void {
     if (ok) configStore.removeRecentProject(req.path)
     return { ok }
   })
-
-  registerHandler('ipc:workspace.isSandbox', async (req) => {
-    return { sandbox: isSandboxWorkspacePath(req.path || '') }
-  })
 }

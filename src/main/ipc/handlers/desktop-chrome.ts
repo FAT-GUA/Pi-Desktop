@@ -1,4 +1,4 @@
-import { app, dialog } from 'electron'
+import { app } from 'electron'
 import { open, readFile, stat } from 'node:fs/promises'
 import { registerHandler, registerHandlerWithSchema } from '../registry'
 import { z } from 'zod'
@@ -261,85 +261,6 @@ export function registerDesktopChromeHandlers(): void {
   })
 
   registerHandlerWithSchema(
-    'ipc:desktop.gitWorktreesDetail',
-    z.object({ workspaceId: z.string().min(1) }),
-    async ({ workspaceId }) => {
-      const known = [configStore.get('currentProject'), ...(configStore.get('recentProjects') || [])]
-      const cwd = known.find((path) => workspacePathsEqual(path, workspaceId)) || workspaceId
-      const listing = await listGitWorktrees(cwd)
-      if (!listing.ok) return listing
-      const rawHidden = configStore.get('hiddenWorktrees')
-      const hidden = Array.isArray(rawHidden) ? rawHidden : []
-      const visible = hidden.length
-        ? listing.trees.filter((tree) => !hidden.some((h) => workspacePathsEqual(h, tree.path)))
-        : listing.trees
-      const { readBranchStatus } = await import('../../git-branches')
-      const runtimeRows = workerManager.listSessionRuntime()
-      const enriched = await Promise.all(
-        visible.map(async (tree) => {
-          const st = await readBranchStatus(tree.path).catch(() => null)
-          const matchingRuntime = runtimeRows.filter((w) => workspacePathsEqual(w.cwd, tree.path))
-          const runningRows = matchingRuntime.filter((w) => w.running)
-          const dirtyCount = st?.dirty ?? 0
-          const ahead = st?.ahead ?? 0
-          const behind = st?.behind ?? 0
-          const runningSessions = runningRows
-            .filter((w) => w.sessionFile)
-            .map((w) => ({
-              sessionId: '',
-              sessionFile: w.sessionFile || '',
-            }))
-          return {
-            ...tree,
-            dirtyCount,
-            ahead,
-            behind,
-            runningCount: runningRows.length,
-            runningSessions,
-            isCleanIdle: !tree.isMain && runningRows.length === 0 && dirtyCount === 0 && ahead === 0,
-          }
-        }),
-      )
-      return { ...listing, trees: enriched }
-    },
-  )
-
-  registerHandlerWithSchema(
-    'ipc:desktop.launchWorktreeTask',
-    z.object({
-      workspaceId: z.string().min(1),
-      branch: z.string().min(1),
-      baseBranch: z.string().optional(),
-      fromOrigin: z.boolean().optional(),
-      prompt: z.string().min(1),
-    }),
-    async ({ workspaceId, branch, baseBranch, fromOrigin, prompt }) => {
-      const known = [configStore.get('currentProject'), ...(configStore.get('recentProjects') || [])]
-      const cwd = known.find((path) => workspacePathsEqual(path, workspaceId)) || workspaceId
-      const { createGitWorktree } = await import('../../git-worktree-ops')
-      const created = await createGitWorktree(cwd, branch, { baseBranch, fromOrigin })
-      if (!created.ok) return created
-      if (typeof configStore.addRecentProject === 'function') {
-        configStore.addRecentProject(created.path)
-      }
-      const sess = await workerManager.newSessionInBackground(created.path)
-      if (!sess.sessionFile) {
-        return { ok: false, error: 'Failed to create background session in worktree' }
-      }
-      void workerManager.sendPrompt(prompt, sess.sessionFile).catch((err) => {
-        console.error('[worktree-launch] sendPrompt failed:', err)
-      })
-      return {
-        ok: true,
-        path: created.path,
-        branch: created.branch,
-        sessionId: sess.sessionId,
-        sessionFile: sess.sessionFile,
-      }
-    },
-  )
-
-  registerHandlerWithSchema(
     'ipc:desktop.createGitWorktree',
     z.object({
       workspaceId: z.string().min(1),
@@ -391,20 +312,6 @@ export function registerDesktopChromeHandlers(): void {
       }
     },
   )
-
-  registerHandler('ipc:desktop.pairingCode', async () => {
-    const code = Math.random().toString(36).slice(2, 8).toUpperCase()
-    return { ok: true, code, url: `pi-desktop://pair/${code}` }
-  })
-
-  registerHandler('ipc:desktop.crashCopy', async (req) => {
-    return { ok: true, text: String(req.detail || '') }
-  })
-
-  registerHandler('ipc:desktop.pickFolder', async () => {
-    const r = await dialog.showOpenDialog({ properties: ['openDirectory'] })
-    return { ok: !r.canceled, path: r.filePaths[0] }
-  })
 
   registerHandler('ipc:desktop.appName', async () => ({ name: app.getName(), version: app.getVersion() }))
   // Renderer shell has painted: start background warm-up (kept off the first-paint path).

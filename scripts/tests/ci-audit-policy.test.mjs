@@ -6,8 +6,9 @@ import { join } from 'node:path'
 describe('ci-audit policy (F-13)', () => {
   it('fails only on critical, warns on high', () => {
     const src = readFileSync(join(process.cwd(), 'scripts/ci-audit.mjs'), 'utf8')
-    assert.match(src, /critical vulnerabilities present — failing/)
+    assert.match(src, /critical production vulnerabilities present — failing/)
     assert.match(src, /process\.exit\(1\)/)
+    assert.match(src, /npm audit --omit=dev/)
     assert.doesNotMatch(src, /high vulnerabilities present — failing/)
     assert.match(src, /high vulnerabilities present \(non-blocking\)/)
   })

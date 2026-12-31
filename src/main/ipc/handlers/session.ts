@@ -3,9 +3,6 @@ import { mainLabel } from '@shared/main-labels'
 import { getMainUiLanguage } from '@shared/main-language'
 import { workerManager } from '../../worker-manager'
 import { workbenchReferences } from '../../workbench-reference-index'
-import { listRewindCheckpoints } from '../../pi-rewind-read'
-import { listMessageAnchorsFromSessionFile } from '../../session-branch-anchors'
-import { readSessionIdFromFile } from '../../session-file-meta'
 import { resolvePreparedSessionFile } from '../../session-prepare'
 import { clearSessionDisplayName, resolveSessionListTitle } from '../../session-display-names'
 import { editPiSessionMessageOnDisk } from '../../session-edit-message'
@@ -17,7 +14,6 @@ import {
 } from '../../sandbox-workspaces'
 import {
   ensureWorkerSessionBound,
-  getPendingWorkerSessionFile,
   setPendingEphemeralSandboxDraft,
   setPendingWorkerSessionFile,
 } from '../../session-bind-state'
@@ -289,31 +285,6 @@ export function registerSessionHandlers(): void {
     } catch (e: unknown) {
       return { cancelled: true, error: errorMessage(e) }
     }
-  })
-
-  registerHandler('ipc:session.branchAnchors', async (req) => {
-    const file =
-      req.sessionFile ||
-      ((await workerManager.getState().catch(() => null)) as { sessionFile?: string } | null)?.sessionFile
-    if (!file) return { anchors: [] }
-    return { anchors: listMessageAnchorsFromSessionFile(file) }
-  })
-
-  registerHandler('ipc:rewind.checkpoints', async (req) => {
-    const cwd = workerManager.cwd || configStore.get('currentProject') || ''
-    if (!cwd) return { checkpoints: [] }
-    let sessionId = req.sessionId as string | undefined
-    if (!sessionId) {
-      const state = await workerManager.getState().catch(() => null)
-      sessionId = (state as { sessionId?: string } | null)?.sessionId
-    }
-    if (!sessionId && req.sessionFile) sessionId = (await readSessionIdFromFile(req.sessionFile)) || undefined
-    return { checkpoints: (await listRewindCheckpoints(cwd, sessionId || undefined)) ?? [] }
-  })
-
-  registerHandler('ipc:rewind.runCommand', async (req) => {
-    await workerManager.runExtensionCommand(String(req.text || '/rewind').trim())
-    return { ok: true }
   })
 
   registerHandlerWithSchema('ipc:session.getMessages', sessionGetMessagesSchema, async (req) => {
@@ -670,21 +641,6 @@ export function registerSessionHandlers(): void {
       remoteTap.sessionsChanged(authorized.cwd, authorized.sessionFile)
     }
     return r
-  })
-
-  registerHandler('ipc:session.reloadFromDisk', async (req) => {
-    const sessionFile =
-      (req.sessionFile as string | undefined) || getPendingWorkerSessionFile() || undefined
-    if (!sessionFile) return { ok: false, error: 'no session file' }
-    try {
-      const st = await workerManager.getState().catch(() => null)
-      if (workerManager.isRunning && (st as { sessionFile?: string } | null)?.sessionFile === sessionFile) {
-        await workerManager.loadSession(sessionFile)
-      }
-      return { ok: true, sessionFile }
-    } catch (e: unknown) {
-      return { ok: false, error: errorMessage(e) || 'reload failed' }
-    }
   })
 
   registerHandler('ipc:project.removeRecent', async (req) => {

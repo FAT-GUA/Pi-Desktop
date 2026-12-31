@@ -199,18 +199,6 @@ export const shellReadImagePreviewSchema = z.object({
   path: z.string().min(1),
 })
 
-export const reviewMutationSchema = z.object({
-  cwd: z.string().optional(),
-  files: z
-    .array(
-      z.object({
-        path: z.string(),
-        hunkPatches: z.array(z.string()),
-      }),
-    )
-    .optional(),
-})
-
 export const sdkInstallSchema = z.object({
   version: z.string().min(1),
 })

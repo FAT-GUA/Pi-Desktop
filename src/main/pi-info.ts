@@ -1,6 +1,6 @@
 // Pi Info Reader - reads pi configuration for Settings display
 
-import { existsSync, readFileSync, readdirSync, statSync } from 'fs'
+import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { app } from 'electron'
 import { resolveActiveSdk } from './sdk-loader'
@@ -78,38 +78,4 @@ export function readPiInfo(): PiInfo {
   }
 
   return info
-}
-
-export interface ResourceList {
-  skills: { name: string; source: string }[]
-  prompts: { name: string; source: string }[]
-  extensions: { name: string; source: string }[]
-  themes: { name: string; source: string }[]
-  packages: { name: string; source: string }[]
-}
-
-export function readResourceList(cwd: string): ResourceList {
-  const agentDir = resolveActiveAgentDir()
-  const result: ResourceList = { skills: [], prompts: [], extensions: [], themes: [], packages: [] }
-
-  const scan = (dir: string, source: string) => {
-    if (!existsSync(dir)) return []
-    try {
-      return readdirSync(dir)
-        .filter(name => !name.startsWith('.'))
-        .map(name => {
-          const full = join(dir, name)
-          const isDir = statSync(full).isDirectory()
-          return { name: isDir ? name : name.replace(/\.\w+$/, ''), source }
-        })
-    } catch (e) { return [] }
-  }
-
-  result.skills = [...scan(join(cwd, '.pi', 'skills'), 'project'), ...scan(join(agentDir, 'skills'), 'global')]
-  result.prompts = [...scan(join(cwd, '.pi', 'prompts'), 'project'), ...scan(join(agentDir, 'prompts'), 'global')]
-  result.extensions = [...scan(join(cwd, '.pi', 'extensions'), 'project'), ...scan(join(agentDir, 'extensions'), 'global')]
-  result.themes = scan(join(agentDir, 'themes'), 'global')
-  result.packages = scan(join(agentDir, 'packages'), 'global')
-
-  return result
 }

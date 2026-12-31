@@ -9,8 +9,6 @@ const LABELS: Record<MainUiLanguage, Record<string, string>> = {
   zh: {
     'git.notRepo': '当前目录不是 Git 仓库',
     'git.commandFailed': 'git 命令失败',
-    'git.applyFailed': 'git apply 失败',
-    'git.applyReverseFailed': 'git apply -R 失败',
     'worker.fatalExit': 'Worker 已退出。请重新打开工作区；若界面空白请先结束任务管理器里多余的 Pi Desktop 进程。',
     'wsl.sdkMissingInstall': '[WSL] 发行版 {distro} 内未找到 pi-coding-agent，请在 WSL 中执行 npm i -g @earendil-works/pi-coding-agent',
     'wsl.workerSyncFailed': '[WSL] 无法将 worker 同步到 WSL 发行版（检查 out/main/worker.mjs）',
@@ -83,8 +81,6 @@ const LABELS: Record<MainUiLanguage, Record<string, string>> = {
   en: {
     'git.notRepo': 'This folder is not a Git repository',
     'git.commandFailed': 'git command failed',
-    'git.applyFailed': 'git apply failed',
-    'git.applyReverseFailed': 'git apply -R failed',
     'worker.fatalExit': 'The Worker exited. Reopen the workspace; if the window stays blank, end the extra Pi Desktop processes in Task Manager.',
     'wsl.sdkMissingInstall': '[WSL] pi-coding-agent was not found in the {distro} distro; run npm i -g @earendil-works/pi-coding-agent inside WSL',
     'wsl.workerSyncFailed': '[WSL] The worker bundle could not be synced into the distro (check out/main/worker.mjs)',
@@ -157,8 +153,6 @@ const LABELS: Record<MainUiLanguage, Record<string, string>> = {
   ja: {
     'git.notRepo': 'このフォルダーは Git リポジトリではありません',
     'git.commandFailed': 'Git コマンドに失敗しました',
-    'git.applyFailed': 'git apply に失敗しました',
-    'git.applyReverseFailed': 'git apply -R に失敗しました',
     'worker.fatalExit': 'ワーカーが終了しました。ワークスペースを開き直してください。画面が空白のままの場合は、タスク マネージャーから余分な Pi Desktop プロセスを終了してください。',
     'wsl.sdkMissingInstall': '[WSL] ディストリビューション {distro} に pi-coding-agent が見つかりません。WSL 内で npm i -g @earendil-works/pi-coding-agent を実行してください。',
     'wsl.workerSyncFailed': '[WSL] ワーカーをディストリビューションに同期できませんでした。out/main/worker.mjs を確認してください。',
@@ -231,8 +225,6 @@ const LABELS: Record<MainUiLanguage, Record<string, string>> = {
   ru: {
     'git.notRepo': 'Эта папка — не Git-репозиторий',
     'git.commandFailed': 'Команда git завершилась сбоем',
-    'git.applyFailed': 'git apply завершился сбоем',
-    'git.applyReverseFailed': 'git apply -R завершился сбоем',
     'worker.fatalExit': 'Worker завершился. Заново откройте рабочую папку; если окно остаётся пустым, завершите лишние процессы Pi Desktop в Диспетчере задач.',
     'wsl.sdkMissingInstall': '[WSL] в дистрибутиве {distro} не найден pi-coding-agent; выполните в WSL npm i -g @earendil-works/pi-coding-agent',
     'wsl.workerSyncFailed': '[WSL] не удалось синхронизировать worker в дистрибутив (проверьте out/main/worker.mjs)',

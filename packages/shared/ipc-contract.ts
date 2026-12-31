@@ -438,8 +438,6 @@ export interface IpcMethodMap {
   'thinkingLevel.set': { request: ThinkingLevelSetRequest; response: ThinkingLevelSetResponse }
   'commands.list': { request: CommandsListRequest; response: CommandsListResponse }
   'review.getDiff': { request: ReviewGetDiffRequest; response: ReviewGetDiffResponse }
-  'review.stageHunks': { request: ReviewStageHunksRequest; response: ReviewStageHunksResponse }
-  'review.unstageHunks': { request: ReviewStageHunksRequest; response: ReviewStageHunksResponse }
   'extensions.list': { request: ExtensionsListRequest; response: ExtensionsListResponse }
   'extensions.setEnabled': { request: ExtensionsSetEnabledRequest; response: ExtensionsSetEnabledResponse }
   'extensions.install': {

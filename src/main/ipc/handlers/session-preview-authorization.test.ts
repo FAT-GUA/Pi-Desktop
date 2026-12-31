@@ -79,8 +79,6 @@ vi.mock('../../session-display-names', () => ({
   clearSessionDisplayName: vi.fn(),
   resolveSessionListTitle: vi.fn(),
 }))
-vi.mock('../../pi-rewind-read', () => ({ listRewindCheckpoints: vi.fn() }))
-vi.mock('../../session-branch-anchors', () => ({ listMessageAnchorsFromSessionFile: vi.fn() }))
 vi.mock('../../session-file-meta', () => ({ readSessionIdFromFile: vi.fn() }))
 vi.mock('../../rename-pi-session', () => ({ renamePiSessionOnDisk: vi.fn() }))
 vi.mock('../../sandbox-workspaces', () => ({

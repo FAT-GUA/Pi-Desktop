@@ -62,6 +62,7 @@ describe('Main tray lifecycle contract', () => {
         return { stopRemoteGateway: () => { gatewayStopCalls += 1; return stoppingGateway } }
       },
       sessionPreviewProcess: { stop() {} },
+      stopSleepBlock() {},
       workbenchReferences: { close() { referenceCloseCalls += 1 } },
       disposeCompletionNotifications() {},
       shutdownTerminals() {},

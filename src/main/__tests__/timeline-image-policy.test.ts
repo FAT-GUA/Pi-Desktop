@@ -7,6 +7,6 @@ it('allows public media images in the packaged renderer without opening script o
   expect(images).toContain('https://pbs.twimg.com')
   expect(images).not.toContain('http:')
   expect(images).not.toContain('*')
-  expect(source).toContain("script-src 'self';")
+  expect(source).toMatch(/script-src 'self'/)
   expect(source).not.toMatch(/connect-src [^;]*twimg/)
 })

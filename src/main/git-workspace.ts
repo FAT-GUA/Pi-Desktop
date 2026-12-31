@@ -147,26 +147,6 @@ export async function resolveGitMetadataPaths(cwd: string): Promise<GitMetadataP
   return { gitDir, commonDir, indexPath }
 }
 
-/** Writes to one git index run one at a time; different indexes (worktrees) stay independent. */
-const indexWriteChains = new Map<string, Promise<unknown>>()
-
-async function withIndexWriteLock<T>(cwd: string, task: () => Promise<T>): Promise<T> {
-  const paths = await resolveGitMetadataPaths(cwd)
-  const raw = paths?.indexPath ?? cwd
-  const key = /^[a-zA-Z]:[\\/]|^\\\\/.test(raw) ? raw.replace(/\//g, '\\').toLowerCase() : raw
-  const previous = indexWriteChains.get(key) ?? Promise.resolve()
-  const run = previous.then(task, task)
-  const tail = run.then(
-    () => undefined,
-    () => undefined,
-  )
-  indexWriteChains.set(key, tail)
-  void tail.then(() => {
-    if (indexWriteChains.get(key) === tail) indexWriteChains.delete(key)
-  })
-  return run
-}
-
 export async function runGitReadOnly(
   cwd: string,
   args: string[],
@@ -337,42 +317,4 @@ export async function readGitDiffVsHead(cwd: string): Promise<{ isRepo: boolean;
   const extras = await collectUntrackedPatches(cwd, statusText)
   if (extras.length) raw = [raw.trimEnd(), ...extras].filter(Boolean).join('\n')
   return { isRepo: true, branch, raw }
-}
-
-/** 选择性暂存 hunk：patch 来自已读真实 git diff，git apply --cached --recount */
-export function stageHunks(
-  cwd: string,
-  files: { path: string; hunkPatches: string[] }[],
-): Promise<{ ok: boolean; error?: string }> {
-  return withIndexWriteLock(cwd, async () => {
-    for (const f of files) {
-      for (const patch of f.hunkPatches) {
-        if (!patch || (!patch.startsWith('diff --git') && !patch.startsWith('@@'))) continue
-        const r = await gitExec(cwd, ['apply', '--cached', '--recount'], { timeout: 10000, input: patch })
-        if (r.status !== 0) {
-          return { ok: false, error: (r.stderr || mainLabel(getMainUiLanguage(), 'git.applyFailed')).trim().slice(0, 500) }
-        }
-      }
-    }
-    return { ok: true }
-  })
-}
-
-/** 反向应用 patch 撤销暂存 */
-export function unstageHunks(
-  cwd: string,
-  files: { path: string; hunkPatches: string[] }[],
-): Promise<{ ok: boolean; error?: string }> {
-  return withIndexWriteLock(cwd, async () => {
-    for (const f of files) {
-      for (const patch of f.hunkPatches) {
-        if (!patch) continue
-        const r = await gitExec(cwd, ['apply', '-R', '--cached'], { timeout: 10000, input: patch })
-        if (r.status !== 0) {
-          return { ok: false, error: (r.stderr || mainLabel(getMainUiLanguage(), 'git.applyReverseFailed')).trim().slice(0, 500) }
-        }
-      }
-    }
-    return { ok: true }
-  })
 }

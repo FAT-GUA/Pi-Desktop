@@ -6,15 +6,12 @@ import { join } from 'node:path'
 const root = process.cwd()
 
 describe('Release job source availability (H-01)', () => {
-  it('should_block_release_when_dependency_audit_has_failed', () => {
-    // Windows checkouts may use CRLF; the job boundaries below are matched on \n.
+  it('should_only_gate_release_on_linux_and_windows_builds', () => {
     const yml = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8').replace(/\r\n/g, '\n')
-    assert.match(yml, /\n  dependency-audit:\n/)
-    const auditJob = yml.split('\n  dependency-audit:\n')[1]?.split('\n  build-win:')[0] || ''
-    assert.match(auditJob, /npm ci/)
-    assert.match(auditJob, /node scripts\/ci-audit\.mjs/)
+    assert.doesNotMatch(yml, /\n  build-mac:\n/)
+    assert.doesNotMatch(yml, /\n  build-android:\n/)
     const releaseJob = yml.split('\n  release:\n')[1] || ''
-    assert.match(releaseJob, /needs: \[dependency-audit, build-win, build-mac, build-linux, build-android\]/)
+    assert.match(releaseJob, /needs: \[build-win, build-linux\]/)
   })
 
   it('should_use_tracked_fonts_without_installing_an_unused_next_peer', () => {

@@ -7,7 +7,7 @@ import { awaitWslVm } from '../../wsl/wsl-env'
 import { piSettingsSetSchema, sdkInstallSchema } from '../schemas'
 import { workerManager } from '../../worker-manager'
 import { configStore } from '../../config-store'
-import { readPiInfo, readResourceList } from '../../pi-info'
+import { readPiInfo } from '../../pi-info'
 import { readModelsConfig, readModelsConfigRaw, writeModelsConfig, fetchRemoteModelIds } from '../../pi-models-json'
 import { buildModelConnectivityProbe } from '../../model-connectivity'
 import { getUpstreamModelCatalog } from '../../models-dev-catalog'
@@ -542,8 +542,4 @@ export function registerPiSdkHandlers(): void {
     }
   })
 
-  registerHandler('ipc:resources.list', async () => {
-    const cwd = workerManager.cwd || configStore.get('currentProject') || process.cwd()
-    return readResourceList(cwd)
-  })
 }

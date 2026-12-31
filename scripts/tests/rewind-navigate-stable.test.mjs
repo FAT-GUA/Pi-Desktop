@@ -14,7 +14,7 @@ describe('rewind navigateTree stability', () => {
 
   it('navigateTree IPC passes sessionFile through to worker', () => {
     const src = readFileSync(join(root, 'src/main/ipc/handlers/session.ts'), 'utf8')
-    const block = src.slice(src.indexOf('ipc:session.navigateTree'), src.indexOf('ipc:session.branchAnchors'))
+    const block = src.slice(src.indexOf('ipc:session.navigateTree'), src.indexOf('ipc:session.getMessages'))
     assert.match(block, /sessionFile: req\.sessionFile/)
   })
 

@@ -13,10 +13,10 @@ describe('IPC capability boundaries', () => {
     assert.doesNotMatch(ws, /return pathInput/)
   })
 
-  it('review mutations gate cwd against trusted workspace', () => {
+  it('review getDiff gates cwd against trusted workspace', () => {
     const review = readFileSync(join(root, 'src/main/ipc/handlers/review.ts'), 'utf8')
-    assert.match(review, /reviewMutationSchema/)
-    assert.match(review, /authorize(?:Trusted|Project)Cwd/)
+    assert.match(review, /authorizeProjectCwd/)
+    assert.match(review, /getTrustedWorkspaceRoot/)
     const tw = readFileSync(join(root, 'src/main/trusted-workspace.ts'), 'utf8')
     assert.match(tw, /cwd_not_trusted/)
   })

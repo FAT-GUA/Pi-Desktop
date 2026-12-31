@@ -7,7 +7,6 @@ import { createSidebarShiftGuard } from '@renderer/lib/sidebar-shift-guard'
 import { useExtensionUIStore } from '@renderer/stores/extension-ui-store'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { ComposerInlineQuestionnaire } from '../extension-ui/composer-inline-questionnaire'
-import { GitHubPanel } from '../github/github-panel'
 
 const invokeMock = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({}))
 vi.mock('@renderer/lib/ipc-client', () => ({
@@ -58,57 +57,6 @@ describe('Phase 1: Sidebar shift guard', () => {
 
     guard.dispose()
     container.remove()
-  })
-})
-
-describe('Phase 2: GitHubPanel', () => {
-  it('lists PRs, opens detail, and hands off a PR prompt to Composer', async () => {
-    useUIStore.setState({ currentWorkspace: '/repo' })
-    const samplePr = {
-      number: 146,
-      title: 'Fix preview encoding',
-      url: 'https://github.com/justhiL/pi-app/pull/146',
-      state: 'open',
-      isDraft: false,
-      headRefName: 'fix/encoding',
-      baseRefName: 'main',
-      author: { login: 'alice' },
-      updatedAt: new Date().toISOString(),
-      checksState: 'failing',
-      checks: [{ name: 'vitest', status: 'failed', description: '1 failed', url: 'https://ci.example/1' }],
-      reviewDecision: null,
-      mergeable: 'MERGEABLE',
-      additions: 42,
-      deletions: 7,
-      changedFiles: 2,
-      commentCount: 3,
-      labels: [{ name: 'bug', color: 'd73a4a' }],
-      body: 'Handles Shift_JIS correctly.',
-    }
-    invokeMock.mockImplementation(async (ch) => {
-      if (ch === 'github.listPrs') {
-        return {
-          ok: true,
-          repo: { host: 'github.com', owner: 'justhiL', repo: 'pi-app', fullName: 'justhiL/pi-app' },
-          items: [samplePr],
-        }
-      }
-      if (ch === 'github.prDetail') {
-        return { ok: true, pr: samplePr }
-      }
-      return {}
-    })
-
-    render(<GitHubPanel />)
-    await screen.findByText('Fix preview encoding')
-    fireEvent.click(screen.getByText('Fix preview encoding'))
-
-    await screen.findByText('vitest')
-    fireEvent.click(screen.getByRole('button', { name: 'common:github.workLocal' }))
-
-    await waitFor(() => {
-      expect(useUIStore.getState().composerPrefill).toContain('#146')
-    })
   })
 })
 

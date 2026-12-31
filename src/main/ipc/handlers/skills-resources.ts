@@ -17,7 +17,7 @@ import {
   getGlobalSystemMd,
   type PromptCatalogItem,
 } from '../../pi-prompt-catalog'
-import { listRevisions, pushRevision, restoreRevision, readRevision } from '../../resource-revisions'
+import { listRevisions, pushRevision, restoreRevision } from '../../resource-revisions'
 import type { ResourceSource } from '../../pi-resources-editor'
 import { errorMessage } from '@shared/error-message'
 import { mainLabel } from '@shared/main-labels'
@@ -71,18 +71,6 @@ export function registerSkillsResourceHandlers(): void {
       icon: presentation[candidate.key]?.icon,
     }))
     return { ...catalog, candidates, skills: candidates }
-  })
-
-  registerHandler('ipc:skills.setEnabled', async (req) => {
-    const key = String(req.key || '')
-    if (!key || !workerManager.isRunning) return { ok: false, error: 'SKILL_RUNTIME_NOT_READY' }
-    try {
-      const count = await workerManager.applySkillOverrides([{ key, enabled: req.enabled !== false }])
-      await workerManager.reloadResources()
-      return { ok: true, count }
-    } catch (error) {
-      return { ok: false, error: errorMessage(error) }
-    }
   })
 
   registerHandler('ipc:skills.applyOverrides', async (req) => {
@@ -307,11 +295,6 @@ export function registerSkillsResourceHandlers(): void {
     }
   })
 
-  registerHandler('ipc:resource.revisions', async (req) => {
-    const path = String(req.path || '')
-    return { revisions: path ? listRevisions(path) : [] }
-  })
-
   registerHandler('ipc:resource.restore', async (req) => {
     const path = String(req.path || '')
     const revisionId = String(req.revisionId || '')
@@ -326,11 +309,5 @@ export function registerSkillsResourceHandlers(): void {
     }
   })
 
-  registerHandler('ipc:resource.revision.read', async (req) => {
-    try {
-      return { content: readRevision(String(req.path), String(req.revisionId)) }
-    } catch (e: unknown) {
-      return { error: errorMessage(e) }
-    }
-  })
+
 }

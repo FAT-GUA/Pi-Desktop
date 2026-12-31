@@ -4,6 +4,31 @@
 
 ## [Unreleased]
 
+## [0.1.2] — 2026-12-31
+
+### 清理与精简
+
+- 清理历史面板删除后的残留入口：时间线审查按钮、项目侧栏与 Composer 中的 worktree 管理入口、PR 徽章跳转和浏览器面板快捷键不再指向不存在或失效的面板。
+- 移除已无入口的 GitHub / Review 面板实现、约 20 条无调用方的 IPC 通道与处理代码、孤立源码文件、对应测试和四种语言中的无用文案。
+- 将仅在渲染进程使用的依赖移到开发依赖，手机远端需要的 `mermaid.min.js` 改为单独资源；显著减小安装包与 `app.asar` 体积。
+- 删除已无 UI 调用的 hunk 暂存工具及相关标签；清理睡眠阻止模块的无用导出。
+
+### 工程与构建
+
+- 修复 Quality 工作流只在 `main` 分支触发的问题，改为同时监听 `humanities` 与 `main`。
+- Release 工作流只构建和发布 Linux（RPM / AppImage）与 Windows（Setup / Portable），移除 macOS、Android 与重复依赖审计任务。
+- 依赖审计改为只阻断生产依赖的 critical 漏洞，开发依赖告警不再阻塞发布。
+- 新增 CSP 内联脚本哈希自动校验测试，避免首屏主题/启动动画脚本再次被生产 CSP 拦截。
+- Windows 打包直接使用多尺寸 `build/icon.ico`；`dev:alert-trace` 改为跨平台脚本。
+
+### English
+
+- Remove stale entry points left after earlier panel removals (timeline review button, worktree management buttons, PR badge navigation, browser-panel shortcut); they no longer target missing or broken panels.
+- Remove unused GitHub/Review panels, ~20 uncalled IPC channels and handlers, orphaned source files, their tests, and unused translations in all four languages.
+- Move renderer-only dependencies to `devDependencies` and ship only `mermaid.min.js` as an extra resource, significantly reducing installer and `app.asar` size.
+- Remove the unused hunk staging utilities and labels; trim unused sleep-blocker exports.
+- Fix the Quality workflow trigger to include both `humanities` and `main`; restrict Release builds to Linux RPM/AppImage and Windows installers; make dependency audit block only critical production vulnerabilities.
+- Add an automated test for renderer CSP inline-script hashes; use the generated multi-size `build/icon.ico` for Windows; make `dev:alert-trace` cross-platform.
 ## [0.1.1] — 2026-12-31
 
 ### 修复

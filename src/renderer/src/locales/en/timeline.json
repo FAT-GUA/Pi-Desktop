@@ -144,7 +144,6 @@
     "showMoreFiles": "Show {{count}} more",
     "showFewerFiles": "Show less",
     "filesReviewLink": "{{count}} files → View",
-    "review": "View",
     "openFileHint": "{{path}}\nClick Files · Right-click Review",
     "verbRead": "Read {{detail}}",
     "skillContext": "Loaded Skill context · {{name}}",

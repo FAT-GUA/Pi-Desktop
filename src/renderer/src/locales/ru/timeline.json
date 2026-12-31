@@ -138,7 +138,6 @@
     "showMoreFiles": "Показать ещё {{count}}",
     "showFewerFiles": "Показать меньше",
     "filesReviewLink": "Файлов: {{count}} → Открыть",
-    "review": "Открыть",
     "openFileHint": "{{path}}\nКлик — Files, правый клик — Review",
     "verbRead": "Чтение {{detail}}",
     "skillContext": "Загружен контекст скилла · {{name}}",

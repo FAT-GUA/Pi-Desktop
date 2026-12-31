@@ -1,11 +1,6 @@
-import { registerHandler, registerHandlerWithSchema } from '../registry'
-import { reviewMutationSchema } from '../schemas'
-import { readGitWorkspaceSnapshot, stageHunks, unstageHunks } from '../../git-workspace'
+import { registerHandler } from '../registry'
+import { readGitWorkspaceSnapshot } from '../../git-workspace'
 import { authorizeProjectCwd, getTrustedWorkspaceRoot } from '../../trusted-workspace'
-
-function reviewMutationCwd(reqCwd?: string): { ok: true; cwd: string } | { ok: false; error: string } {
-  return authorizeProjectCwd(reqCwd)
-}
 
 export function registerReviewHandlers(): void {
   registerHandler('ipc:review.getDiff', async (req) => {
@@ -44,20 +39,6 @@ export function registerReviewHandlers(): void {
       }
     }
     return { diff: { raw: '', status: '', scope: req.scope, isRepo: true } }
-  })
-
-  registerHandlerWithSchema('ipc:review.stageHunks', reviewMutationSchema, async (req) => {
-    const cwd = reviewMutationCwd(req.cwd)
-    if (!cwd.ok) return { ok: false, error: cwd.error }
-    const r = await stageHunks(cwd.cwd, req.files || [])
-    return { ok: r.ok, error: r.error }
-  })
-
-  registerHandlerWithSchema('ipc:review.unstageHunks', reviewMutationSchema, async (req) => {
-    const cwd = reviewMutationCwd(req.cwd)
-    if (!cwd.ok) return { ok: false, error: cwd.error }
-    const r = await unstageHunks(cwd.cwd, req.files || [])
-    return { ok: r.ok, error: r.error }
   })
 
 }

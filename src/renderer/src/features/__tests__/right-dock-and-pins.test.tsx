@@ -3,7 +3,6 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computeDockSlots, resolveVisibleDockPanels, useRightDockStore } from '@renderer/stores/right-dock-store'
-import { usePanelIntentStore } from '@renderer/stores/panel-intent-store'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { RightDock } from '@renderer/features/shell/right-dock'
 import { CORE_RIGHT_PANEL_CATALOG } from '@shared/right-panels'
@@ -165,10 +164,10 @@ describe('Decoupled RightDock, Pinned Sessions & Browser Tool Summaries', () => 
     expect(useRightDockStore.getState().openTabIds).toEqual(['canvas'])
     expect(screen.getByRole('tab', { name: 'Canvas' })).toBeInTheDocument()
 
-    // Opening the new-tab launchpad while Canvas is open, then toggling Canvas from the rail, returns to Canvas instead of collapsing.
+    // Opening the new-tab launchpad while Canvas is open, then reopening Canvas, dismisses the launchpad.
     fireEvent.click(screen.getByTestId('right-dock-open-tab-btn'))
     expect(useRightDockStore.getState().launchpadOpen).toBe(true)
-    usePanelIntentStore.getState().toggleRightPanelTab('canvas', true)
+    useRightDockStore.getState().openTab('canvas', { focus: true })
     expect(useRightDockStore.getState().launchpadOpen).toBe(false)
     expect(useUIStore.getState().rightPanelCollapsed).toBe(false)
   })

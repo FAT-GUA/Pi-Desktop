@@ -82,7 +82,7 @@ vi.mock('../worker-manager', () => ({
 }))
 
 vi.mock('../config-store', () => ({ configStore: { get: vi.fn(() => '/saved-project') } }))
-vi.mock('../pi-info', () => ({ readPiInfo: vi.fn(), readResourceList: vi.fn() }))
+vi.mock('../pi-info', () => ({ readPiInfo: vi.fn() }))
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs')>()
   const simulated = { ...fs, rmSync: vi.fn(fs.rmSync) }

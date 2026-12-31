@@ -39,6 +39,11 @@ extraFiles:
   - from: build/icon.ico
     to: resources/build/icon.ico
 
+# 手机远端需要下载 mermaid.min.js；只带这张独立文件，不再把整个 mermaid 依赖树打进 app.asar。
+extraResources:
+  - from: node_modules/mermaid/dist/mermaid.min.js
+    to: mermaid.min.js
+
 win:
   target:
     - target: nsis
@@ -47,7 +52,7 @@ win:
     - target: portable
       arch:
         - x64
-  icon: build/icon.png
+  icon: build/icon.ico
   artifactName: Pi-Desktop-${version}-${arch}.${ext}
 
 nsis:

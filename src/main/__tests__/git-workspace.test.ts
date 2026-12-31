@@ -11,7 +11,7 @@ vi.mock('../config-store', () => ({
   },
 }))
 
-import { runGit, stageHunks, unstageHunks, readGitWorkspaceSnapshot } from '../git-workspace'
+import { runGit, readGitWorkspaceSnapshot } from '../git-workspace'
 
 const tempDirs: string[] = []
 
@@ -52,23 +52,6 @@ describe('git-workspace host mode', () => {
     expect([mainLabel('zh', 'git.notRepo'), mainLabel('en', 'git.notRepo'), mainLabel('ru', 'git.notRepo'), mainLabel('ja', 'git.notRepo')]).toContain(
       r.message,
     )
-  })
-
-  it('stageHunks stages a working-tree diff and unstageHunks reverses it', async () => {
-    const dir = makeRepo()
-    writeFileSync(join(dir, 'a.txt'), 'hello\nworld\n')
-    const diff = execFileSync('git', ['diff'], { cwd: dir, encoding: 'utf-8' })
-    expect(diff).toContain('@@')
-
-    const staged = await stageHunks(dir, [{ path: 'a.txt', hunkPatches: [diff] }])
-    expect(staged.ok).toBe(true)
-    const cached = execFileSync('git', ['diff', '--cached'], { cwd: dir, encoding: 'utf-8' })
-    expect(cached).toContain('world')
-
-    const unstaged = await unstageHunks(dir, [{ path: 'a.txt', hunkPatches: [diff] }])
-    expect(unstaged.ok).toBe(true)
-    const cachedAfter = execFileSync('git', ['diff', '--cached'], { cwd: dir, encoding: 'utf-8' })
-    expect(cachedAfter).toBe('')
   })
 
   it('readGitWorkspaceSnapshot returns repo metadata', async () => {

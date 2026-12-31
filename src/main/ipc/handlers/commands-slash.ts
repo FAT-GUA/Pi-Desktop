@@ -50,7 +50,6 @@ export function registerCommandsSlashHandlers(): void {
     return { commands: [], source: 'fallback' }
   })
 
-  registerHandler('ipc:slash.normalize', async (req) => ({ text: String(req.text ?? '').trim() }))
 
   registerHandler('ipc:slash.resolve', async (req) => {
     await awaitWslVm()

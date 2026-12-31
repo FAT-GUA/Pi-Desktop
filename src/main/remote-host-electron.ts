@@ -1,5 +1,5 @@
 import { app, safeStorage } from 'electron'
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { hostname } from 'node:os'
@@ -479,6 +479,8 @@ export function createElectronRemoteHost(): RemoteHostPort {
 
     assetPath(name: string): string | null {
       if (name !== 'mermaid.min.js') return null
+      const packaged = join(process.resourcesPath, name)
+      if (existsSync(packaged)) return packaged
       try {
         return createRequire(import.meta.url).resolve('mermaid/dist/mermaid.min.js')
       } catch {

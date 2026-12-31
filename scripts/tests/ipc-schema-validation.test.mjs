@@ -29,7 +29,6 @@ const schemaCases = [
   ['promptTextSchema', { text: 'hi' }, {}],
   ['piSettingsSetSchema', { patch: { a: 1 } }, {}],
   ['shellReadImagePreviewSchema', { workspaceRoot: '/w', path: 'a.png' }, { path: 'a.png' }],
-  ['reviewMutationSchema', { cwd: '/w', files: [] }, { files: [{ path: 1, hunkPatches: 'x' }] }],
   ['sdkInstallSchema', { version: '1.0.0' }, {}],
   ['settingsSetSchema', { key: 'theme', value: 'dark' }, { key: 'theme', value: 'nope' }],
   ['clipboardWriteTempImageSchema', { data: Buffer.from('x').toString('base64'), mimeType: 'image/png' }, { mimeType: 'image/png' }],

@@ -60,26 +60,7 @@ export function registerExtensionHandlers(): void {
     return { ok: true, extensionId, enabled, needsWorkerReload: true }
   })
 
-  registerHandler('ipc:extensions.setOverride', async (req) => {
-    const r = await (async () => {
-      const cwd = workerManager.cwd || configStore.get('currentProject') || process.cwd()
-      const extensionId = String(req.extensionId || '')
-      const enabled = req.enabled !== false
-      const probes = await probeExtensionsShared(cwd)
-      const { applyPiSyncToExtensionProbes } = await import('../../pi-extension-probe-sync.js')
-      applyPiSyncToExtensionProbes(cwd, probes)
-      const ext = probes.find((p) => p.id === extensionId)
-      if (!ext?.toggleTarget) return { ok: false as const, error: 'no toggle target' }
-      const { setPiExtensionEnabled } = await import('../../pi-package-resource-toggle.js')
-      const result = setPiExtensionEnabled(cwd, ext.toggleTarget, enabled)
-      invalidateExtensionProbeCache()
-      return result
-    })()
-    if (!r.ok) configStore.setExtensionOverride(req.extensionId, req.enabled)
-    return { extensionId: req.extensionId, enabled: req.enabled }
-  })
 
-  // A global/project extension file or folder goes to the Recycle Bin; package extensions leave with their package.
   registerHandlerWithSchema('ipc:extensions.delete', extensionDeleteSchema, async (req) => {
     await awaitWslVm()
     let cwd: string | null = null

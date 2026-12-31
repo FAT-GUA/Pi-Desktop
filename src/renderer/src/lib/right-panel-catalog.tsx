@@ -1,13 +1,8 @@
 import {
   Activity,
-  FileDiff,
   FileSearch,
   FolderTree,
-  GitBranch,
-  GitFork,
-  Globe,
   ListTree,
-  Network,
   PanelRight,
   Terminal,
   normalizeLegacyIconName,
@@ -19,16 +14,11 @@ import type { RightPanelCatalogItem } from '@shared/right-panels'
 
 /** Core panel ids resolve directly; adapter names share the legacy semantic resolver. */
 const CORE_PANEL_ICONS: Record<string, AppIconComponent> = {
-  review: FileDiff,
   run: Activity,
   context: FileSearch,
   tree: ListTree,
   files: FolderTree,
-  worktrees: GitBranch,
-  github: GitFork,
-  browser: Globe,
   ssh: Terminal,
-  intercom: Network,
 }
 
 export function resolveRightPanelIconName(name?: string): AppIconName {

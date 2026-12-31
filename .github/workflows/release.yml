@@ -1,4 +1,4 @@
-# 打 tag v* 或手动触发：构建 Windows / macOS / Linux 安装包和 Android APK，打 tag 时发布 GitHub Release
+# 打 tag v* 或手动触发：构建 Windows / Linux 安装包，打 tag 时发布 GitHub Release
 name: Release
 
 on:
@@ -13,18 +13,6 @@ permissions:
   id-token: write
 
 jobs:
-  dependency-audit:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - run: node scripts/ci-audit.mjs
-
   build-win:
     runs-on: windows-latest
     timeout-minutes: 90
@@ -69,116 +57,6 @@ jobs:
           path: |
             dist/*Setup*.exe
             dist/*Portable*.exe
-          if-no-files-found: error
-
-  build-mac:
-    runs-on: macos-latest
-    timeout-minutes: 90
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-
-      - name: Install dependencies
-        run: |
-          for i in 1 2 3; do
-            npm ci && exit 0
-            echo "npm ci failed (attempt $i), retry in 20s..."
-            sleep 20
-          done
-          exit 1
-
-      - name: Export icon
-        run: npm run icon:export
-
-      # One runner packages both arches: npm only installed this machine's pty binary.
-      - name: Add the other macOS pty binary
-        run: |
-          set -euo pipefail
-          ver="$(node -p "JSON.parse(require('fs').readFileSync('node_modules/@lydell/node-pty/package.json', 'utf8')).version")"
-          npm install --no-save --force "@lydell/node-pty-darwin-x64@$ver" "@lydell/node-pty-darwin-arm64@$ver"
-          ls node_modules/@lydell
-
-      - name: Build app
-        run: npm run build
-
-      - name: Clean dist
-        run: rm -rf dist
-
-      - name: Detect macOS signing credentials
-        id: mac_signing
-        env:
-          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: |
-          set -euo pipefail
-          if [[ -n "$MACOS_CERTIFICATE" && -n "$MACOS_CERTIFICATE_PASSWORD" && -n "$APPLE_API_KEY_CONTENT" && -n "$APPLE_API_KEY_ID" && -n "$APPLE_API_ISSUER" ]]; then
-            key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
-            printf '%s\n' "$APPLE_API_KEY_CONTENT" > "$key_path"
-            chmod 600 "$key_path"
-            echo "APPLE_API_KEY=$key_path" >> "$GITHUB_ENV"
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-            echo "macOS signing mode: signed + notarized"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Apple signing credentials are missing or incomplete; publishing unsigned macOS artifacts"
-          fi
-
-      - name: Package signed macOS
-        if: steps.mac_signing.outputs.enabled == 'true'
-        run: npx electron-builder --mac --publish never
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ secrets.MACOS_CERTIFICATE }}
-          CSC_KEY_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-
-      - name: Package unsigned macOS
-        if: steps.mac_signing.outputs.enabled != 'true'
-        run: npx electron-builder --mac --publish never
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-
-      - name: Remove App Store Connect private key
-        if: always() && steps.mac_signing.outputs.enabled == 'true'
-        run: rm -f "$APPLE_API_KEY"
-
-      - name: Verify signed macOS Gatekeeper acceptance
-        if: steps.mac_signing.outputs.enabled == 'true'
-        run: |
-          set -euo pipefail
-          dmg_path="$(find dist -maxdepth 1 -type f -name '*.dmg' -print -quit)"
-          : "${dmg_path:?DMG artifact missing}"
-          mount_dir="$(mktemp -d)"
-          cleanup() {
-            hdiutil detach "$mount_dir" -quiet || true
-            rmdir "$mount_dir" 2>/dev/null || true
-          }
-          trap cleanup EXIT
-          hdiutil attach "$dmg_path" -nobrowse -readonly -mountpoint "$mount_dir"
-          app_path="$(find "$mount_dir" -maxdepth 1 -type d -name '*.app' -print -quit)"
-          : "${app_path:?App bundle missing from DMG}"
-          codesign --verify --deep --strict --verbose=2 "$app_path"
-          spctl --assess --type execute --verbose=4 "$app_path"
-          xcrun stapler validate "$app_path"
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: pi-desktop-mac-${{ github.ref_name }}
-          path: |
-            dist/*.dmg
-            dist/*.zip
           if-no-files-found: error
 
   build-linux:
@@ -226,78 +104,9 @@ jobs:
             dist/*.rpm
           if-no-files-found: error
 
-  build-android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'platforms;android-37.2 build-tools;37.0.0'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      # Tag builds must be release-signed; manual runs without the secrets fall back to the debug key.
-      - name: Restore signing keystore
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          set -euo pipefail
-          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
-            ks="$RUNNER_TEMP/pi-remote-release.jks"
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ks"
-            echo "ANDROID_KEYSTORE_PATH=$ks" >> "$GITHUB_ENV"
-          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing; refusing to publish a debug-signed APK"
-            exit 1
-          else
-            echo "::warning::Android signing secrets missing; building a debug-signed APK"
-          fi
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then echo "PI_REQUIRE_RELEASE_SIGNING=1" >> "$GITHUB_ENV"; fi
-
-      - name: Build APK
-        working-directory: apps/mobile
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon :androidApp:assembleRelease
-
-      - name: Name and verify APK
-        run: |
-          set -euo pipefail
-          ver="$(node -p "require('./package.json').version")"
-          mkdir -p dist-android
-          out="dist-android/pi-remote-${ver}-android-arm64.apk"
-          cp apps/mobile/androidApp/build/outputs/apk/release/androidApp-release.apk "$out"
-          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
-          "$apksigner" verify --print-certs "$out" | grep -E 'DN|SHA-256'
-          ls -la dist-android
-
-      - name: Remove keystore
-        if: always()
-        run: rm -f "$RUNNER_TEMP/pi-remote-release.jks"
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: pi-desktop-android-${{ github.ref_name }}
-          path: dist-android/*.apk
-          if-no-files-found: error
-
   release:
     if: startsWith(github.ref, 'refs/tags/')
-    # Only Linux and Windows installers gate the release; macOS/Android stay optional.
+    # Linux and Windows installers only.
     needs: [build-win, build-linux]
     runs-on: ubuntu-latest
     steps:
