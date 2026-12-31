@@ -447,7 +447,6 @@ export default function App() {
     rightPanelCatalog,
     t,
     rightPanelOrder,
-    gitData?.isRepo === false ? ['review'] : undefined,
   )
 
   const hasActiveDraftTurn =

@@ -14,6 +14,7 @@ import { systemDarkRendererArgument } from '@shared/window-theme'
 import { workerManager } from './worker-manager'
 import { installWindowCloseGuard, type CloseToTraySetting } from './window-close-guard'
 import { keepInBackground } from './e2e-background'
+import { setSessionBusy } from './sleep-blocker'
 
 const MIN_W = 900
 const MIN_H = 600
@@ -79,7 +80,13 @@ export function isE2eTestMode(): boolean {
 
 export function createWindow(closeToTray: CloseToTraySetting): BrowserWindow {
   const saved = readSavedWindowBounds()
-  const systemPrefersDark = resolveSystemPrefersDarkSync(process.platform, nativeTheme.shouldUseDarkColors)
+  const theme = configStore.get('theme')
+  // Explicit light/dark skips the synchronous Linux gsettings probe on the startup path.
+  const systemPrefersDark = theme === 'dark'
+    ? true
+    : theme === 'light'
+      ? false
+      : resolveSystemPrefersDarkSync(process.platform, nativeTheme.shouldUseDarkColors)
   mainWindow = new BrowserWindow({
     width: saved?.width ?? DEFAULT_W,
     height: saved?.height ?? DEFAULT_H,
@@ -88,7 +95,7 @@ export function createWindow(closeToTray: CloseToTraySetting): BrowserWindow {
     minHeight: MIN_H,
     show: false,
     // Match the app theme before the renderer's first paint (avoids a white flash on dark startup).
-    backgroundColor: resolveWindowBackgroundColor(configStore.get('theme'), systemPrefersDark),
+    backgroundColor: resolveWindowBackgroundColor(theme, systemPrefersDark),
     autoHideMenuBar: true,
     frame: !useFrameless,
     ...(isMac && useFrameless
@@ -111,6 +118,10 @@ export function createWindow(closeToTray: CloseToTraySetting): BrowserWindow {
 
   installWindowCloseGuard(mainWindow, closeToTray)
   keepInBackground(mainWindow)
+  mainWindow.on('closed', () => {
+    // If the UI is gone, keep blocking only when a worker turn is still actually running.
+    setSessionBusy(workerManager.hasActiveTurns)
+  })
 
   mainWindow.on('ready-to-show', () => {
     if (isE2eTestMode()) {
@@ -138,6 +149,8 @@ export function createWindow(closeToTray: CloseToTraySetting): BrowserWindow {
     console.error(`[Renderer] Process gone: ${details.reason} exitCode=${details.exitCode}`)
     if (details.reason === 'crashed' || details.reason === 'killed' || details.reason === 'oom') {
       void workerManager.stop()
+      // The renderer can no longer report busy state; do not leave the sleep blocker stuck on.
+      setSessionBusy(false)
       if (!rendererReloadAfterCrash && mainWindow && !mainWindow.isDestroyed()) {
         rendererReloadAfterCrash = true
         console.error('[Renderer] Reloading once after crash')
@@ -151,7 +164,12 @@ export function createWindow(closeToTray: CloseToTraySetting): BrowserWindow {
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    try {
+      const protocol = new URL(details.url).protocol
+      if (protocol === 'https:' || protocol === 'http:') void shell.openExternal(details.url)
+    } catch {
+      /* ignore malformed or non-web links */
+    }
     return { action: 'deny' }
   })
 

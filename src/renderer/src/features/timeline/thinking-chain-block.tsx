@@ -44,11 +44,12 @@ export function ThinkingChainBlock({
   const rootRef = useRef<HTMLDivElement>(null)
   const [userOpen, setUserOpen] = useState(false)
   const open = userOpen && !placeholder
+  const isLive = !!streaming || placeholder
   const startedAtRef = useRef<number | null>(startedAt ?? null)
+  const wasLiveRef = useRef(isLive)
   const [elapsedMs, setElapsedMs] = useState(0)
   const body = text.trim()
   const lineCount = body ? body.split(/\r?\n/).length : 0
-  const isLive = !!streaming || placeholder
   const livePreview = useMemo(() => {
     if (!isLive || placeholder || !body) return ''
     const lines = body
@@ -58,6 +59,12 @@ export function ThinkingChainBlock({
     const tail = lines.at(-1) ?? ''
     return tail.length > 72 ? `${tail.slice(0, 72)}…` : tail
   }, [body, isLive, placeholder])
+
+  // Once the response finishes (or prose starts after thinking), collapse an expanded live block.
+  useEffect(() => {
+    if (wasLiveRef.current && !isLive) setUserOpen(false)
+    wasLiveRef.current = isLive
+  }, [isLive])
 
   useEffect(() => {
     if (startedAt != null && startedAtRef.current == null) {

@@ -16,7 +16,7 @@ const field = z.object({
   key: text, type: z.enum(['text', 'secret', 'select', 'number', 'boolean']),
   label: z.string().optional(), description: z.string().optional(), default: z.unknown().optional(),
   options: strings.optional(), readOnly: z.boolean().optional(),
-  optionsFrom: z.object({ url: text, itemsPath: text, headers: z.record(z.string()).optional(), valueFrom: text.optional(), labelFrom: text.optional(), timeoutMs: z.number().positive().max(60000).optional() }).passthrough().optional(),
+  optionsFrom: z.object({ url: text, itemsPath: text, headers: z.record(z.string(), z.string()).optional(), valueFrom: text.optional(), labelFrom: text.optional(), timeoutMs: z.number().positive().max(60000).optional() }).passthrough().optional(),
 }).passthrough()
 const safeDirSegment = text.refine(
   (value) => !value.includes('/') && !value.includes('\\') && !value.includes('..') && !value.includes('\0'),
@@ -106,7 +106,7 @@ const installDef = z
       .optional(),
   })
   .strict()
-const source = z.object({ type: z.literal('json'), path: text, itemsPath: z.string().optional(), fields: z.record(z.string()).optional() }).strict()
+const source = z.object({ type: z.literal('json'), path: text, itemsPath: z.string().optional(), fields: z.record(z.string(), z.string()).optional() }).strict()
 const interactDefaults = z
   .object({
     title: z.string().optional(),
@@ -126,17 +126,17 @@ const schema = z.object({
   install: installDef.optional(),
   alwaysVisible: z.boolean().optional(),
   config: z.object({
-    configFile: text.optional(), fileKeyMap: z.record(text).optional(), envOverride: z.record(text).optional(), localKeys: strings.optional(), piSettingsKey: text.optional(), fileConstants: z.record(z.unknown()).optional(), customRenderer: text.optional(),
+    configFile: text.optional(), fileKeyMap: z.record(z.string(), text).optional(), envOverride: z.record(z.string(), text).optional(), localKeys: strings.optional(), piSettingsKey: text.optional(), fileConstants: z.record(z.string(), z.unknown()).optional(), customRenderer: text.optional(),
     sections: z.array(z.object({ title: z.string().optional(), fields: z.array(field).optional(), derived: z.array(z.object({ label: text, available: z.string().optional(), detail: z.string().optional() })).optional() }).passthrough()).optional(),
-    actions: z.array(z.object({ id: text, type: z.enum(['httpCheck', 'openPath', 'reload']), url: z.string().optional(), method: z.string().optional(), headers: z.record(z.string()).optional(), timeoutMs: z.number().positive().max(60000).optional() }).passthrough()).optional(),
+    actions: z.array(z.object({ id: text, type: z.enum(['httpCheck', 'openPath', 'reload']), url: z.string().optional(), method: z.string().optional(), headers: z.record(z.string(), z.string()).optional(), timeoutMs: z.number().positive().max(60000).optional() }).passthrough()).optional(),
   }).passthrough().optional(),
-  toolCard: z.object({ template: z.enum(['default', 'list', 'media', 'tree', 'kv', 'hashline']).optional(), fields: z.record(z.string()).optional(), statusField: z.string().optional(), protocol: text.optional() }).passthrough().optional(),
-  interact: z.object({ trigger: z.object({ tool: text.optional(), argsMatch: z.record(z.unknown()).optional() }), schema: z.enum(['questions', 'clarify', 'review']), fields: z.record(z.string()).optional(), defaults: interactDefaults.optional() }).strict().optional(),
-  slash: z.record(z.enum(['notify', 'config-page', 'execute', 'open-panel'])).optional(),
-  slashPanels: z.record(text).optional(),
+  toolCard: z.object({ template: z.enum(['default', 'list', 'media', 'tree', 'kv', 'hashline']).optional(), fields: z.record(z.string(), z.string()).optional(), statusField: z.string().optional(), protocol: text.optional() }).passthrough().optional(),
+  interact: z.object({ trigger: z.object({ tool: text.optional(), argsMatch: z.record(z.string(), z.unknown()).optional() }), schema: z.enum(['questions', 'clarify', 'review']), fields: z.record(z.string(), z.string()).optional(), defaults: interactDefaults.optional() }).strict().optional(),
+  slash: z.record(z.string(), z.enum(['notify', 'config-page', 'execute', 'open-panel'])).optional(),
+  slashPanels: z.record(z.string(), text).optional(),
   widget: z.object({
-    keys: strings.optional(), tools: strings.optional(), placement: z.literal('aboveComposer'), protocol: z.literal('todo-list-v1'), fields: z.record(z.string()).optional(),
-    textLines: z.object({ skip: z.array(pattern).optional(), strip: pattern.optional(), status: z.record(z.enum(TODO_STATUSES)).optional(), id: pattern.optional() }).strict().optional(),
+    keys: strings.optional(), tools: strings.optional(), placement: z.literal('aboveComposer'), protocol: z.literal('todo-list-v1'), fields: z.record(z.string(), z.string()).optional(),
+    textLines: z.object({ skip: z.array(pattern).optional(), strip: pattern.optional(), status: z.record(z.string(), z.enum(TODO_STATUSES)).optional(), id: pattern.optional() }).strict().optional(),
   }).passthrough().optional(),
   statusBar: statusBar.optional(),
   sidePanel: z.object({ stateProvider: text.optional(), panelComponent: text, panelId: text.optional(), source: source.optional(), label: z.string().optional(), description: z.string().optional(), icon: text.optional(), defaultEnabled: z.boolean().optional() }).strict().refine((panel) => !!panel.source !== !!panel.stateProvider, 'declare one source or stateProvider').optional(),

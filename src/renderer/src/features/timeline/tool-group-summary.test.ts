@@ -9,8 +9,8 @@ describe('tool group expansion', () => {
   it('stays closed by default', () => {
     expect(groupExpanded(undefined, 'tg-a', tools)).toBe(false)
   })
-  it('opens when the user had expanded one of its tools before sealing', () => {
-    expect(groupExpanded({ 'c-b': true }, 'tg-a', tools)).toBe(true)
+  it('does not inherit a single tool expansion when sealing', () => {
+    expect(groupExpanded({ 'c-b': true }, 'tg-a', tools)).toBe(false)
   })
   it("respects the user's choice for the group itself", () => {
     expect(groupExpanded({ 'c-b': true, 'tg-a': false }, 'tg-a', tools)).toBe(false)

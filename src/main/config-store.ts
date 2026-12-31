@@ -302,12 +302,6 @@ export const configStore = {
     cfgSet('projectDisplayNames', names)
   },
 
-  setExtensionOverride(extensionId: string, enabled: boolean): void {
-    const overrides = cfgGet('extensionOverrides')
-    overrides[extensionId] = enabled
-    cfgSet('extensionOverrides', overrides)
-  },
-
   setSkillOverride(key: string, enabled: boolean): void {
     const overrides = { ...cfgGet('skillOverrides') }
     if (enabled) delete overrides[key]

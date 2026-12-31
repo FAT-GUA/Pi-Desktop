@@ -132,7 +132,6 @@
     "closeTab": "关闭标签（中键）",
     "closeOthers": "关闭其他标签",
     "closeAll": "关闭全部标签",
-    "stageGroup": "舞台",
     "inspectorGroup": "检查器",
     "opened": "已打开",
     "newTab": "新标签页",
@@ -439,8 +438,6 @@
     "empty": "当前没有待处理的会话",
     "emptyHint": "开始对话后，可在这里查看运行进度和完成状态。"
   },
-  "quoteLineTitle": "引用 {{path}}:{{line}} 到输入框",
-  "quoteLineAria": "引用第 {{line}} 行到输入框",
   "split": {
     "label": "会话分栏",
     "pane": "分栏 {{n}}",

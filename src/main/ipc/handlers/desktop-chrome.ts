@@ -242,7 +242,7 @@ export function registerDesktopChromeHandlers(): void {
     async (req) => workerManager.killBackgroundTask(req.sessionFile, req.taskId),
   )
 
-  registerHandler('ipc:desktop.setSleepBlock', async (req) => setSessionBusy(req.on === true))
+  registerHandlerWithSchema('ipc:desktop.setSleepBlock', z.object({ on: z.boolean() }), async (req) => setSessionBusy(req.on))
 
   registerHandlerWithSchema('ipc:desktop.gitWorktrees', z.object({ workspaceId: z.string().min(1) }), async ({ workspaceId }) => {
     const known = [configStore.get('currentProject'), ...(configStore.get('recentProjects') || [])]

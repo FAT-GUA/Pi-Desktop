@@ -8,11 +8,7 @@ import {
   type GitHubCheckItem,
   type GitHubChecksState,
   type GitHubCheckStatus,
-  type GitHubIssueSummary,
-  type GitHubListIssuesResult,
-  type GitHubListPrsResult,
   type GitHubMergeableState,
-  type GitHubPrDetailResult,
   type GitHubPullRequestSummary,
   type GitHubRepoRef,
   type GitHubReviewDecision,
@@ -46,7 +42,6 @@ const RESPONSE_TTL_MS = 45 * 1000
 
 const tokenCache = new Map<string, { token: string | null; expiresAt: number }>()
 const dataCache = new Map<string, { value: unknown; expiresAt: number }>()
-const viewerCache = new Map<string, { login: string | null; expiresAt: number }>()
 
 function readCache<T>(key: string, force?: boolean): T | null {
   if (force) return null
@@ -67,11 +62,6 @@ function writeCache(key: string, value: unknown, ttlMs = RESPONSE_TTL_MS): void 
   }
 }
 
-export function clearGitHubStatusCaches(): void {
-  tokenCache.clear()
-  dataCache.clear()
-  viewerCache.clear()
-}
 
 export async function resolveGitHubRepo(cwd: string): Promise<
   | { ok: true; repo: GitHubRepoRef }
@@ -184,23 +174,6 @@ async function queryGitHubGraphQL<T>(
   })
 }
 
-async function resolveViewerLogin(host: string, token: string): Promise<string | null> {
-  const cached = viewerCache.get(host)
-  if (cached && cached.expiresAt > Date.now()) return cached.login
-  try {
-    const data = await queryGitHubGraphQL<{ viewer?: { login?: string } }>(
-      host,
-      token,
-      'query { viewer { login } }',
-      {},
-    )
-    const login = data.viewer?.login ?? null
-    viewerCache.set(host, { login, expiresAt: Date.now() + TOKEN_TTL_MS })
-    return login
-  } catch {
-    return null
-  }
-}
 
 function mapCheckContext(node: Record<string, unknown>): GitHubCheckItem | null {
   const typeName = String(node.__typename || '')
@@ -382,33 +355,6 @@ const PR_FIELDS_WITH_CHECKS = `
   }
 `
 
-const PR_FIELDS_COMPACT = `
-  number
-  title
-  url
-  state
-  isDraft
-  headRefName
-  baseRefName
-  updatedAt
-  additions
-  deletions
-  changedFiles
-  reviewDecision
-  mergeable
-  body
-  author { login avatarUrl }
-  comments { totalCount }
-  labels(first: 6) { nodes { name color } }
-  commits(last: 1) {
-    nodes {
-      commit {
-        statusCheckRollup { state }
-      }
-    }
-  }
-`
-
 export async function readBranchPullRequest(
   cwd: string,
   branch: string,
@@ -476,207 +422,6 @@ export async function readBranchPullRequest(
       ok: false,
       repo,
       pr: null,
-      errorCode: 'api-error',
-      error: e instanceof Error ? e.message : String(e),
-    }
-  }
-}
-
-export async function readPullRequestDetail(
-  cwd: string,
-  number: number,
-  force?: boolean,
-): Promise<GitHubPrDetailResult> {
-  const repoRes = await resolveGitHubRepo(cwd)
-  if (!repoRes.ok) return { ok: false, pr: null, errorCode: repoRes.errorCode, error: repoRes.error }
-  const { repo } = repoRes
-  const cacheKey = `prDetail:${repo.host}:${repo.fullName}:${number}`
-  const cached = readCache<GitHubPrDetailResult>(cacheKey, force)
-  if (cached) return cached
-
-  const token = await resolveGitHubToken(repo.host)
-  if (!token) return { ok: false, repo, pr: null, errorCode: 'no-auth', error: 'No GitHub credential' }
-
-  try {
-    const query = `
-      query($owner: String!, $repo: String!, $number: Int!) {
-        repository(owner: $owner, name: $repo) {
-          pullRequest(number: $number) { ${PR_FIELDS_WITH_CHECKS} }
-        }
-      }
-    `
-    const data = await queryGitHubGraphQL<{
-      repository?: { pullRequest?: Record<string, unknown> | null }
-    }>(repo.host, token, query, { owner: repo.owner, repo: repo.repo, number })
-    const pr = data.repository?.pullRequest ? mapPullRequestNode(data.repository.pullRequest) : null
-    const out: GitHubPrDetailResult = { ok: true, repo, pr }
-    writeCache(cacheKey, out, pr?.checksState === 'pending' ? 18_000 : RESPONSE_TTL_MS)
-    return out
-  } catch (e) {
-    return {
-      ok: false,
-      repo,
-      pr: null,
-      errorCode: 'api-error',
-      error: e instanceof Error ? e.message : String(e),
-    }
-  }
-}
-
-export async function listRepoPullRequests(
-  cwd: string,
-  opts: {
-    state?: 'open' | 'closed' | 'all'
-    involvement?: 'all' | 'authored' | 'assigned' | 'involved'
-    search?: string
-    force?: boolean
-  } = {},
-): Promise<GitHubListPrsResult> {
-  const repoRes = await resolveGitHubRepo(cwd)
-  if (!repoRes.ok) return { ok: false, items: [], errorCode: repoRes.errorCode, error: repoRes.error }
-  const { repo } = repoRes
-  const state = opts.state ?? 'open'
-  const involvement = opts.involvement ?? 'all'
-  const searchTerm = (opts.search ?? '').trim()
-  const cacheKey = `listPrs:${repo.host}:${repo.fullName}:${state}:${involvement}:${searchTerm}`
-  const cached = readCache<GitHubListPrsResult>(cacheKey, opts.force)
-  if (cached) return cached
-
-  const token = await resolveGitHubToken(repo.host)
-  if (!token) return { ok: false, repo, items: [], errorCode: 'no-auth', error: 'No GitHub credential' }
-
-  try {
-    const viewerLogin = await resolveViewerLogin(repo.host, token)
-    const parts = [`repo:${repo.fullName}`, 'is:pr']
-    if (state === 'open') parts.push('is:open')
-    else if (state === 'closed') parts.push('is:closed')
-    if (viewerLogin && involvement === 'authored') parts.push(`author:${viewerLogin}`)
-    else if (viewerLogin && involvement === 'assigned') parts.push(`assignee:${viewerLogin}`)
-    else if (viewerLogin && involvement === 'involved') parts.push(`involves:${viewerLogin}`)
-    if (searchTerm) parts.push(searchTerm)
-    parts.push('sort:updated-desc')
-
-    const query = `
-      query($q: String!) {
-        search(query: $q, type: ISSUE, first: 40) {
-          nodes {
-            ... on PullRequest { ${PR_FIELDS_COMPACT} }
-          }
-        }
-      }
-    `
-    const data = await queryGitHubGraphQL<{ search?: { nodes?: Record<string, unknown>[] } }>(
-      repo.host,
-      token,
-      query,
-      { q: parts.join(' ') },
-    )
-    const items = (data.search?.nodes ?? [])
-      .filter((n) => n && typeof n.number === 'number')
-      .map(mapPullRequestNode)
-    const out: GitHubListPrsResult = { ok: true, repo, viewerLogin, items }
-    writeCache(cacheKey, out)
-    return out
-  } catch (e) {
-    return {
-      ok: false,
-      repo,
-      items: [],
-      errorCode: 'api-error',
-      error: e instanceof Error ? e.message : String(e),
-    }
-  }
-}
-
-export async function listRepoIssues(
-  cwd: string,
-  opts: {
-    state?: 'open' | 'closed' | 'all'
-    involvement?: 'all' | 'authored' | 'assigned' | 'involved'
-    search?: string
-    force?: boolean
-  } = {},
-): Promise<GitHubListIssuesResult> {
-  const repoRes = await resolveGitHubRepo(cwd)
-  if (!repoRes.ok) return { ok: false, items: [], errorCode: repoRes.errorCode, error: repoRes.error }
-  const { repo } = repoRes
-  const state = opts.state ?? 'open'
-  const involvement = opts.involvement ?? 'all'
-  const searchTerm = (opts.search ?? '').trim()
-  const cacheKey = `listIssues:${repo.host}:${repo.fullName}:${state}:${involvement}:${searchTerm}`
-  const cached = readCache<GitHubListIssuesResult>(cacheKey, opts.force)
-  if (cached) return cached
-
-  const token = await resolveGitHubToken(repo.host)
-  if (!token) return { ok: false, repo, items: [], errorCode: 'no-auth', error: 'No GitHub credential' }
-
-  try {
-    const viewerLogin = await resolveViewerLogin(repo.host, token)
-    const parts = [`repo:${repo.fullName}`, 'is:issue']
-    if (state === 'open') parts.push('is:open')
-    else if (state === 'closed') parts.push('is:closed')
-    if (viewerLogin && involvement === 'authored') parts.push(`author:${viewerLogin}`)
-    else if (viewerLogin && involvement === 'assigned') parts.push(`assignee:${viewerLogin}`)
-    else if (viewerLogin && involvement === 'involved') parts.push(`involves:${viewerLogin}`)
-    if (searchTerm) parts.push(searchTerm)
-    parts.push('sort:updated-desc')
-
-    const query = `
-      query($q: String!) {
-        search(query: $q, type: ISSUE, first: 40) {
-          nodes {
-            ... on Issue {
-              number
-              title
-              url
-              state
-              updatedAt
-              body
-              author { login avatarUrl }
-              assignees(first: 4) { nodes { login avatarUrl } }
-              comments { totalCount }
-              labels(first: 6) { nodes { name color } }
-            }
-          }
-        }
-      }
-    `
-    const data = await queryGitHubGraphQL<{ search?: { nodes?: Record<string, unknown>[] } }>(
-      repo.host,
-      token,
-      query,
-      { q: parts.join(' ') },
-    )
-    const items: GitHubIssueSummary[] = (data.search?.nodes ?? [])
-      .filter((n) => n && typeof n.number === 'number')
-      .map((n) => {
-        const rawAuthor = n.author as { login?: string; avatarUrl?: string } | null | undefined
-        const rawAssignees = (n.assignees as { nodes?: Array<{ login?: string; avatarUrl?: string }> } | undefined)?.nodes ?? []
-        const rawLabels = (n.labels as { nodes?: Array<{ name?: string; color?: string }> } | undefined)?.nodes ?? []
-        const rawComments = n.comments as { totalCount?: number } | undefined
-        return {
-          number: Number(n.number || 0),
-          title: String(n.title || ''),
-          url: String(n.url || ''),
-          state: String(n.state || 'OPEN').toUpperCase() === 'CLOSED' ? 'closed' : 'open',
-          author: rawAuthor?.login ? { login: rawAuthor.login, avatarUrl: rawAuthor.avatarUrl ?? null } : null,
-          assignees: rawAssignees
-            .filter((a) => a.login)
-            .map((a) => ({ login: a.login!, avatarUrl: a.avatarUrl ?? null })),
-          updatedAt: String(n.updatedAt || ''),
-          commentCount: Number(rawComments?.totalCount || 0),
-          labels: rawLabels.filter((l) => l.name).map((l) => ({ name: l.name!, color: l.color ?? null })),
-          body: String(n.body || ''),
-        }
-      })
-    const out: GitHubListIssuesResult = { ok: true, repo, viewerLogin, items }
-    writeCache(cacheKey, out)
-    return out
-  } catch (e) {
-    return {
-      ok: false,
-      repo,
-      items: [],
       errorCode: 'api-error',
       error: e instanceof Error ? e.message : String(e),
     }

@@ -43,6 +43,18 @@ describe('ToolCallRow default-collapsed output', () => {
     expect(screen.queryByText('export const a = 1')).toBeNull()
   })
 
+  it('auto-collapses a command expanded while running once the tool ends', () => {
+    const running = { ...liveTool, toolPhase: 'start' } as unknown as ToolTimelineItem
+    const { rerender } = render(<ToolCallRow item={running} />)
+    const button = screen.getByRole('button')
+    fireEvent.click(button)
+    expect(screen.getByText('export const a = 1')).toBeTruthy()
+
+    rerender(<ToolCallRow item={liveTool} />)
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('export const a = 1')).toBeNull()
+  })
+
   it('still lets the user expand and collapse the row manually', () => {
     render(<ToolCallRow item={liveTool} />)
     const button = screen.getByRole('button', { name: /Read \/repo\/src\/a\.ts/i })

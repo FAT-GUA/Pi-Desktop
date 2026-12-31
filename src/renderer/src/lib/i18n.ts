@@ -2,7 +2,6 @@ import i18n from 'i18next'
 import * as reactI18nextModule from 'react-i18next'
 import enCommon from '../locales/en/common.json'
 import enTimeline from '../locales/en/timeline.json'
-import enReview from '../locales/en/review.json'
 import enSettings from '../locales/en/settings.json'
 import enComposer from '../locales/en/composer.json'
 import enContext from '../locales/en/context.json'
@@ -42,7 +41,6 @@ function applyDocumentLanguage(language: AppLanguage): void {
 const enResources = {
   common: enCommon,
   timeline: enTimeline,
-  review: enReview,
   settings: enSettings,
   composer: enComposer,
   context: enContext,

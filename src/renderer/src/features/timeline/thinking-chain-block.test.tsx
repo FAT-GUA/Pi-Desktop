@@ -19,6 +19,16 @@ describe('ThinkingChainBlock', () => {
     expect(screen.queryByText(/Step 1: reason/)).toBeNull()
   })
 
+  it('auto-collapses an expanded live block when streaming finishes', () => {
+    const text = 'Check bounds, then answer.'
+    const { rerender } = render(<ThinkingChainBlock text={text} streaming />)
+    fireEvent.click(screen.getByRole('button'))
+    expect(screen.getByText(text)).toBeInTheDocument()
+
+    rerender(<ThinkingChainBlock text={text} />)
+    expect(document.querySelector('.thinking-chain-body')).toBeNull()
+  })
+
   it('should_render_readable_independent_scroll_body_when_expanded', () => {
     const text = 'Inspect the event target before forwarding the wheel delta.'
     render(<ThinkingChainBlock text={text} />)

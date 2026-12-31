@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+## [0.1.3] — 2026-12-31
+
+### 修复
+
+- **思考与工具折叠**：助手开始输出正文后，已展开的思考块会自动收起；运行中的命令结束后，命令行会自动收起，随后形成的工具组默认折叠，不再因为之前展开过某个子工具而保持展开。
+- **Linux 启动速度**：移除 Linux 启动时同步探测登录 shell PATH 的 `fixPath()` 调用（本机实测可省约 130ms），显式浅色/深色主题下不再同步调用 `gsettings`。
+- **外部链接安全**：窗口打开新链接只允许 http/https，`app.openRelease` 增加 URL 校验。
+
+### 依赖与清理
+
+- 升级 `ws`、`zod` 以及 `undici`、`minimatch`、`semver`、`fast-uri` 版本约束，生产依赖 `npm audit --omit=dev` 归零。
+- 继续清理未使用的代码、导出、测试与四种语言文案（`timeline-settle`、`composer-line-ref`、`shared/schemas`、GitHub 旧面板逻辑、重复模型过滤函数等）。
+
+### English
+
+- **Thinking/tool folding**: expanded thinking collapses once assistant prose starts; a command expanded while running collapses when the tool ends, and newly sealed tool groups start collapsed instead of inheriting a child tool's expansion.
+- **Linux startup**: removed the synchronous login-shell PATH probe (`fixPath`) from Linux startup (about 130ms on this machine) and skip the synchronous `gsettings` probe for explicit light/dark themes.
+- **External links**: window links allow only http/https and `app.openRelease` validates URLs.
+- Upgraded `ws`, `zod`, `undici`, `minimatch`, `semver`, `fast-uri` constraints; production `npm audit --omit=dev` now reports zero vulnerabilities.
+- Further removed unused code, exports, tests, and translations (`timeline-settle`, `composer-line-ref`, `shared/schemas`, legacy GitHub panel logic, duplicate model filters, etc.).
 ## [0.1.2] — 2026-12-31
 
 ### 清理与精简

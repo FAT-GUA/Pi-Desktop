@@ -132,7 +132,6 @@
     "closeTab": "Close tab (Middle-click)",
     "closeOthers": "Close other tabs",
     "closeAll": "Close all tabs",
-    "stageGroup": "Stage",
     "inspectorGroup": "Inspector",
     "opened": "Open",
     "newTab": "New tab",
@@ -441,8 +440,6 @@
     "empty": "No conversations need your attention",
     "emptyHint": "Start a conversation to see progress and completed tasks here."
   },
-  "quoteLineTitle": "Quote {{path}}:{{line}} into the composer",
-  "quoteLineAria": "Quote line {{line}} into the composer",
   "split": {
     "label": "Conversation panes",
     "pane": "Pane {{n}}",

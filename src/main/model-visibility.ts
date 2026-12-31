@@ -76,31 +76,6 @@ export function setModelVisibility(disabledProviders: string[], disabledModels: 
   return { disabledProviders: providers, disabledModels: models, addedProviderModels: added, removedProviderModels: removed }
 }
 
-
-export function filterSettingsModels<T extends { provider?: string; id?: string }>(models: readonly T[]): T[] {
-  const removed = getRemovedProviderModels()
-  const removedSets = new Map<string, Set<string>>(Object.entries(removed).map(([p, ids]) => [p, new Set(ids)]))
-  return models.filter((m) => {
-    const provider = String(m.provider || '')
-    const id = String(m.id || '')
-    return !(provider && id && removedSets.get(provider)?.has(id))
-  })
-}
-
-export function filterVisibleModelsWithoutAddedWhitelist<T extends { provider?: string; id?: string }>(models: readonly T[]): T[] {
-  const providers = new Set(getDisabledProviders())
-  const disabledModels = new Set(getDisabledModels())
-  const removedSets = new Map<string, Set<string>>(Object.entries(getRemovedProviderModels()).map(([p, ids]) => [p, new Set(ids)]))
-  return models.filter((m) => {
-    const provider = String(m.provider || '')
-    const id = String(m.id || '')
-    if (provider && providers.has(provider)) return false
-    if (provider && id && disabledModels.has(modelVisibilityKey(provider, id))) return false
-    if (provider && id && removedSets.get(provider)?.has(id)) return false
-    return true
-  })
-}
-
 export function filterVisibleModels<T extends { provider?: string; id?: string }>(models: readonly T[]): T[] {
   const providers = new Set(getDisabledProviders())
   const disabledModels = new Set(getDisabledModels())

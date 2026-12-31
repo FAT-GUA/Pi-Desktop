@@ -19,13 +19,6 @@ export function resolveSessionListTitle(
   return pickSessionListTitle(sdkTitle, sdkName, overlay)
 }
 
-export function setSessionDisplayName(sessionFile: string, title: string): void {
-  const key = normalizeSessionFileKey(sessionFile)
-  const names = { ...(configStore.get('sessionDisplayNames') || {}) }
-  names[key] = title.trim()
-  configStore.set('sessionDisplayNames', names)
-}
-
 export function clearSessionDisplayName(sessionFile: string): void {
   const key = normalizeSessionFileKey(sessionFile)
   const names = { ...(configStore.get('sessionDisplayNames') || {}) }

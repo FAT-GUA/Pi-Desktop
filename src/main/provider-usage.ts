@@ -384,7 +384,3 @@ export async function queryProviderUsage(providerIdInput: string): Promise<Provi
     return { providerId, status: 'query-failed', message: `The provider usage query failed.${detail ? ` (${detail})` : ''}` }
   }
 }
-
-export function providerUsageIds(): readonly ProviderUsageId[] {
-  return PROVIDER_USAGE_IDS
-}

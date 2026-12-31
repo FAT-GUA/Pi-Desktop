@@ -377,7 +377,7 @@ const TimelineItemBase = memo(function TimelineItem({
         {hasThinking && (
           <ThinkingChainBlock
             text={String(item.thinkingText ?? '')}
-            streaming={streaming}
+            streaming={streaming && !hasText}
             startedAt={Number(item.timestamp ?? 0) || undefined}
             duration={Number(item.thinkingDuration ?? 0) || undefined}
             labelSeed={String(item.id)}
@@ -407,7 +407,7 @@ const TimelineItemBase = memo(function TimelineItem({
           {hasThinking && (
             <ThinkingChainBlock
               text={String(item.thinkingText ?? '')}
-              streaming={streaming}
+              streaming={streaming && !hasText}
               startedAt={Number(item.timestamp ?? 0) || undefined}
               duration={Number(item.thinkingDuration ?? 0) || undefined}
               labelSeed={String(item.id)}

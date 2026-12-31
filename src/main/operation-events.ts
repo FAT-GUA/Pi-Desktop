@@ -15,22 +15,3 @@ export function emitOperationEvent(event: OperationEvent): void {
     log.info(line)
   }
 }
-
-export async function withOperationEvent<T>(
-  operation: string,
-  fn: () => Promise<T>,
-  opts?: { timeoutDetail?: string },
-): Promise<T> {
-  const started = Date.now()
-  emitOperationEvent({ operation, status: 'start' })
-  try {
-    const result = await fn()
-    emitOperationEvent({ operation, status: 'ok', durationMs: Date.now() - started })
-    return result
-  } catch (e) {
-    const detail = opts?.timeoutDetail || String(e)
-    const status = detail.includes('timeout') || detail.includes('aborted') ? 'timeout' : 'error'
-    emitOperationEvent({ operation, status, durationMs: Date.now() - started, detail })
-    throw e
-  }
-}

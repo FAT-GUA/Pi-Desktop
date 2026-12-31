@@ -58,7 +58,6 @@ function sessionState(file: string | null, items: TimelineItem[], extra: Record<
   }
 }
 
-const VEIL_SELECTOR = '[data-pi-slot="timeline-settle-veil"]'
 const LOADER_SELECTOR = '.session-pixel-loading'
 const COLUMN_SELECTOR = '[data-pi-slot="timeline-column"]'
 const FADE_CLASS = 'timeline-content-fade-in'
@@ -90,7 +89,6 @@ describe('Timeline first-open animation plays once', () => {
     const { container } = render(<Timeline />)
     await flushFrames(2)
     expect(container.querySelector(LOADER_SELECTOR)).not.toBeNull()
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
     expect(container.querySelector(COLUMN_SELECTOR)).toBeNull()
 
     // Hydration writes items while historyLoading is still true: content mounts with its fade class.
@@ -102,14 +100,12 @@ describe('Timeline first-open animation plays once', () => {
     expect(node).not.toBeNull()
     expect(node?.classList.contains(FADE_CLASS)).toBe(true)
     await flushFrames(2)
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
 
     // Loading completes: same content node, no second refresh animation.
     act(() => {
       useUIStore.setState(sessionState('/tmp/proj/a.jsonl', rows('a', 40)))
     })
     await flushFrames(4)
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
     expect(container.querySelector(COLUMN_SELECTOR)).toBe(node)
 
     // Later item growth must not trigger the skipped veil either.
@@ -117,7 +113,6 @@ describe('Timeline first-open animation plays once', () => {
       useUIStore.setState(sessionState('/tmp/proj/a.jsonl', rows('a', 60)))
     })
     await flushFrames(2)
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
     expect(container.querySelector(COLUMN_SELECTOR)).toBe(node)
   })
 
@@ -139,7 +134,6 @@ describe('Timeline first-open animation plays once', () => {
     expect(node?.classList.contains(FADE_CLASS)).toBe(true)
 
     await flushFrames(2)
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
     expect(column()).toBe(node)
     expect(node?.classList.contains(FADE_CLASS)).toBe(true)
 
@@ -148,7 +142,6 @@ describe('Timeline first-open animation plays once', () => {
       useUIStore.setState(sessionState('/tmp/proj/c.jsonl', rows('c', 20)))
     })
     await flushFrames(4)
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
     expect(column()).toBe(node)
     expect(node?.classList.contains(FADE_CLASS)).toBe(true)
 
@@ -241,20 +234,17 @@ describe('Timeline first-open animation plays once', () => {
     const { container } = render(<Timeline />)
     const node = container.querySelector<HTMLElement>(COLUMN_SELECTOR)
     expect(container.querySelector(LOADER_SELECTOR)).toBeNull()
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
     expect(node).not.toBeNull()
     expect(node?.classList.contains(FADE_CLASS)).toBe(true)
 
     await flushFrames(2)
     expect(container.querySelector(COLUMN_SELECTOR)).toBe(node)
     expect(node?.classList.contains(FADE_CLASS)).toBe(true)
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
 
     act(() => {
       useUIStore.setState(sessionState('/tmp/proj/b.jsonl', rows('b', 40)))
     })
     await flushFrames(1)
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
     expect(container.querySelector(COLUMN_SELECTOR)).toBe(node)
     expect(node?.classList.contains(FADE_CLASS)).toBe(true)
 
@@ -263,7 +253,6 @@ describe('Timeline first-open animation plays once', () => {
       useUIStore.setState(sessionState('/tmp/proj/b.jsonl', rows('b', 60)))
     })
     await flushFrames(2)
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
     expect(container.querySelector(COLUMN_SELECTOR)).toBe(node)
     expect(node?.classList.contains(FADE_CLASS)).toBe(true)
   })
@@ -283,7 +272,6 @@ describe('Timeline first-open animation plays once', () => {
     const nodeA = column()
     expect(nodeA).not.toBeNull()
     expect(nodeA?.classList.contains(FADE_CLASS)).toBe(true)
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
 
     // B has cached rows and no loader; switching sessions remounts the column with its fade class.
     act(() => {
@@ -291,7 +279,6 @@ describe('Timeline first-open animation plays once', () => {
     })
     const nodeB = column()
     expect(container.querySelector(LOADER_SELECTOR)).toBeNull()
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
     expect(nodeB).not.toBeNull()
     expect(nodeB).not.toBe(nodeA)
     expect(nodeB?.classList.contains(FADE_CLASS)).toBe(true)
@@ -299,7 +286,6 @@ describe('Timeline first-open animation plays once', () => {
     act(() => {
       useUIStore.setState(sessionState('/tmp/proj/b.jsonl', rows('b', 20)))
     })
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
     expect(column()).toBe(nodeB)
     expect(nodeB?.classList.contains(FADE_CLASS)).toBe(true)
   })
@@ -321,7 +307,6 @@ describe('Timeline first-open animation plays once', () => {
         }),
       )
     })
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
     expect(container.textContent).toContain('timeline:historyLoadFailed')
     expect(column()).toBeNull()
 
@@ -332,7 +317,6 @@ describe('Timeline first-open animation plays once', () => {
     const node = column()
     expect(node).not.toBeNull()
     expect(node?.classList.contains(FADE_CLASS)).toBe(true)
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
   })
 
   it('cached hit on first render has the fade class immediately, remounts per session switch, and does not fade without a session file', async () => {
@@ -340,7 +324,6 @@ describe('Timeline first-open animation plays once', () => {
     const { container } = render(<Timeline />)
     const column = () => container.querySelector<HTMLElement>(COLUMN_SELECTOR)
     const nodeA = column()
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
     expect(nodeA).not.toBeNull()
     expect(nodeA?.classList.contains(FADE_CLASS)).toBe(true)
 
@@ -352,14 +335,12 @@ describe('Timeline first-open animation plays once', () => {
     await flushFrames(2)
     expect(column()).toBe(nodeA)
     expect(nodeA?.classList.contains(FADE_CLASS)).toBe(true)
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
 
     // Switch to cached B: a new content node mounts with the fade class, no veil.
     act(() => {
       useUIStore.setState(sessionState('/tmp/proj/b.jsonl', rows('b', 20)))
     })
     const nodeB = column()
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
     expect(nodeB).not.toBeNull()
     expect(nodeB).not.toBe(nodeA)
     expect(nodeB?.classList.contains(FADE_CLASS)).toBe(true)
@@ -369,7 +350,6 @@ describe('Timeline first-open animation plays once', () => {
       useUIStore.setState(sessionState('/tmp/proj/a.jsonl', rows('a', 24)))
     })
     const nodeA2 = column()
-    expect(container.querySelector(VEIL_SELECTOR)).toBeNull()
     expect(nodeA2).not.toBeNull()
     expect(nodeA2).not.toBe(nodeB)
     expect(nodeA2?.classList.contains(FADE_CLASS)).toBe(true)

@@ -44,7 +44,6 @@ type ShellSlice = Pick<
   | 'setTheme'
   | 'toolExpandBySession'
   | 'setToolCallExpanded'
-  | 'getToolCallExpanded'
   | 'timelineMaxAutoExpandedTools'
   | 'setTimelineMaxAutoExpandedTools'
   | 'timelineVisibleTurns'
@@ -66,8 +65,6 @@ type ShellSlice = Pick<
   | 'setSidebarActiveSessionsOpen'
   | 'rightPanelWidth'
   | 'setRightPanelWidth'
-  | 'rightPanelBrowserWidth'
-  | 'setRightPanelBrowserWidth'
   | 'pinnedSessions'
   | 'pinnedSessionMeta'
   | 'setPinnedSessions'
@@ -85,19 +82,11 @@ type ShellSlice = Pick<
   | 'toggleRightPanel'
   | 'revealRightPanel'
   | 'filesPreviewChatExpand'
-  | 'browserChatExpand'
-  | 'canvasChatExpand'
-  | 'browserStageMode'
-  | 'browserStageRatio'
-  | 'browserStageLastOpenMode'
-  | 'setBrowserStageMode'
-  | 'setBrowserStageRatio'
-  | 'toggleBrowserStage'
 >
 
 export function createShellSlice(set: StoreSet, get: StoreGet): ShellSlice {
   return {
-    activePanel: 'review',
+    activePanel: 'files',
     rightPanelCatalog: [...CORE_RIGHT_PANEL_CATALOG],
     setActivePanel: (panel) =>
       set((state) => {
@@ -111,10 +100,6 @@ export function createShellSlice(set: StoreSet, get: StoreGet): ShellSlice {
                 state.rightPanelCatalog,
                 state.rightPanelOrder,
               ),
-          ...(panel !== 'browser' && panel !== 'canvas' && state.browserStageMode !== 'closed'
-            ? { browserStageMode: 'closed' as const, browserChatExpand: false }
-            : {}),
-          ...(panel !== 'canvas' && state.canvasChatExpand ? { canvasChatExpand: false } : {}),
         }
       }),
     rightPanelPrefs: defaultCoreRightPanelPrefs(),
@@ -149,15 +134,6 @@ export function createShellSlice(set: StoreSet, get: StoreGet): ShellSlice {
           },
         }
       }),
-    getToolCallExpanded: (toolCallId) => {
-      if (!toolCallId) return undefined
-      const state = get()
-      const sessionKey =
-        normalizeSessionFileKey(state.historySessionFile || '') ||
-        state.historySessionFile ||
-        '__none__'
-      return state.toolExpandBySession[sessionKey]?.[toolCallId]
-    },
     timelineMaxAutoExpandedTools: DEFAULT_TIMELINE_MAX_AUTO_EXPANDED_TOOLS,
     setTimelineMaxAutoExpandedTools: (count) =>
       set({ timelineMaxAutoExpandedTools: normalizeTimelineMaxAutoExpandedTools(count) }),
@@ -185,9 +161,6 @@ export function createShellSlice(set: StoreSet, get: StoreGet): ShellSlice {
     rightPanelWidth: DEFAULT_RIGHT_PANEL_WIDTH,
     setRightPanelWidth: (width) =>
       set({ rightPanelWidth: Math.min(Math.max(width, 280), 9999) }),
-    rightPanelBrowserWidth: 600,
-    setRightPanelBrowserWidth: (width) =>
-      set({ rightPanelBrowserWidth: Math.min(Math.max(width, 320), 9999) }),
     pinnedSessions: [],
     pinnedSessionMeta: {},
     setPinnedSessions: (files, meta) =>
@@ -300,41 +273,8 @@ export function createShellSlice(set: StoreSet, get: StoreGet): ShellSlice {
         })
         return nextRightPanelToggle({ hidden, windowWidth })
       }),
-    revealRightPanel: () => set({ ...revealRightPanelPatch(), browserStageMode: 'closed', browserChatExpand: false, canvasChatExpand: false }),
+    revealRightPanel: () => set({ ...revealRightPanelPatch() }),
     filesPreviewChatExpand: false,
-    browserChatExpand: false,
-    canvasChatExpand: false,
-    browserStageMode: 'closed',
-    browserStageRatio: 0.5,
-    browserStageLastOpenMode: 'split-50',
-    setBrowserStageMode: (mode) =>
-      set((s) => {
-        if (mode === 'closed') {
-          return { browserStageMode: 'closed', browserChatExpand: false }
-        }
-        const nextRatio =
-          mode === 'split-50' ? 0.5 : mode === 'split-70' ? 0.68 : s.browserStageRatio
-        return {
-          browserStageMode: mode,
-          browserStageLastOpenMode: mode,
-          browserStageRatio: nextRatio,
-          browserChatExpand: mode === 'full',
-          canvasChatExpand: false,
-          filesPreviewChatExpand: false,
-          rightPanelCollapsed: true,
-        }
-      }),
-    setBrowserStageRatio: (ratio) =>
-      set({
-        browserStageRatio: Math.max(0.32, Math.min(0.84, ratio)),
-      }),
-    toggleBrowserStage: () => {
-      const s = get()
-      if (s.browserStageMode !== 'closed') {
-        s.setBrowserStageMode('closed')
-      } else {
-        s.setBrowserStageMode(s.browserStageLastOpenMode || 'split-50')
-      }
-    },
+
   }
 }

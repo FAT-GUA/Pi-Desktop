@@ -13,7 +13,19 @@ import type {
 } from '@earendil-works/pi-coding-agent'
 import type { AppEvent } from '@shared/app-events'
 import { formatSessionModelKey, type SessionModelRef } from '@shared/worker-model'
-import { resolveModelFromRegistry, type PiModelRegistryLike } from '@shared/pi-model-registry'
+type PiModelRegistryLike = {
+  find?: (provider: string, modelId: string) => unknown
+  get?: (provider: string, modelId: string) => unknown
+}
+
+function resolveModelFromRegistry(
+  registry: PiModelRegistryLike | null | undefined,
+  provider: string,
+  modelId: string,
+): unknown {
+  if (!registry) return undefined
+  return registry.find?.(provider, modelId) ?? registry.get?.(provider, modelId)
+}
 import {
   extractTextFromPiMessage,
   extractToolResultFromPiMessage,

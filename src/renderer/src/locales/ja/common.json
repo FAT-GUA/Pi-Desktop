@@ -132,7 +132,6 @@
     "closeTab": "タブを閉じる（中クリック）",
     "closeOthers": "他のタブを閉じる",
     "closeAll": "すべてのタブを閉じる",
-    "stageGroup": "ステージ",
     "inspectorGroup": "インスペクター",
     "opened": "開いているパネル",
     "newTab": "新しいタブ",
@@ -437,8 +436,6 @@
     "empty": "対応が必要なチャットはありません",
     "emptyHint": "チャットを開始すると、進捗や完了したタスクがここに表示されます。"
   },
-  "quoteLineTitle": "{{path}}:{{line}} を入力欄に引用",
-  "quoteLineAria": "{{line}} 行目を入力欄に引用",
   "split": {
     "label": "チャットのペイン",
     "pane": "ペイン {{n}}",

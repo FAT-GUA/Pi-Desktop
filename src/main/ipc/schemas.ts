@@ -191,7 +191,7 @@ export const clipboardReadTempImageSchema = z.object({
 })
 
 export const piSettingsSetSchema = z.object({
-  patch: z.record(z.unknown()),
+  patch: z.record(z.string(), z.unknown()),
 })
 
 export const shellReadImagePreviewSchema = z.object({
@@ -321,12 +321,13 @@ const settingsValueSchemas: Record<string, z.ZodTypeAny> = {
   timelineVisibleTurns: z.number().int().min(1).max(200),
   timelineUserMessageStyle: z.enum(TIMELINE_USER_MESSAGE_STYLES),
   uiCustomization: z.record(z.string(), z.unknown()).transform((v) => normalizeUiCustomization(v)),
-  rightPanelPrefs: z.record(z.boolean()),
+  rightPanelPrefs: z.record(z.string(), z.boolean()),
   rightPanelOrder: z.array(z.string()),
-  sessionDisplayNames: z.record(z.string()),
-  projectDisplayNames: z.record(z.string()),
+  sessionDisplayNames: z.record(z.string(), z.string()),
+  projectDisplayNames: z.record(z.string(), z.string()),
   pinnedSessions: z.array(z.string().max(2048)).max(500),
   pinnedSessionMeta: z.record(
+    z.string(),
     z.object({
       sessionFile: z.string().max(2048),
       sessionId: z.string().max(256),
@@ -338,6 +339,7 @@ const settingsValueSchemas: Record<string, z.ZodTypeAny> = {
   ),
   archivedSessions: z.array(z.string().max(2048)).max(2000),
   archivedSessionMeta: z.record(
+    z.string(),
     z.object({
       sessionFile: z.string().max(2048),
       sessionId: z.string().max(256),
@@ -350,21 +352,21 @@ const settingsValueSchemas: Record<string, z.ZodTypeAny> = {
       autoArchived: z.boolean().optional(),
     }),
   ),
-  sessionArchiveRestoredAt: z.record(z.number()).default({}),
+  sessionArchiveRestoredAt: z.record(z.string(), z.number()).default({}),
   oauthDeviceId: z.string().max(64),
   disabledProviders: z.array(z.string().max(256)).max(500),
   disabledModels: z.array(z.string().max(512)).max(5000),
-  addedProviderModels: z.record(z.array(z.string().max(512)).max(2000)),
+  addedProviderModels: z.record(z.string(), z.array(z.string().max(512)).max(2000)),
   sessionAutoArchiveDays: sessionAutoArchiveDaysSchema,
   sessionAutoArchivePolicy: z.object({
     days: sessionAutoArchiveDaysSchema,
     includePinned: z.boolean(),
   }).strict(),
   hiddenWorktrees: z.array(z.string()),
-  extensionOverrides: z.record(z.boolean()),
-  skillOverrides: z.record(z.boolean()),
-  skillPresentation: z.record(z.object({ alias: z.string().optional(), icon: z.string().optional() }).strict()),
-  extensionConfigs: z.record(z.record(z.unknown())),
+  extensionOverrides: z.record(z.string(), z.boolean()),
+  skillOverrides: z.record(z.string(), z.boolean()),
+  skillPresentation: z.record(z.string(), z.object({ alias: z.string().optional(), icon: z.string().optional() }).strict()),
+  extensionConfigs: z.record(z.string(), z.record(z.string(), z.unknown())),
   panelWidths: z
     .object({ sidebar: z.number(), right: z.number() })
     .nullable(),
@@ -459,4 +461,3 @@ export const packageUpdateSchema = z.object({
 }).strict()
 
 export const packageSearchSchema = z.object({ query: z.string().max(200) }).strict()
-

@@ -1,7 +1,6 @@
 import { app } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import fixPath from 'fix-path'
 import { shellEnvSync } from 'shell-env'
 import { mergeLoginShellEnvironment } from './login-shell-environment'
 
@@ -26,6 +25,4 @@ if (process.platform === 'darwin') {
   } catch {
     console.warn('[bootstrap] Unable to load the macOS login shell environment')
   }
-} else {
-  fixPath()
 }

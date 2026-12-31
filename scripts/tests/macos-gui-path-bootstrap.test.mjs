@@ -17,10 +17,9 @@ describe('macOS GUI environment bootstrap', () => {
     assert.match(boot, /mergeLoginShellEnvironment/)
   })
 
-  it('should_keep_linux_path_bootstrap_when_full_environment_merge_is_macos_only', () => {
+  it('avoids the synchronous fix-path login-shell probe on Linux startup', () => {
     const boot = readFileSync(join(root, 'src/main/bootstrap-path.ts'), 'utf8')
-    assert.match(boot, /fix-path/)
+    assert.doesNotMatch(boot, /fix-path|fixPath\(/)
     assert.match(boot, /process\.platform\s*===\s*['"]darwin['"]/)
-    assert.match(boot, /fixPath\(\)/)
   })
 })

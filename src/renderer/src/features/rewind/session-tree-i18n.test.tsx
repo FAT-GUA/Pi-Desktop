@@ -2,7 +2,6 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@renderer/lib/i18n'
 import { useUIStore } from '@renderer/stores/ui-store'
-import { LineGutterAddButton } from '@renderer/components/ui/line-gutter-add'
 import { SessionForkOverlay } from './session-fork-overlay'
 import { SessionTreeOverlay } from './session-tree-overlay'
 import { TreePanel } from './tree-panel'
@@ -82,16 +81,4 @@ describe('session tree and line references are localized', () => {
     expect(uiText(baseElement)).not.toMatch(HAN)
   })
 
-  it('should_label_line_reference_button_in_the_active_language', async () => {
-    await i18n.changeLanguage('en')
-    const { rerender } = render(<LineGutterAddButton path="src/links.mjs" line={9} />)
-    const button = screen.getByRole('button')
-    expect(button).toHaveAttribute('aria-label', 'Quote line 9 into the composer')
-    expect(button).toHaveAttribute('title', 'Quote src/links.mjs:9 into the composer')
-
-    await i18n.changeLanguage('zh')
-    rerender(<LineGutterAddButton path="src/links.mjs" line={9} />)
-    expect(screen.getByRole('button')).toHaveAttribute('aria-label', '引用第 9 行到输入框')
-    expect(screen.getByRole('button')).toHaveAttribute('title', '引用 src/links.mjs:9 到输入框')
-  })
 })

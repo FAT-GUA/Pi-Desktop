@@ -12,7 +12,6 @@ vi.mock('electron', () => ({
 vi.mock('./config-store', () => ({
   configStore: { get: mocks.get },
 }))
-vi.mock('./worker-manager', () => ({ workerManager: {} }))
 
 import {
   _resetSleepBlockerForTests,

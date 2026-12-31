@@ -26,14 +26,12 @@ import { anchorViewportBeforeCollapse } from './collapse-scroll-anchor'
 const toolKey = (tool: ToolTimelineItem) => tool.toolCallId || tool.id
 
 /**
- * Whether a sealed group is open. The user's choice for the group wins; otherwise it opens
- * when the user had expanded one of its tools before the group formed (sealing must not
- * close what the user opened).
+ * Whether a sealed group is open. A newly sealed group always starts collapsed so that
+ * running commands / thinking fold once the following assistant prose arrives; only an
+ * explicit choice on the group itself (or a later click) opens it.
  */
-export function groupExpanded(sessionMap: Record<string, boolean> | undefined, groupId: string, tools: ToolTimelineItem[]): boolean {
-  const own = sessionMap?.[groupId]
-  if (own !== undefined) return own
-  return tools.some((tool) => sessionMap?.[toolKey(tool)] === true)
+export function groupExpanded(sessionMap: Record<string, boolean> | undefined, groupId: string, _tools: ToolTimelineItem[]): boolean {
+  return sessionMap?.[groupId] === true
 }
 
 /**

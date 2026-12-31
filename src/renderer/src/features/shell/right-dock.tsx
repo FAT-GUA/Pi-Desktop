@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Maximize2, PanelRight, Plus, X, type AppIconComponent } from '@renderer/components/icons'
-import { isStageRightPanelId, type RightPanelCatalogItem } from '@shared/right-panels'
+import type { RightPanelCatalogItem } from '@shared/right-panels'
 import { ErrorBoundary } from '@renderer/components/app/error-boundary'
 import { EmptyState } from '@renderer/components/ui/empty-state'
 import { SidePanelHost } from '@renderer/features/side-panels/side-panel-host'
@@ -118,15 +118,6 @@ function DockTabStrip({
   useDismissContextMenu(pickerOpen, pickerMenuRef, () => setPickerOpen(false), pickerBtnRef)
   const pickerPos = useAnchoredMenuPosition(pickerOpen, pickerBtnRef, pickerMenuRef, { align: 'end', gap: 6 })
 
-  const stageItems = useMemo(
-    () => allAvailableTabs.filter((item) => isStageRightPanelId(item.key)),
-    [allAvailableTabs],
-  )
-  const inspectorItems = useMemo(
-    () => allAvailableTabs.filter((item) => !isStageRightPanelId(item.key)),
-    [allAvailableTabs],
-  )
-
   useEffect(() => {
     const strip = stripRef.current
     if (!strip) return
@@ -238,7 +229,6 @@ function DockTabStrip({
           const active = activeKey === panel.key
           const Icon = panel.icon
           const showInsertBefore = overIndex === index && dragTabId && dragTabId !== panel.key
-          const isStage = isStageRightPanelId(panel.key)
           return (
             <div
               key={panel.key}
@@ -263,7 +253,6 @@ function DockTabStrip({
               <div
                 draggable
                 data-panel-tab={panel.key}
-                data-panel-group={isStage ? 'stage' : 'inspector'}
                 onDragStart={(e) => {
                   e.dataTransfer.effectAllowed = 'move'
                   e.dataTransfer.setData('text/x-pi-dock-tab', panel.key)
@@ -336,7 +325,7 @@ function DockTabStrip({
                     <Icon
                       className={cn(
                         'h-3.5 w-3.5 shrink-0',
-                        isStage && active ? 'text-[var(--brand)]' : 'opacity-75',
+                        'opacity-75',
                       )}
                     />
                   ) : null}
@@ -427,11 +416,7 @@ function DockTabStrip({
                 onPointerDown={(e) => e.stopPropagation()}
                 className="electron-no-drag fixed z-[500] w-[210px] overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-border/65 bg-popover p-1.5 text-[12px] text-popover-foreground shadow-xl"
               >
-                {renderMenuGroup(t('common:panel.stageGroup'), stageItems)}
-                {stageItems.length > 0 && inspectorItems.length > 0 ? (
-                  <div className="my-1 h-px bg-border/50" />
-                ) : null}
-                {renderMenuGroup(t('common:panel.inspectorGroup'), inspectorItems)}
+                {renderMenuGroup(t('common:panel.inspectorGroup'), allAvailableTabs)}
               </div>,
               document.body,
             )
@@ -564,8 +549,6 @@ export function RightDock({
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; tabId: string; slot: DockSlot } | null>(null)
   useDismissContextMenu(!!ctxMenu, ctxMenuRef, () => setCtxMenu(null))
   const ctxMenuPos = useContextMenuPosition(ctxMenu, ctxMenuRef, [ctxMenu?.tabId, openTabIds.length])
-  const browserChatExpand = useUIStore((s) => s.browserChatExpand)
-  const canvasChatExpand = useUIStore((s) => s.canvasChatExpand)
   const filesPreviewChatExpand = useUIStore((s) => s.filesPreviewChatExpand)
 
   const availableIds = useMemo(() => panels.map((p) => p.key), [panels])
@@ -678,22 +661,10 @@ export function RightDock({
   const topItem = topActive ? catalogById.get(topActive) : undefined
   const bottomItem = bottomActive ? catalogById.get(bottomActive) : undefined
   const canDragCreateBottomSplit = !compactSplit && !isSplit && Boolean(dragTabId) && topIds.length > 1
-  const dockExpanded = Boolean(browserChatExpand || canvasChatExpand || filesPreviewChatExpand)
+  const dockExpanded = filesPreviewChatExpand
 
   const handleToggleDockExpand = () => {
-    if (topActive === 'files') {
-      useUIStore.setState((s) => ({
-        filesPreviewChatExpand: !s.filesPreviewChatExpand,
-        browserChatExpand: false,
-        canvasChatExpand: false,
-      }))
-    } else {
-      useUIStore.setState((s) => ({
-        browserChatExpand: !s.browserChatExpand,
-        canvasChatExpand: false,
-        filesPreviewChatExpand: false,
-      }))
-    }
+    useUIStore.setState((s) => ({ filesPreviewChatExpand: !s.filesPreviewChatExpand }))
   }
 
   const handleCollapseRightPanel = () => {
@@ -701,8 +672,6 @@ export function RightDock({
     useUIStore.setState({
       rightPanelCollapsed: true,
       rightPanelExpandedOnNarrow: false,
-      browserChatExpand: false,
-      canvasChatExpand: false,
       filesPreviewChatExpand: false,
     })
   }

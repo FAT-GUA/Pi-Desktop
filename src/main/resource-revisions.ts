@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { createHash } from 'crypto'
 import { mainLabel } from '@shared/main-labels'
@@ -65,13 +65,4 @@ export function restoreRevision(filePath: string, revisionId: string): void {
   const content = readRevision(filePath, revisionId)
   pushRevision(filePath, mainLabel(getMainUiLanguage(), 'revision.beforeRestore'))
   writeFileSync(filePath, content, 'utf-8')
-}
-
-export function deleteRevision(filePath: string, revisionId: string): void {
-  const p = snapPath(filePath, revisionId)
-  if (existsSync(p)) unlinkSync(p)
-  const next = listRevisions(filePath).filter((r) => r.id !== revisionId)
-  const dir = revDir(filePath)
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
-  writeFileSync(metaPath(filePath), JSON.stringify(next, null, 2), 'utf-8')
 }

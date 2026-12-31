@@ -29,7 +29,7 @@ export const RenderNodeSchema = z
     icon: z.string().optional(),
     status: StepStatusSchema,
     /** Template fields, already resolved (adapter JSONPath evaluated on the desktop). */
-    fields: z.record(z.unknown()),
+    fields: z.record(z.string(), z.unknown()),
     /** Truncated output / diff shown inline. */
     preview: z.string().optional(),
     /** True when more content is available via `turn.toolDetail`. */

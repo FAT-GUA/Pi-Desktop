@@ -44,10 +44,6 @@ function cwdFromSessionFile(file: string): string | null {
 /** Per-file header cache: (mtime,size) → cwd, so repeated visibility checks don't re-read files. */
 let fileCwdCache: { sessionsDir: string; entries: Map<string, { mtimeMs: number; size: number; cwd: string | null }> } | null = null
 
-export function clearSessionProjectVisibilityCache(): void {
-  fileCwdCache = null
-}
-
 function loadSessionCwds(sessionsDir: string): Map<string, string | null> {
   const previous = fileCwdCache && fileCwdCache.sessionsDir === sessionsDir ? fileCwdCache.entries : null
   const nextEntries = new Map<string, { mtimeMs: number; size: number; cwd: string | null }>()

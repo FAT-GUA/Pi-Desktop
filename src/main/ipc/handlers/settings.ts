@@ -23,6 +23,7 @@ import { awaitWslVm } from '../../wsl/wsl-env'
 import { normalizeWorkspaceCwd } from '../../wsl/workspace-path'
 import { normalizeSessionAutoArchiveDays } from '@shared/session-archive'
 import { scanAutoArchive } from '../../session-archive'
+import { isWebLink } from '../../link-preview'
 
 let autoArchiveScanTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -225,6 +226,7 @@ export function registerSettingsHandlers(): void {
   registerHandler('ipc:app.openRelease', async (req) => {
     const slug = (process.env.PI_DESKTOP_GITHUB_REPO || 'FAT-GUA/Pi-Desktop').trim()
     const url = (req.url && String(req.url).trim()) || `https://github.com/${slug}/releases`
+    if (!isWebLink(url)) return { ok: false, error: 'invalid_url' }
     await shell.openExternal(url)
     return { ok: true }
   })

@@ -199,7 +199,7 @@ function namespaceFiles(locale) {
 
 test('all UI locales cover the same namespaces', () => {
   const en = namespaceFiles('en')
-  assert.ok(en.length >= 12, `expected the 12 namespaces, got ${en.length}`)
+  assert.ok(en.length >= 11, `expected the 11 namespaces, got ${en.length}`)
   for (const locale of ['zh', 'ru', 'ja']) {
     assert.deepEqual(namespaceFiles(locale), en, `${locale} must carry every en namespace`)
   }

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { ChevronRight, BookOpen, Copy, Undo2, ChevronDown, Loader2 } from '@renderer/components/icons'
@@ -116,10 +116,15 @@ function ToolCallRowImpl({
   compact?: boolean
 }) {
   const { t } = useTranslation()
-  const expandKey = item.toolCallId || item.id
-  const setToolCallExpanded = useUIStore((s) => s.setToolCallExpanded)
   const [localExpanded, setLocalExpanded] = useState<boolean | null>(null)
   const isRunning = item.toolPhase === 'start' || item.toolPhase === 'update'
+  const wasRunningRef = useRef(isRunning)
+  // A command expanded while it was running must fold again once the tool finishes so the
+  // following prose/group sealing does not inherit its temporary expansion.
+  useEffect(() => {
+    if (wasRunningRef.current && !isRunning) setLocalExpanded(false)
+    wasRunningRef.current = isRunning
+  }, [isRunning])
   const hasToolBody = !!(item.toolOutput || item.toolDetails || item.toolArgs || item.toolDetail)
   const expanded = localExpanded ?? false
   const mcpTool = useMemo(
@@ -166,9 +171,7 @@ function ToolCallRowImpl({
 
   const toggleExpanded = () => {
     if (!hasToolBody) return
-    const next = !expanded
-    setLocalExpanded(next)
-    if (expandKey) setToolCallExpanded(expandKey, next)
+    setLocalExpanded(!expanded)
   }
 
   // Prefer the persisted toolResult entry id so /tree rewind lands right after this tool completed

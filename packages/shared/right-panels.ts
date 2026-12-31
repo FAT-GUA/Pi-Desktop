@@ -2,13 +2,6 @@
 
 export const CORE_RIGHT_PANEL_IDS = ['run', 'context', 'tree', 'files', 'ssh'] as const
 
-export const STAGE_RIGHT_PANEL_IDS = [] as const
-export type StageRightPanelId = never
-
-export function isStageRightPanelId(_id: string | null | undefined): _id is StageRightPanelId {
-  return false
-}
-
 export type CoreRightPanelId = (typeof CORE_RIGHT_PANEL_IDS)[number]
 
 /** @deprecated 使用合并目录后的 panel id（含 adapter:xxx） */
@@ -42,7 +35,7 @@ export const RIGHT_PANEL_CATALOG = CORE_RIGHT_PANEL_CATALOG
 
 export type RightPanelPrefs = Record<string, boolean>
 
-/** Default: Stage (Browser) plus core Inspector (Files + Run) enabled for a clean workbench. */
+/** Default: core inspector panels (Run, Context, Tree, Files) enabled. */
 export function defaultCoreRightPanelPrefs(): RightPanelPrefs {
   return {
     run: true,

@@ -25,7 +25,7 @@ export function quoteOrigin() {
 export function attachReference(attachment: ReferenceAttachment): void {
   const focusOnly = useRightDockStore.getState().focusOnly
   useUIStore.setState({
-    filesPreviewChatExpand: false, browserChatExpand: false, canvasChatExpand: false,
+    filesPreviewChatExpand: false,
     ...(focusOnly ? { rightPanelCollapsed: true, rightPanelExpandedOnNarrow: false } : {}),
   })
   window.dispatchEvent(new CustomEvent('pi-desktop:composer-attach-files', { detail: { files: [attachment] } }))

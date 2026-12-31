@@ -100,8 +100,3 @@ export function openReviewGitForPath(relPath: string): void {
   const abs = resolveWorkspaceFilePath(raw, store.currentWorkspace) ?? (isAbsoluteFsPath(raw) ? normalizeFsPath(raw) : null)
   if (abs) void openLocalFileInSystem(abs)
 }
-
-/** Open a session file (from the turn activity list) in the system default application. */
-export function openReviewSessionForPath(relPath: string): void {
-  openReviewGitForPath(relPath)
-}

@@ -1,6 +1,5 @@
 import zhCommon from './zh/common.json'
 import zhTimeline from './zh/timeline.json'
-import zhReview from './zh/review.json'
 import zhSettings from './zh/settings.json'
 import zhComposer from './zh/composer.json'
 import zhContext from './zh/context.json'
@@ -14,7 +13,6 @@ import zhSsh from './zh/ssh.json'
 export const zhResources = {
   common: zhCommon,
   timeline: zhTimeline,
-  review: zhReview,
   settings: zhSettings,
   composer: zhComposer,
   context: zhContext,

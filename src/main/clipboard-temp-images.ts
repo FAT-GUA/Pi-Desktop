@@ -108,7 +108,3 @@ export function pruneStaleClipboardImages(maxAgeMs = 7 * 24 * 60 * 60 * 1000, re
   }
   return removed
 }
-
-export function trackedClipboardTempImageCount(): number {
-  return tracked.size
-}

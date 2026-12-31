@@ -151,8 +151,6 @@ function collapseRightPanelCleanly(): void {
   useUIStore.setState({
     rightPanelCollapsed: true,
     rightPanelExpandedOnNarrow: false,
-    browserChatExpand: false,
-    canvasChatExpand: false,
     filesPreviewChatExpand: false,
   })
 }
@@ -252,13 +250,8 @@ export const useRightDockStore = create<RightDockState>()(
         if (idx < 0) return
 
         const nextOpen = effectiveOpen.filter((id) => id !== panelId)
-        if (panelId === 'browser' && ui.browserChatExpand) {
-          useUIStore.setState({ browserChatExpand: false })
-        }
-        if (panelId === 'canvas' && ui.canvasChatExpand) {
-          useUIStore.setState({ canvasChatExpand: false })
-        }
-        if (panelId === 'files' && ui.filesPreviewChatExpand) {
+        // Closing any tab exits full-width layout so the expanded state cannot outlive its panel.
+        if (ui.filesPreviewChatExpand) {
           useUIStore.setState({ filesPreviewChatExpand: false })
         }
 
@@ -303,6 +296,9 @@ export const useRightDockStore = create<RightDockState>()(
       closeOtherTabs: (keepPanelId) => {
         const cur = get()
         if (!cur.openTabIds.includes(keepPanelId)) return
+        if (useUIStore.getState().filesPreviewChatExpand) {
+          useUIStore.setState({ filesPreviewChatExpand: false })
+        }
         set({
           openTabIds: [keepPanelId],
           bottomTabIds: [],

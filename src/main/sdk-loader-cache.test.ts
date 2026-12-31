@@ -2,13 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { discoverGlobalPiCodingAgentRoot } from './global-sdk-resolve'
 import { clearGlobalSdkPathCache, listManagedLegacyRuntimeEntries, readSdkSelection, resolveActiveSdk, resolveUserSdkPath } from './sdk-loader'
-
-vi.mock('./global-sdk-resolve', async (importOriginal) => ({
-  ...await importOriginal<typeof import('./global-sdk-resolve')>(),
-  discoverGlobalPiCodingAgentRoot: vi.fn(() => '/fake/terminal/pi'),
-}))
 
 let dir: string
 function select(active: string, userDir?: string) {
@@ -35,7 +29,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   rmSync(dir, { recursive: true, force: true })
-  expect(discoverGlobalPiCodingAgentRoot).not.toHaveBeenCalled()
 })
 
 describe('independent host SDK resolution', () => {
