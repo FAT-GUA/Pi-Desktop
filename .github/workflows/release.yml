@@ -212,7 +212,7 @@ jobs:
       - name: Clean dist
         run: rm -rf dist
 
-      - name: Package (AppImage + deb)
+      - name: Package (AppImage + rpm)
         run: npx electron-builder --linux --publish never
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -223,7 +223,7 @@ jobs:
           name: pi-desktop-linux-${{ github.ref_name }}
           path: |
             dist/*.AppImage
-            dist/*.deb
+            dist/*.rpm
           if-no-files-found: error
 
   build-android:
