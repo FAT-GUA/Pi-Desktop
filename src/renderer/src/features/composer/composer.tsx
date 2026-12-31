@@ -469,6 +469,7 @@ export function Composer() {
   })
 
   const hasAttachments = attachments.length > 0
+  const hasContent = !!text.trim() || hasAttachments
 
   return (
     <div
@@ -635,7 +636,6 @@ export function Composer() {
           </div>
           <div data-pi-slot="composer-send-group" className="flex shrink-0 items-center gap-1.5">
             {(() => {
-              const hasContent = !!text.trim() || hasAttachments
               if (!showComposerStop) return null
               return (
                 <button
@@ -656,16 +656,21 @@ export function Composer() {
               )
             })()}
             {(() => {
-              const hasContent = !!text.trim() || hasAttachments
               if (showComposerStop && !hasContent) return null
+              const canSubmit = hasContent && canSendMessages
               return (
                 <button
                   type="button"
                   data-pi-slot="composer-send-btn"
                   onClick={handleSend}
-                  disabled={(!text.trim() && !hasAttachments) || !canSendMessages}
+                  disabled={!canSubmit}
                   title={showComposerStop ? t('composer:joinQueue') : t('composer:send')}
-                  className="composer-toolbar-send composer-send composer-action-btn-in flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-25 disabled:pointer-events-none"
+                  className={cn(
+                    'composer-toolbar-send composer-send composer-action-btn-in flex h-8 w-8 items-center justify-center rounded-md disabled:pointer-events-none',
+                    canSubmit
+                      ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+                      : 'bg-muted text-muted-foreground/60',
+                  )}
                 >
                   <Send className="h-3.5 w-3.5" />
                 </button>

@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [0.1.7] — 2026-12-31
+
+### 改进
+
+- **发送按钮状态**：输入框为空（无文字且无附件）时发送按钮显示灰色并禁用；输入文字、文件或图片等内容后恢复主色并可用。
+
+### English
+
+- **Composer send button state**: the send button is gray and disabled when the composer has no text or attachments; it returns to the primary color and becomes clickable once text, files, images, or other content is present.
+
 ## [0.1.6] — 2026-12-31
 
 ### 修复
