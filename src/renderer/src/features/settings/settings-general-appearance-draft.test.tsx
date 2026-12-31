@@ -97,6 +97,20 @@ describe('GeneralSettings with the global settings draft', () => {
     expectDirty(false)
   })
 
+  it('saves the prevent-sleep-while-running setting', async () => {
+    render(page())
+    const row = await screen.findByText('settings:general.preventSleepWhileRunning')
+    expect(row).toBeInTheDocument()
+    const sw = toggle('preventSleepWhileRunning')
+    expect(sw).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(sw)
+    expect(sw).toHaveAttribute('aria-checked', 'false')
+    expectDirty(true)
+    fireEvent.click(screen.getByText('common:save'))
+    await waitFor(() => expectDirty(false))
+    expect(mocks.invoke).toHaveBeenCalledWith('settings.set', { key: 'sleepBlockWhileRunning', value: false })
+  })
+
   it('previews language edits by keyboard and restores the last saved language on discard', async () => {
     const user = userEvent.setup()
     render(page())

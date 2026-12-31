@@ -67,6 +67,7 @@ type SettingsDraftContextValue = {
   setBackground: (background: BackgroundSettings) => void
   setLanguage: (l: LanguageChoice) => void
   setAutoOpenLastProject: (v: boolean) => void
+  setSleepBlockWhileRunning: (v: boolean) => void
   setCloseToTray: (v: boolean) => void
   setSidebarActiveSessionsDrawer: (v: boolean) => void
   setRecentProjectsFixedOrder: (v: boolean) => void
@@ -287,6 +288,7 @@ export function SettingsDraftProvider({ children }: { children: ReactNode }) {
       setBackground: (background) => patch((d) => ({ ...d, background })),
       setLanguage: (l) => patch((d) => ({ ...d, language: l })),
       setAutoOpenLastProject: (v) => patch((d) => ({ ...d, autoOpenLastProject: v })),
+      setSleepBlockWhileRunning: (v) => patch((d) => ({ ...d, sleepBlockWhileRunning: v })),
       setCloseToTray: (v) => patch((d) => ({ ...d, closeToTray: v })),
       setSidebarActiveSessionsDrawer: (v) => patch((d) => ({ ...d, sidebarActiveSessionsDrawer: v })),
       setRecentProjectsFixedOrder: (v) => patch((d) => ({ ...d, recentProjectsFixedOrder: v })),

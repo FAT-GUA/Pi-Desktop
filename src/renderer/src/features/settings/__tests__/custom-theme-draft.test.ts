@@ -40,6 +40,7 @@ function draft(): SettingsDraft {
     background: { shared: true },
     language: 'en',
     autoOpenLastProject: true,
+    sleepBlockWhileRunning: true,
     closeToTray: false,
     sidebarActiveSessionsDrawer: true,
     recentProjectsFixedOrder: false,

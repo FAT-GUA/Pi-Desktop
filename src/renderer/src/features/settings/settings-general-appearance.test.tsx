@@ -49,6 +49,7 @@ vi.mock('@renderer/features/settings/settings-draft-context', () => ({
   useSettingsDraft: () => ({
     draft: {
       autoOpenLastProject: false,
+      sleepBlockWhileRunning: true,
       closeToTray: false,
       sidebarActiveSessionsDrawer: true,
       recentProjectsFixedOrder: false,
@@ -74,6 +75,7 @@ vi.mock('@renderer/features/settings/settings-draft-context', () => ({
       language: 'en',
     },
     setAutoOpenLastProject: vi.fn(),
+    setSleepBlockWhileRunning: vi.fn(),
     setCloseToTray: mocks.setCloseToTray,
     setAutoCheckRegistryUpdates: vi.fn(),
     setIncludePrereleaseUpdates: vi.fn(),
@@ -130,6 +132,12 @@ beforeEach(() => {
 })
 
 describe('GeneralSettings manual update feedback', () => {
+  it('renders the prevent-sleep-while-running toggle and drafts its value', () => {
+    render(<GeneralSettings />)
+    expect(mocks.translate).toHaveBeenCalledWith('settings:general.preventSleepWhileRunning')
+    expect(mocks.translate).toHaveBeenCalledWith('settings:general.preventSleepWhileRunningDesc')
+  })
+
   it('renders close behavior choices and drafts the selected value', () => {
     render(<GeneralSettings />)
     const tray = screen.getByRole('button', { name: 'settings:general.minimizeToTray' })

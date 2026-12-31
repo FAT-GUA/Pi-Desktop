@@ -57,6 +57,7 @@ export type SettingsDraft = {
   background: BackgroundSettings
   language: LanguageChoice
   autoOpenLastProject: boolean
+  sleepBlockWhileRunning: boolean
   closeToTray: boolean
   sidebarActiveSessionsDrawer: boolean
   recentProjectsFixedOrder: boolean
@@ -118,6 +119,7 @@ function appSettings(d: SettingsDraft) {
     background: d.background,
     language: d.language,
     autoOpenLastProject: d.autoOpenLastProject,
+    sleepBlockWhileRunning: d.sleepBlockWhileRunning,
     closeToTray: d.closeToTray,
     autoCheckRegistryUpdates: d.autoCheckRegistryUpdates,
     includePrereleaseUpdates: d.includePrereleaseUpdates,
@@ -178,6 +180,7 @@ export async function loadSettingsDraftFromDisk(i18nLanguage: string): Promise<S
     background: normalizeBackground(s.background),
     language: normalizeLanguage(s.language, normalizeLanguage(i18nLanguage, 'zh')),
     autoOpenLastProject: s.autoOpenLastProject === true,
+    sleepBlockWhileRunning: s.sleepBlockWhileRunning !== false,
     closeToTray: typeof s.closeToTray === 'boolean' ? s.closeToTray : isLinux || isWindows,
     sidebarActiveSessionsDrawer: useUIStore.getState().sidebarActiveSessionsDrawer,
     recentProjectsFixedOrder: s.recentProjectsFixedOrder === true,
@@ -331,6 +334,9 @@ export async function commitSettingsDraft(
     if (previous && JSON.stringify(next[key]) === JSON.stringify(previous[key])) continue
     checkSaveResult(await ipcClient.invoke('settings.set', { key, value: next[key] }))
     onSaved?.({ [key]: draft[key] })
+    if (key === 'sleepBlockWhileRunning') {
+      window.dispatchEvent(new CustomEvent('pi-desktop:settings-changed', { detail: { key } }))
+    }
     if (key === 'theme') useUIStore.getState().setTheme(draft.theme)
     if (key === 'timelineMaxAutoExpandedTools') {
       useUIStore.getState().setTimelineMaxAutoExpandedTools(draft.timelineMaxAutoExpandedTools)

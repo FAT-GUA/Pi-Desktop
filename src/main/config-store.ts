@@ -52,6 +52,8 @@ export interface StoreSchema {
   closeToTray: boolean
   /** 启动时打开上次项目 */
   autoOpenLastProject: boolean
+  /** 会话运行期间阻止系统进入睡眠（默认开启） */
+  sleepBlockWhileRunning: boolean
   /** 启动时检查 GitHub Releases 是否有新版本 */
   autoCheckRegistryUpdates: boolean
   /** 检查更新时包含预发布 */
@@ -165,6 +167,7 @@ const store = new Store<StoreSchema>({
     language: defaultAppLanguage(),
     closeToTray: defaultCloseToTray(),
     autoOpenLastProject: false,
+    sleepBlockWhileRunning: true,
     autoCheckRegistryUpdates: true,
     includePrereleaseUpdates: false,
     lastUpdateCheckAt: 0,

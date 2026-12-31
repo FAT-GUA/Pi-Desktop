@@ -119,7 +119,9 @@
     "fixedOrder": "Keep project order fixed",
     "fixedOrderDesc": "Off sorts by last use.",
     "noRecentProjects": "No recent projects yet",
-    "noRecentProjectsHint": "Open a workspace to see it here"
+    "noRecentProjectsHint": "Open a workspace to see it here",
+    "preventSleepWhileRunning": "Prevent system sleep while a session runs",
+    "preventSleepWhileRunningDesc": "Keep the computer awake while a session is working so long tasks or model requests are not interrupted by sleep."
   },
   "runtime": {
     "sectionAgentRuntime": "Agent runtime",

@@ -115,8 +115,24 @@ export function StatusBar() {
 
   useEffect(() => {
     const busy = counts.working + counts.needsYou > 0
+    // The main process owns the user preference (Settings → General → prevent sleep);
+    // it decides whether a busy session actually keeps the system awake.
     void ipcClient.invoke('desktop.setSleepBlock', { on: busy }).catch(() => {})
   }, [counts.working, counts.needsYou])
+
+  useEffect(() => {
+    const onSettingsChanged = (event: Event) => {
+      const detail = (event as CustomEvent).detail as { key?: string } | undefined
+      if (detail?.key && detail.key !== 'sleepBlockWhileRunning') return
+      const busy = useUIStore.getState().sessionAttention
+      const countsNow = countAttention(busy)
+      void ipcClient
+        .invoke('desktop.setSleepBlock', { on: countsNow.working + countsNow.needsYou > 0 })
+        .catch(() => {})
+    }
+    window.addEventListener('pi-desktop:settings-changed', onSettingsChanged)
+    return () => window.removeEventListener('pi-desktop:settings-changed', onSettingsChanged)
+  }, [])
 
   const findSession = (file: string) => sessions.find((s) => sessionFilesEqual(s.sessionFile, file))
     ?? Object.values(sessionsByWorkspace).flat().find((s) => sessionFilesEqual(s.sessionFile, file))

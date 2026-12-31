@@ -1,4 +1,4 @@
-import { app, powerSaveBlocker, dialog } from 'electron'
+import { app, dialog } from 'electron'
 import { open, readFile, stat } from 'node:fs/promises'
 import { registerHandler, registerHandlerWithSchema } from '../registry'
 import { z } from 'zod'
@@ -24,7 +24,7 @@ import {
   markCompletionInboxUnread,
 } from '../../completion-notification'
 import { summarizeAppMemory } from '../../app-memory'
-let sleepBlocker: number | null = null
+import { setSessionBusy } from '../../sleep-blocker'
 
 export function registerDesktopChromeHandlers(): void {
   registerHandler('ipc:notifications.inbox', async () => ({ items: listCompletionInbox() }))
@@ -242,16 +242,7 @@ export function registerDesktopChromeHandlers(): void {
     async (req) => workerManager.killBackgroundTask(req.sessionFile, req.taskId),
   )
 
-  registerHandler('ipc:desktop.setSleepBlock', async (req) => {
-    const on = req.on === true
-    if (on && sleepBlocker == null) {
-      sleepBlocker = powerSaveBlocker.start('prevent-app-suspension')
-    } else if (!on && sleepBlocker != null) {
-      powerSaveBlocker.stop(sleepBlocker)
-      sleepBlocker = null
-    }
-    return { ok: true, blocking: sleepBlocker != null }
-  })
+  registerHandler('ipc:desktop.setSleepBlock', async (req) => setSessionBusy(req.on === true))
 
   registerHandlerWithSchema('ipc:desktop.gitWorktrees', z.object({ workspaceId: z.string().min(1) }), async ({ workspaceId }) => {
     const known = [configStore.get('currentProject'), ...(configStore.get('recentProjects') || [])]

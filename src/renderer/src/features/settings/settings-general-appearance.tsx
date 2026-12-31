@@ -98,6 +98,7 @@ export function GeneralSettings() {
   const {
     draft,
     setAutoOpenLastProject,
+    setSleepBlockWhileRunning,
     setCloseToTray,
     setSidebarActiveSessionsDrawer,
     setRecentProjectsFixedOrder,
@@ -219,6 +220,12 @@ export function GeneralSettings() {
       <SettingsSection title={t('settings:general.startup')}>
         <SettingRow label={t('settings:general.openLastProject')} description={t('settings:general.openLastProjectDesc')}>
           <Switch checked={draft.autoOpenLastProject} onCheckedChange={setAutoOpenLastProject} />
+        </SettingRow>
+        <SettingRow
+          label={t('settings:general.preventSleepWhileRunning')}
+          description={t('settings:general.preventSleepWhileRunningDesc')}
+        >
+          <Switch checked={draft.sleepBlockWhileRunning} onCheckedChange={setSleepBlockWhileRunning} />
         </SettingRow>
         <SettingRow label={t('settings:general.closeBehavior')} description={!traySupported ? t('settings:general.closeBehaviorUnsupported') : undefined}>
           <Seg

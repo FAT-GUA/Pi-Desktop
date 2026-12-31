@@ -22,6 +22,7 @@ import {
 import { notifyForegroundChanged } from './completion-notification-events'
 import { disposeCompletionDelivery, focusCompletionNotificationHost } from './completion-notification-delivery'
 import { isCompletionNotificationShortcut } from './completion-notification-shortcut'
+import { stopSleepBlock } from './sleep-blocker'
 // Prevent EPIPE / write errors from crashing the main process
 process.stdout?.on?.('error', () => {})
 process.stderr?.on?.('error', () => {})
@@ -202,6 +203,7 @@ async function performGracefulShutdown(): Promise<void> {
   } catch (error) {
     console.error('[Main] graceful worker stop failed:', error)
   } finally {
+    stopSleepBlock()
     sessionPreviewProcess.stop()
     disposeCompletionNotifications()
     shutdownTerminals()

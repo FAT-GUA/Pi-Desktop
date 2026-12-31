@@ -13,6 +13,7 @@ import { settingsSetSchema } from '../schemas'
 import { isSandboxWorkspacePath } from '../../sandbox-workspaces'
 import { resolveUiLanguage } from '../../ui-language'
 import { refreshAppTrayMenu } from '../../tray'
+import { refreshSleepBlockSetting } from '../../sleep-blocker'
 import { discoverSessionProjects } from '../../session-project-discovery'
 import { sessionProjectVisibility } from '../../session-project-visibility'
 import { workspacePathKey, workspacePathsEqual } from '@shared/workspace-path'
@@ -167,6 +168,7 @@ export function registerSettingsHandlers(): void {
         ? configStore.get(key) === true
         : configStore.get(key)
     configStore.set(key, req.value as StoreSchema[typeof key])
+    if (key === 'sleepBlockWhileRunning') refreshSleepBlockSetting()
     if (key === 'language') {
       const language = resolveUiLanguage()
       if (!Object.is(previous, req.value)) refreshAppTrayMenu(language)

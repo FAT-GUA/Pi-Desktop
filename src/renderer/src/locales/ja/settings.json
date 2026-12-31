@@ -119,7 +119,9 @@
     "fixedOrder": "プロジェクトの並び順を固定",
     "fixedOrderDesc": "オフにすると、最後に使った順に並びます。",
     "noRecentProjects": "最近使ったプロジェクトはありません",
-    "noRecentProjectsHint": "ワークスペースを開くとここに表示されます"
+    "noRecentProjectsHint": "ワークスペースを開くとここに表示されます",
+    "preventSleepWhileRunning": "セッション実行中はシステムのスリープを防ぐ",
+    "preventSleepWhileRunningDesc": "セッション実行中はコンピューターをスリープさせず、長時間の処理やモデルリクエストが中断されないようにします。"
   },
   "runtime": {
     "sectionAgentRuntime": "エージェントのランタイム",

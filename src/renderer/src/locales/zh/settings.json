@@ -119,7 +119,9 @@
     "fixedOrder": "固定项目顺序",
     "fixedOrderDesc": "关闭时按最近使用排序。",
     "noRecentProjects": "暂无最近项目",
-    "noRecentProjectsHint": "打开工作区后将出现在此"
+    "noRecentProjectsHint": "打开工作区后将出现在此",
+    "preventSleepWhileRunning": "运行会话时阻止系统睡眠",
+    "preventSleepWhileRunningDesc": "会话运行期间保持电脑唤醒，避免下载、长任务或模型请求被系统睡眠中断。"
   },
   "runtime": {
     "sectionAgentRuntime": "Agent 运行时",

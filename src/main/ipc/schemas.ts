@@ -311,6 +311,7 @@ const settingsValueSchemas: Record<string, z.ZodTypeAny> = {
   recentProjects: z.array(z.string()),
   recentProjectsFixedOrder: z.boolean(),
   autoOpenLastProject: z.boolean(),
+  sleepBlockWhileRunning: z.boolean(),
   autoCheckRegistryUpdates: z.boolean(),
   includePrereleaseUpdates: z.boolean(),
   ignoredUpdateVersion: z.string(),
