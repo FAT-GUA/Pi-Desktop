@@ -4,6 +4,28 @@
 
 ## [Unreleased]
 
+## [0.1.0] — 2026-12-31
+
+### 通用设置
+
+- **运行会话时阻止系统睡眠**：设置 → 通用 → 启动新增开关（默认开启）。会话运行或等待回答期间保持电脑唤醒，避免长任务、下载或模型请求被系统睡眠中断；会话结束后自动解除，关闭开关后立即生效。
+
+### 外观与启动
+
+- **暗色启动首帧**：系统为暗色模式时启动 Pi 不再先闪白再转暗；窗口创建前同步读取系统明暗设置，首屏主题脚本优先使用主进程传入的系统明暗值。
+- **生产环境主题脚本**：修复生产版 CSP 拦截 `index.html` 内联脚本导致首屏主题与启动动画脚本未执行的问题，按脚本哈希精确放行。
+
+### 模型
+
+- **模型连通性测试**：设置 → 模型 → 已添加的供应商 → 展开模型，新增「测试连通性」按钮。通过当前 SDK 的 `ModelRuntime` 发送一次极小请求，验证 baseUrl、API 类型、请求头与鉴权配置，并显示延迟、HTTP 状态与返回文本；失败时显示脱敏后的错误原因。测试在主进程外的 preview 进程执行，兼容 WSL 模式，不阻塞界面。
+
+### English
+
+- **Prevent system sleep while a session runs**: Settings → General → Startup adds a toggle (on by default). The computer stays awake while a session is running or waiting for an answer, so long tasks, downloads or model requests are not interrupted; it releases when the session finishes and applies immediately when toggled.
+- **Dark startup without white flash**: on a dark system theme the window is created with the dark background immediately and the first-paint theme script prefers the system dark value passed from the main process.
+- **Production CSP for inline scripts**: allow the two inline scripts in `index.html` by exact SHA-256 hashes so they actually run in production builds.
+- **Model connectivity test**: Settings → Models → added provider → expanded model has a "Test connectivity" button that sends a tiny request through the SDK `ModelRuntime` to verify baseUrl, API type, headers and auth, showing latency, HTTP status and response text, or a redacted error; it runs in the preview process (also under WSL).
+
 ## [0.0.9] — 2026-12-31
 
 ### 外观与启动
