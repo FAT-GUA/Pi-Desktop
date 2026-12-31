@@ -163,7 +163,7 @@ async function openSubscription() {
   const summary = await screen.findByText('anthropic')
   fireEvent.click(summary)
   await screen.findByTestId('oauth-provider-auth-btn-anthropic')
-  return summary.closest('details')!
+  return summary.closest('[data-sdk-provider]') as HTMLElement
 }
 
 async function changeRuntime() {
@@ -498,7 +498,7 @@ describe('ModelsSettingsPanel', () => {
     useCliDialogStore.getState().close()
     const card = await openSubscription()
     fireEvent.click(within(card).getByRole('button', { name: 'Sign in again' }))
-    expect(card.open).toBe(true)
+    expect(card).toHaveAttribute('data-open', 'true')
     expect(useCliDialogStore.getState().dialog).toEqual({
       kind: 'auth', mode: 'login', providerId: 'anthropic', authType: 'oauth',
     })
@@ -588,7 +588,7 @@ describe('ModelsSettingsPanel model ID edits', () => {
       expect(input).toHaveValue(id)
       expect(within(card).getAllByLabelText('Model ID')[1]).toBe(input)
       expect(input.closest('.settings-model-entry')).toHaveAttribute('data-open', 'true')
-      expect(card.open).toBe(true)
+      expect(card).toHaveAttribute('data-open', 'true')
       expect(screen.queryByTestId('provider-header-anthropic')).toBeNull()
       expect(within(card).getAllByTitle(/^(first|middle.*|third)$/).map((el) => el.title)).toEqual(['first', id, 'third'])
       await expectButtons(id !== 'middle')

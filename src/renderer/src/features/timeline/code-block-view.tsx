@@ -100,7 +100,7 @@ function CodeBlockViewImpl({
         data-independent-scroll={scrollActive ? '' : undefined}
         onClick={() => setScrollActive(true)}
         className={cn(
-          'native-code-shiki text-[11.5px] leading-[1.5]',
+          'ui-height-anim native-code-shiki text-[11.5px] leading-[1.5]',
           scrollActive ? 'overflow-auto overscroll-contain' : 'overflow-hidden',
           expanded ? maxHeightExpanded : cn('max-h-40', needsFold && 'code-surface-fade-mask'),
         )}

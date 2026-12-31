@@ -82,6 +82,7 @@ import { type Segment } from '@renderer/features/composer/attachments'
 import { isSessionPreviewComposeLocked } from '@renderer/lib/session-worker-sync'
 import { UserMessageBubble } from './user-message-content'
 import { TimelineSelectionToolbar } from './timeline-selection-toolbar'
+import { copyUserMessageToClipboard, parseUserMessageSegments } from '@renderer/lib/user-message-clipboard'
 
 import MarkdownView from './markdown-view'
 
@@ -160,6 +161,7 @@ const TimelineItemBase = memo(function TimelineItem({
     opts: {
       role: 'user' | 'assistant'
       text: string
+      copySegments?: Segment[]
       editTargetId?: string
       rewindTarget?: string
       allowFork?: boolean
@@ -185,12 +187,12 @@ const TimelineItemBase = memo(function TimelineItem({
         onSelect: () => onStartEdit(String(item.id)),
       })
     }
-    if (opts.text) {
+    if (opts.text || opts.copySegments?.length) {
       menuItems.push({
         id: 'copy-message',
         label: t('timeline:contextMenu.copyMessage'),
         icon: <Copy className="h-3.5 w-3.5" />,
-        onSelect: () => void navigator.clipboard.writeText(opts.text),
+        onSelect: () => void copyUserMessageToClipboard(opts.text, opts.copySegments),
       })
     }
     if (opts.rewindTarget) {
@@ -237,9 +239,12 @@ const TimelineItemBase = memo(function TimelineItem({
       )
     }
 
-    const segments: Segment[] = (item.segments as Segment[] | undefined)?.length
+    const storedSegments = (item.segments as Segment[] | undefined)?.length
       ? (item.segments as Segment[])
-      : [{ type: 'text', text: String(item.text || '') }]
+      : null
+    const segments: Segment[] = storedSegments ?? [{ type: 'text', text: String(item.text || '') }]
+    // Copying rebuilt file chips must not alter how the bubble renders inline code or plain text.
+    const copySegments: Segment[] = storedSegments ?? parseUserMessageSegments(String(item.text || ''))
     return (
       <div
         data-pi-slot="timeline-user-row"
@@ -248,6 +253,7 @@ const TimelineItemBase = memo(function TimelineItem({
           openMessageContextMenu(e, {
             role: 'user',
             text: String(item.text ?? ''),
+            copySegments,
             editTargetId: ownEntryId,
             rewindTarget: rewindTargetFor(item),
             allowFork: true,
@@ -261,6 +267,7 @@ const TimelineItemBase = memo(function TimelineItem({
             showMessageActions ? (
               <MessageHoverActions
                 text={String(item.text ?? '')}
+                copySegments={copySegments}
                 timestamp={Number(item.timestamp ?? 0)}
                 align={userActionAlign}
                 sessionEntryId={rewindTargetFor(item)}
@@ -497,7 +504,7 @@ const TimelineItemBase = memo(function TimelineItem({
             ? t('timeline:statusFailed')
             : t('timeline:statusExecuted')
     return (
-      <div className="py-1">
+      <div className="timeline-activity-enter py-1">
         <div className="timeline-status-line">
           <Icon className={cn('h-3 w-3 shrink-0', iconCls)} />
           <span className="font-mono text-[12px] timeline-text-secondary">{String(item.slashCommand ?? '')}</span>
@@ -514,7 +521,7 @@ const TimelineItemBase = memo(function TimelineItem({
 
   if (item.type === 'compaction') {
     return (
-      <div className="py-1.5">
+      <div className="timeline-activity-enter py-1.5">
         <div className="timeline-status-line">
           <Archive className="h-3 w-3 shrink-0 timeline-text-placeholder" />
           <span className="text-[12px] timeline-text-quiet">{t('timeline:compacted')}</span>
@@ -1578,7 +1585,7 @@ export function Timeline() {
   }
 
   return (
-    <div ref={containerRef} data-pi-slot="timeline-viewport" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    <div ref={containerRef} data-pi-slot="timeline-viewport" className="ui-enter relative flex min-h-0 min-w-0 flex-1 flex-col">
     <OverlayScrollHost
       className="timeline-scroll-viewport timeline-scroll-with-dock min-h-0 flex-1 w-full"
       scrollClassName="timeline-scroll-with-dock-pane w-full"
@@ -1600,7 +1607,7 @@ export function Timeline() {
           type="button"
           onClick={() => loadMoreHistory()}
           disabled={historyLoading || fetchingOlder}
-          className="row-hover mb-2 w-full rounded-lg py-2 text-center text-[11px] text-foreground-secondary hover:text-foreground disabled:opacity-60"
+          className="row-hover ui-enter mb-2 w-full rounded-lg py-2 text-center text-[11px] text-foreground-secondary hover:text-foreground disabled:opacity-60"
         >
           {historyLoading || fetchingOlder
             ? t('timeline:loadingOlder')
@@ -1609,7 +1616,7 @@ export function Timeline() {
       )}
       {showHonestyBanner && (
         <div
-          className="mb-2 flex items-center justify-between gap-2 rounded-md border border-[color:var(--status-warn)]/25 bg-[color:var(--status-warn)]/[0.06] px-2.5 py-1.5 text-[11px] text-foreground-secondary"
+          className="ui-enter mb-2 flex items-center justify-between gap-2 rounded-md border border-[color:var(--status-warn)]/25 bg-[color:var(--status-warn)]/[0.06] px-2.5 py-1.5 text-[11px] text-foreground-secondary"
           role="status"
         >
           <span className="min-w-0 flex-1">{t('timeline:honestyBanner')}</span>

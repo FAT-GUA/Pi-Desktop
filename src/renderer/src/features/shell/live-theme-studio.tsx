@@ -308,7 +308,7 @@ export function LiveThemeStudio({
       style={{
         transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
       }}
-      className="live-theme-studio fixed right-3 top-12 bottom-9 z-[120] flex w-[376px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-xl border border-border bg-[var(--bg-base)]/95 text-foreground shadow-2xl backdrop-blur-md"
+      className="live-theme-studio popover-motion fixed right-3 top-12 bottom-9 z-[120] flex w-[376px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-xl border border-border bg-[var(--bg-base)]/95 text-foreground shadow-2xl backdrop-blur-md"
     >
       {/* Draggable Header */}
       <div

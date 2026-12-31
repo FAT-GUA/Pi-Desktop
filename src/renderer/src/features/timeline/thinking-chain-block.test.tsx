@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import '@renderer/lib/i18n'
 import { ThinkingChainBlock } from './thinking-chain-block'
@@ -19,14 +19,14 @@ describe('ThinkingChainBlock', () => {
     expect(screen.queryByText(/Step 1: reason/)).toBeNull()
   })
 
-  it('auto-collapses an expanded live block when streaming finishes', () => {
+  it('auto-collapses an expanded live block when streaming finishes', async () => {
     const text = 'Check bounds, then answer.'
     const { rerender } = render(<ThinkingChainBlock text={text} streaming />)
     fireEvent.click(screen.getByRole('button'))
     expect(screen.getByText(text)).toBeInTheDocument()
 
     rerender(<ThinkingChainBlock text={text} />)
-    expect(document.querySelector('.thinking-chain-body')).toBeNull()
+    await waitFor(() => expect(document.querySelector('.thinking-chain-body')).toBeNull())
   })
 
   it('should_render_readable_independent_scroll_body_when_expanded', () => {
@@ -49,7 +49,7 @@ describe('ThinkingChainBlock', () => {
     expect(body).not.toHaveClass('font-mono', 'timeline-text-placeholder')
   })
 
-  it('renders a bottom collapse button when expanded thinking exceeds 8 lines and shows live snippet while streaming', () => {
+  it('renders a bottom collapse button when expanded thinking exceeds 8 lines and shows live snippet while streaming', async () => {
     const multiLine = Array.from({ length: 10 }, (_, i) => `Step ${i + 1}: analyze layout`).join('\n')
     const { rerender } = render(<ThinkingChainBlock text={multiLine} streaming />)
 
@@ -64,7 +64,7 @@ describe('ThinkingChainBlock', () => {
     // Clicking bottom collapse closes the block
     fireEvent.click(buttons[1])
     rerender(<ThinkingChainBlock text={multiLine} />)
-    expect(screen.queryByText(/Step 1: analyze layout/)).toBeNull()
+    await waitFor(() => expect(screen.queryByText(/Step 1: analyze layout/)).toBeNull())
   })
 })
 

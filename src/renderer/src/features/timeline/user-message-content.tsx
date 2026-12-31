@@ -129,7 +129,11 @@ export function UserMessageBubble({
 
   return (
     <div ref={bubbleRef} data-pi-slot="timeline-user-bubble" className="timeline-user-bubble">
-      <div className={cn('relative', isCollapsed && 'max-h-[10.5rem] overflow-hidden')}>
+      <div
+        data-pi-slot="timeline-user-bubble-content"
+        className={cn('ui-height-anim relative', shouldFold && 'overflow-hidden')}
+        style={shouldFold ? { maxHeight: isCollapsed ? '10.5rem' : 'max-content' } : undefined}
+      >
         {segments.map((s: Segment, i: number) => {
           if (s.type === 'text') {
             return <span key={i}>{renderFormattedUserText(s.text, `seg-${i}`)}</span>

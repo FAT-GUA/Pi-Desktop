@@ -88,7 +88,7 @@ export function TerminalContextMenu({
       ref={panelRef}
       role="menu"
       data-testid="terminal-context-menu"
-      className="electron-no-drag fixed z-[140] min-w-[200px] rounded-lg border border-border/80 bg-[var(--bg-1,var(--background))] p-1 shadow-lg backdrop-blur-md"
+      className="popover-motion electron-no-drag fixed z-[140] min-w-[200px] rounded-lg border border-border/80 bg-[var(--bg-1,var(--background))] p-1 shadow-lg backdrop-blur-md"
       style={pos}
       onContextMenu={(e) => e.preventDefault()}
     >

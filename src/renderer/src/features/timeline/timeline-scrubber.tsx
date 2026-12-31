@@ -220,7 +220,7 @@ function TimelineScrubberImpl() {
       })}
       {shown !== null && marks[shown] ? (
         <div
-          className="pointer-events-none absolute right-6 w-max max-w-[260px] -translate-y-1/2 rounded-md border border-border/60 bg-popover px-2.5 py-1.5 text-popover-foreground shadow-md"
+          className="scrubber-tip-in pointer-events-none absolute right-6 w-max max-w-[260px] -translate-y-1/2 rounded-md border border-border/60 bg-popover px-2.5 py-1.5 text-popover-foreground shadow-md"
           style={{ top: markY(shown, marks.length, height) }}
         >
           <div className="text-[10px] tabular-nums text-muted-foreground/60">

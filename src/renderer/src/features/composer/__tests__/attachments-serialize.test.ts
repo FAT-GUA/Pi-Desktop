@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { insertAttachmentAtCursor, renderRichFromSegments, renderRichTextFromPlain, serializeRichInput, type Segment } from '../attachments'
 
 function setupEditor(html: string): HTMLElement {
@@ -122,11 +122,28 @@ describe('insertAttachmentAtCursor', () => {
     const chip = el.querySelector('.rich-attachment-chip')
     expect(chip).toBeTruthy()
     expect(el.textContent).toBe('hi\u200Bx.ts\u200B')
-    // 前缀 ZWSP 与前文合并，后缀 ZWSP 保留在 chip 之后 → 光标在其 offset 1 处。
+    // 光标停在 chip 与其后缀 ZWSP 之间，按一次退格直接删除 chip。
     const caretRange = sel?.getRangeAt(0)
-    expect(caretRange?.startContainer.nodeType).toBe(Node.TEXT_NODE)
-    expect((caretRange?.startContainer as Text).textContent).toBe('\u200B')
-    expect(caretRange?.startOffset).toBe(1)
+    expect(caretRange?.startContainer).toBe(el)
+    expect(caretRange?.startOffset).toBe(Array.prototype.indexOf.call(el.childNodes, chip) + 1)
+  })
+
+  it('removes the delayed tooltip when a chip is deleted after being hovered', async () => {
+    vi.useFakeTimers()
+    try {
+      const el = setupEditor('')
+      renderRichFromSegments(el, [{ type: 'file', attachment: { path: '/ws/a.ts', name: 'a.ts', kind: 'code' } }])
+      const chip = el.querySelector('.rich-attachment-chip') as HTMLElement
+      expect(chip.dataset.piTooltipWired).toBe('1')
+      chip.dispatchEvent(new MouseEvent('mouseenter'))
+      vi.advanceTimersByTime(450)
+      expect(document.querySelector('.delayed-tooltip-bubble')).not.toBeNull()
+      chip.remove()
+      await Promise.resolve()
+      expect(document.querySelector('.delayed-tooltip-bubble')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('replaces an existing selection with the chip', () => {

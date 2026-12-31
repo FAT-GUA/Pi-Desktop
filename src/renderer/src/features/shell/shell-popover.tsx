@@ -79,7 +79,7 @@ export function ShellPopover({ title, anchorRef, onClose, children }: ShellPopov
   }, [anchorRef, onClose])
 
   return createPortal(
-    <div ref={panelRef} role="dialog" aria-label={title} className="shell-popover electron-no-drag" style={position} data-independent-scroll>
+    <div ref={panelRef} role="dialog" aria-label={title} className="shell-popover popover-motion electron-no-drag" style={position} data-independent-scroll>
       <header className="shell-popover-heading">
         <h2>{title}</h2>
         <button ref={closeRef} type="button" className="workbench-icon" aria-label={t('common:close')} onClick={() => {

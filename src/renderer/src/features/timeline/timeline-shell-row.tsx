@@ -1,9 +1,10 @@
-import { memo, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Loader2, Square, Terminal } from '@renderer/components/icons'
 import type { TimelineRawItem } from './timeline-display-items'
 import { cn } from '@renderer/lib/utils'
 import { abortShellCommand } from '@renderer/features/composer/shell-exec'
+import { AnimatedCollapse } from '@renderer/components/ui/animated-collapse'
 
 /** A `!`/`!!` command the user ran from the composer, with its output (like terminal pi). */
 export const TimelineShellRow = memo(function TimelineShellRow({ item }: { item: TimelineRawItem }) {
@@ -11,6 +12,7 @@ export const TimelineShellRow = memo(function TimelineShellRow({ item }: { item:
   const running = item.toolPhase === 'start'
   const output = String(item.toolOutput ?? '').replace(/\s+$/, '')
   const [open, setOpen] = useState(() => output.split('\n').length <= 12)
+  const initiallyOpenRef = useRef(open)
   const status = running
     ? t('timeline:shell.running')
     : item.shellCancelled
@@ -21,7 +23,7 @@ export const TimelineShellRow = memo(function TimelineShellRow({ item }: { item:
           ? t('timeline:shell.failed')
           : t('timeline:shell.done')
   return (
-    <div className="py-1.5" data-pi-slot="timeline-shell-row">
+    <div className={cn('py-1.5', running && 'timeline-activity-enter')} data-pi-slot="timeline-shell-row">
       <div className="timeline-status-line">
         {running ? (
           <Loader2 className="h-3 w-3 shrink-0 animate-spin timeline-text-placeholder" />
@@ -56,11 +58,11 @@ export const TimelineShellRow = memo(function TimelineShellRow({ item }: { item:
           </button>
         ) : null}
       </div>
-      {open && output ? (
+      <AnimatedCollapse open={!!(open && output)} animateEnter={!initiallyOpenRef.current}>
         <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-[var(--bg-2)]/60 px-2.5 py-2 font-mono text-[11.5px] leading-relaxed timeline-text-secondary">
           {output}
         </pre>
-      ) : null}
+      </AnimatedCollapse>
     </div>
   )
 })

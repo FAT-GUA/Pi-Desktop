@@ -1,6 +1,7 @@
 import { useUIStore } from '@renderer/stores/ui-store'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { AnimatedCollapse } from '@renderer/components/ui/animated-collapse'
 import { formatThinkingChip } from '@renderer/lib/format-run-display'
 import {
   Wrench,
@@ -41,6 +42,7 @@ function resolveVisualStatus(params: {
 export function RunPanel() {
   const { t } = useTranslation()
   const runState = useUIStore((s) => s.runState)
+  const sessionKey = useUIStore((s) => s.historySessionFile || s.currentSessionId || '')
   const timelineItems = useUIStore((s) => s.timelineItems)
   const model = runState.model
   const thinkingLevel = runState.thinkingLevel
@@ -148,6 +150,76 @@ export function RunPanel() {
   const modelName = model && modelSlash > 0 ? model.slice(modelSlash + 1) : model
   const hasContext = !!metrics.contextPreview && (metrics.contextPreview.estimatedChars > 0 || (metrics.estContextTokens ?? 0) > 0)
 
+  const lastToolCardRef = useRef<{ key: string; node: ReactNode } | null>(null)
+  const liveToolCard: ReactNode = isRunning && effectiveActiveTool ? (
+        <div
+          data-testid="run-panel-active-tool"
+          className="mt-2.5 overflow-hidden rounded-lg border border-border/55 bg-[var(--bg-1)]/85"
+        >
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5">
+            <Wrench className="h-3 w-3 shrink-0 text-foreground-secondary/75" strokeWidth={1.8} />
+            <span className="min-w-0 truncate font-mono text-[11.5px] font-medium text-foreground">
+              {effectiveActiveTool}
+            </span>
+            {activeTimelineTools.length > 1 ? (
+              <span className="shrink-0 rounded bg-foreground/[0.07] px-1 py-px text-[10px] tabular-nums text-foreground-secondary">
+                +{activeTimelineTools.length - 1}
+              </span>
+            ) : null}
+            {activeToolElapsedLabel ? (
+              <span
+                data-testid="run-panel-active-tool-elapsed"
+                className="ml-auto shrink-0 rounded bg-foreground/[0.05] px-1.5 py-px font-mono text-[10.5px] tabular-nums text-foreground-secondary"
+              >
+                {activeToolElapsedLabel}
+              </span>
+            ) : null}
+          </div>
+          <div className="border-t border-border/35 px-2.5 py-1.5">
+            {effectiveActiveToolStatus ? (
+              <p
+                className="truncate font-mono text-[11px] leading-[1.45] text-foreground-secondary"
+                title={effectiveActiveToolStatus}
+              >
+                {effectiveActiveToolStatus}
+              </p>
+            ) : activeToolMeta.command ? (
+              <p
+                className="truncate font-mono text-[11px] leading-[1.45] text-foreground-secondary"
+                title={activeToolMeta.command}
+              >
+                {activeToolMeta.command}
+              </p>
+            ) : (
+              <p className="text-[11px] leading-[1.45] text-foreground-secondary/75">
+                {t('run:status.waitingForToolResult')}
+              </p>
+            )}
+          </div>
+          {activeToolLongRunning ? (
+            <div
+              data-testid="run-panel-long-tool-hint"
+              className="flex items-center gap-1.5 border-t border-amber-500/20 bg-amber-500/[0.06] px-2.5 py-1.5 text-[10.5px] leading-snug text-amber-800/90 dark:text-amber-200/85"
+            >
+              <Clock className="h-3 w-3 shrink-0 opacity-75" strokeWidth={1.8} aria-hidden />
+              <span className="min-w-0 truncate">
+                {activeToolMeta.timeoutSec != null
+                  ? t('run:status.longRunningToolWithTimeoutHint', { seconds: activeToolMeta.timeoutSec })
+                  : t('run:status.longRunningToolHint')}
+              </span>
+            </div>
+          ) : activeToolMeta.timeoutSec != null ? (
+            <div className="flex items-center gap-1.5 border-t border-border/30 px-2.5 py-1 text-[10.5px] text-foreground-secondary/70">
+              <Clock className="h-2.5 w-2.5 shrink-0 opacity-65" strokeWidth={1.8} aria-hidden />
+              <span>{t('run:status.toolTimeoutLabel', { seconds: activeToolMeta.timeoutSec })}</span>
+            </div>
+          ) : null}
+        </div>
+  ) : null
+  if (liveToolCard) lastToolCardRef.current = { key: sessionKey, node: liveToolCard }
+  const shownToolCard =
+    liveToolCard ?? (lastToolCardRef.current?.key === sessionKey ? lastToolCardRef.current.node : null)
+
   return (
     <div className="scrollbar-overlay flex h-full flex-col overflow-y-auto">
       {/* Status: dot + label, elapsed as quiet text, model on its own line in the UI font. */}
@@ -172,71 +244,7 @@ export function RunPanel() {
             <span className="panel-tag">{t('run:thinking', { level: formatThinkingChip(thinkingLevel) })}</span>
           ) : null}
         </div>
-        {isRunning && effectiveActiveTool && (
-          <div
-            data-testid="run-panel-active-tool"
-            className="mt-2.5 overflow-hidden rounded-lg border border-border/55 bg-[var(--bg-1)]/85"
-          >
-            <div className="flex items-center gap-1.5 px-2.5 py-1.5">
-              <Wrench className="h-3 w-3 shrink-0 text-foreground-secondary/75" strokeWidth={1.8} />
-              <span className="min-w-0 truncate font-mono text-[11.5px] font-medium text-foreground">
-                {effectiveActiveTool}
-              </span>
-              {activeTimelineTools.length > 1 ? (
-                <span className="shrink-0 rounded bg-foreground/[0.07] px-1 py-px text-[10px] tabular-nums text-foreground-secondary">
-                  +{activeTimelineTools.length - 1}
-                </span>
-              ) : null}
-              {activeToolElapsedLabel ? (
-                <span
-                  data-testid="run-panel-active-tool-elapsed"
-                  className="ml-auto shrink-0 rounded bg-foreground/[0.05] px-1.5 py-px font-mono text-[10.5px] tabular-nums text-foreground-secondary"
-                >
-                  {activeToolElapsedLabel}
-                </span>
-              ) : null}
-            </div>
-            <div className="border-t border-border/35 px-2.5 py-1.5">
-              {effectiveActiveToolStatus ? (
-                <p
-                  className="truncate font-mono text-[11px] leading-[1.45] text-foreground-secondary"
-                  title={effectiveActiveToolStatus}
-                >
-                  {effectiveActiveToolStatus}
-                </p>
-              ) : activeToolMeta.command ? (
-                <p
-                  className="truncate font-mono text-[11px] leading-[1.45] text-foreground-secondary"
-                  title={activeToolMeta.command}
-                >
-                  {activeToolMeta.command}
-                </p>
-              ) : (
-                <p className="text-[11px] leading-[1.45] text-foreground-secondary/75">
-                  {t('run:status.waitingForToolResult')}
-                </p>
-              )}
-            </div>
-            {activeToolLongRunning ? (
-              <div
-                data-testid="run-panel-long-tool-hint"
-                className="flex items-center gap-1.5 border-t border-amber-500/20 bg-amber-500/[0.06] px-2.5 py-1.5 text-[10.5px] leading-snug text-amber-800/90 dark:text-amber-200/85"
-              >
-                <Clock className="h-3 w-3 shrink-0 opacity-75" strokeWidth={1.8} aria-hidden />
-                <span className="min-w-0 truncate">
-                  {activeToolMeta.timeoutSec != null
-                    ? t('run:status.longRunningToolWithTimeoutHint', { seconds: activeToolMeta.timeoutSec })
-                    : t('run:status.longRunningToolHint')}
-                </span>
-              </div>
-            ) : activeToolMeta.timeoutSec != null ? (
-              <div className="flex items-center gap-1.5 border-t border-border/30 px-2.5 py-1 text-[10.5px] text-foreground-secondary/70">
-                <Clock className="h-2.5 w-2.5 shrink-0 opacity-65" strokeWidth={1.8} aria-hidden />
-                <span>{t('run:status.toolTimeoutLabel', { seconds: activeToolMeta.timeoutSec })}</span>
-              </div>
-            ) : null}
-          </div>
-        )}
+        <AnimatedCollapse key={sessionKey} open={!!liveToolCard}>{shownToolCard}</AnimatedCollapse>
         {/* Soft tool-error chip — muted amber, not destructive red banner */}
         {runState.errorCount > 0 && (
           <div className="mt-2 flex items-center gap-1.5 rounded-md bg-amber-500/[0.08] px-2 py-1 text-[11px] text-amber-800/90 dark:text-amber-200/85">

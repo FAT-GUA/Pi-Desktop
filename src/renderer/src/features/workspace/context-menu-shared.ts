@@ -8,7 +8,7 @@ export const contextMenuItemClass = `${contextMenuItemBase} text-foreground hove
 export const contextMenuDangerItemClass = `${contextMenuItemBase} text-destructive hover:bg-destructive/10 active:bg-destructive/15`
 
 export const contextMenuPanelClass =
-  'electron-no-drag fixed z-[500] min-w-[160px] overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover py-1 text-popover-foreground shadow-lg'
+  'popover-motion electron-no-drag fixed z-[500] min-w-[160px] overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover py-1 text-popover-foreground shadow-lg'
 
 export type ContextMenuPosition = {
   left: number

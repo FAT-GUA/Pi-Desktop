@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight } from '@renderer/components/icons'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@renderer/lib/utils'
 import { anchorViewportBeforeCollapse } from './collapse-scroll-anchor'
+import { AnimatedCollapse } from '@renderer/components/ui/animated-collapse'
 
 function formatThoughtDuration(ms: number): { seconds: number; labelKey: string } {
   const seconds = Math.max(1, Math.round(ms / 1000))
@@ -118,7 +119,7 @@ export function ThinkingChainBlock({
   }
 
   return (
-    <div ref={rootRef} data-pi-slot="timeline-thinking" className="mb-0">
+    <div ref={rootRef} data-pi-slot="timeline-thinking" className={cn('mb-0', isLive && 'timeline-activity-enter')}>
       <button
         type="button"
         onClick={() => {
@@ -144,8 +145,9 @@ export function ThinkingChainBlock({
           />
         )}
         <span
+          key={isLive ? 'live' : 'done'}
           className={cn(
-            'timeline-activity-label shrink-0',
+            'timeline-activity-label shrink-0 thinking-label-swap',
             // With a preview the label hugs its text so the preview follows it instead of the far edge.
             !open && livePreview && 'timeline-activity-label--hug',
             isLive ? 'thinking-shimmer-ltr' : 'thinking-chain-label',
@@ -159,8 +161,8 @@ export function ThinkingChainBlock({
           </span>
         ) : null}
       </button>
-      {!placeholder && body && open ? (
-        <div className={cn(nested ? 'ml-3' : 'ml-3.5')}>
+      <AnimatedCollapse open={!placeholder && !!body && open} className={nested ? 'ml-3' : 'ml-3.5'}>
+        <div>
           <div
             data-independent-scroll
             className="thinking-chain-body max-h-96 overflow-y-auto overscroll-contain border-l border-border/35 pl-2.5 text-[13px] leading-[1.62] whitespace-pre-wrap break-words"
@@ -178,7 +180,7 @@ export function ThinkingChainBlock({
             </button>
           )}
         </div>
-      ) : null}
+      </AnimatedCollapse>
     </div>
   )
 }

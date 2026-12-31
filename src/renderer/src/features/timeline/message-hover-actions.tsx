@@ -2,6 +2,8 @@ import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from '
 import { Copy, Check, Undo2, GitFork, Pencil } from '@renderer/components/icons'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@renderer/lib/utils'
+import type { Segment } from '@renderer/features/composer/attachments'
+import { copyUserMessageToClipboard } from '@renderer/lib/user-message-clipboard'
 import {
   canActivateTimelineHover,
   claimTimelineHoverOwner,
@@ -12,6 +14,7 @@ import {
 /** Hover actions for messages: copy, edit, rewind, fork (user) */
 function MessageHoverActionsImpl({
   text,
+  copySegments,
   timestamp,
   align,
   sessionEntryId,
@@ -22,6 +25,7 @@ function MessageHoverActionsImpl({
   onFork,
 }: {
   text: string
+  copySegments?: Segment[]
   timestamp?: number
   align: 'left' | 'right'
   sessionEntryId?: string
@@ -37,10 +41,10 @@ function MessageHoverActionsImpl({
   const resolvedEditId = editEntryId ?? sessionEntryId
   const canEdit = Boolean(resolvedEditId) && !editDisabled
   const copy = () => {
-    navigator.clipboard.writeText(text).then(() => {
+    copyUserMessageToClipboard(text, copySegments).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
-    })
+    }).catch(() => {})
   }
   return (
     <div className={cn('flex h-7 items-center gap-1.5', align === 'right' && 'flex-row-reverse justify-end')}>

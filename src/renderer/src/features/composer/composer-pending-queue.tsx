@@ -1,6 +1,8 @@
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ListOrdered, Square, Undo2 } from '@renderer/components/icons'
 import { useUIStore } from '@renderer/stores/ui-store'
+import { AnimatedCollapse } from '@renderer/components/ui/animated-collapse'
 
 const IMAGE_PATH_RE = /(?:[a-zA-Z]:[\\/]|\/)[^\s"'<>|]+\.(?:png|jpe?g|gif|webp|bmp|svg)/gi
 
@@ -27,6 +29,7 @@ export interface ComposerPendingQueueProps {
 /** Pending steer / follow-up queue shown above input */
 export function ComposerPendingQueue({ onRetrieve, onStopAndEdit, canStop = false }: ComposerPendingQueueProps = {}) {
   const { t } = useTranslation()
+  const sessionKey = useUIStore((s) => s.historySessionFile || s.currentSessionId || '')
   const steering = useUIStore((s) => s.pendingSteering)
   const followUp = useUIStore((s) => s.pendingFollowUp)
   const activeTool = useUIStore((s) => {
@@ -40,15 +43,19 @@ export function ComposerPendingQueue({ onRetrieve, onStopAndEdit, canStop = fals
     }
     return undefined
   })
-  if (steering.length === 0 && followUp.length === 0) return null
-
-  const total = steering.length + followUp.length
-  const hasSteering = steering.length > 0
-  const boundaryHint = activeTool
-    ? t('composer:steeringWaitingToolHint', { tool: activeTool })
+  const visible = steering.length > 0 || followUp.length > 0
+  const snapshotRef = useRef({ steering, followUp, activeTool })
+  if (visible) snapshotRef.current = { steering, followUp, activeTool }
+  // Keep the last non-empty content mounted while the exit animation plays.
+  const shown = visible ? { steering, followUp, activeTool } : snapshotRef.current
+  const total = shown.steering.length + shown.followUp.length
+  const hasSteering = shown.steering.length > 0
+  const boundaryHint = shown.activeTool
+    ? t('composer:steeringWaitingToolHint', { tool: shown.activeTool })
     : t('composer:steeringBoundaryHint')
 
   return (
+    <AnimatedCollapse key={sessionKey} open={visible}>
     <div
       className="composer-pending-queue mb-2 overflow-hidden rounded-xl border border-border/55 bg-[var(--bg-1)]/90 text-[12px] leading-snug text-foreground-secondary shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
       aria-live="polite"
@@ -103,8 +110,8 @@ export function ComposerPendingQueue({ onRetrieve, onStopAndEdit, canStop = fals
 
       {/* Queued items */}
       <ul className="divide-y divide-border/25 px-3 py-1">
-        {steering.map((msg, index) => (
-          <li key={`steer-${index}`} className="flex items-center gap-2 py-1 text-[12px]">
+        {shown.steering.map((msg, index) => (
+          <li key={`steer-${index}`} className="composer-queue-item-in flex items-center gap-2 py-1 text-[12px]" style={{ animationDelay: `${index * 30}ms` }}>
             <span
               className="inline-flex shrink-0 items-center gap-1 rounded-full bg-foreground/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-foreground-secondary"
               title={boundaryHint}
@@ -117,8 +124,8 @@ export function ComposerPendingQueue({ onRetrieve, onStopAndEdit, canStop = fals
             </span>
           </li>
         ))}
-        {followUp.map((msg, index) => (
-          <li key={`fu-${index}`} className="flex items-center gap-2 py-1 text-[12px]">
+        {shown.followUp.map((msg, index) => (
+          <li key={`fu-${index}`} className="composer-queue-item-in flex items-center gap-2 py-1 text-[12px]" style={{ animationDelay: `${(shown.steering.length + index) * 30}ms` }}>
             <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-foreground/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-foreground-secondary/80">
               <span className="h-1.5 w-1.5 rounded-full bg-foreground-secondary/45" aria-hidden />
               {t('composer:queuedBadge')}
@@ -130,5 +137,6 @@ export function ComposerPendingQueue({ onRetrieve, onStopAndEdit, canStop = fals
         ))}
       </ul>
     </div>
+    </AnimatedCollapse>
   )
 }

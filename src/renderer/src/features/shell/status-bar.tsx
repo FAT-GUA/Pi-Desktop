@@ -21,6 +21,7 @@ import { SessionAttentionDot } from '@renderer/features/workspace/session-attent
 import { ComposerContextStrip } from '@renderer/features/composer/composer-context-strip'
 
 import { ShellPopover } from './shell-popover'
+import { AnimatedCollapse } from '@renderer/components/ui/animated-collapse'
 
 type WorkerRow = { sessionFile: string; running: boolean; cwd: string }
 type MemoryKind = 'main' | 'ui' | 'sessions' | 'browser' | 'gpu' | 'other'
@@ -187,9 +188,8 @@ export function StatusBar() {
   const ratio = status?.total ? rss / status.total : 0
   const level = ratio >= 0.8 ? 'critical' : ratio >= 0.6 ? 'warning' : 'normal'
 
-  if (!statusBarVisible) return null
-
   return (
+    <AnimatedCollapse open={statusBarVisible} animateEnter={false} className="shrink-0">
     <footer data-pi-slot="shell-status-bar" className="workbench-statusbar electron-no-drag" aria-label={t('common:statusBar.title')}>
       <ComposerContextStrip placement="statusbar" />
 
@@ -260,5 +260,6 @@ export function StatusBar() {
         </ShellPopover>
       )}
     </footer>
+    </AnimatedCollapse>
   )
 }

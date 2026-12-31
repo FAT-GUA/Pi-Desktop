@@ -215,14 +215,14 @@ export function WorkspaceFilesPanel() {
             <>
               <button
                 type="button"
-                className="fixed inset-0 z-[510] bg-black/20"
+                className="overlay-backdrop fixed inset-0 z-[510] bg-black/20"
                 aria-label={t('common:close')}
                 onClick={() => {
                   setRenameOpen(false)
                   setRenameTarget(null)
                 }}
               />
-              <div className="fixed left-1/2 top-1/2 z-[520] w-[min(320px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-popover p-4 shadow-xl">
+              <div className="overlay-panel fixed left-1/2 top-1/2 z-[520] w-[min(320px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-popover p-4 shadow-xl">
                 <p className="mb-2 text-[13px] font-medium text-foreground">{t('rename.title')}</p>
                 <input
                   className="mb-3 w-full rounded-lg border border-border/60 bg-[var(--bg-1)] px-2.5 py-1.5 text-[12px] outline-none focus:border-[var(--focus-border)]"

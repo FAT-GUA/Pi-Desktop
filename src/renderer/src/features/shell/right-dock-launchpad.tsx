@@ -98,7 +98,7 @@ export function RightDockLaunchpad({ allAvailableTabs, onOpenPanel, onDismiss, o
       }
     }}>
     <div ref={root} data-pi-slot="right-dock-launchpad" role="dialog" aria-label={t('common:panel.newTab')}
-      className={cn('flex max-h-full w-full max-w-[520px] flex-col overflow-hidden bg-popover text-popover-foreground', overlay && 'rounded-xl border border-border/70 shadow-lg')}>
+      className={cn('popover-motion flex max-h-full w-full max-w-[520px] flex-col overflow-hidden bg-popover text-popover-foreground', overlay && 'rounded-xl border border-border/70 shadow-lg')}>
       {showSearch && <label className="app-search-box mx-3 my-2.5 block shrink-0">
         <Search className="app-search-icon" aria-hidden />
         <input className="app-search-field" value={query}

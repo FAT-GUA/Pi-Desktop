@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, beforeEach } from 'vitest'
 import '@renderer/lib/i18n'
 import { useUIStore } from '@renderer/stores/ui-store'
@@ -25,7 +25,7 @@ beforeEach(() => {
 })
 
 describe('TurnActivityBlock default-collapsed summary', () => {
-  it('shows one summary line and reveals the file list only after click', () => {
+  it('shows one summary line and reveals the file list only after click', async () => {
     render(<TurnActivityBlock blocks={blocks} />)
     const toggle = screen.getByRole('button', { name: /Files Changed|filesChangedTitle|2/i })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
@@ -39,6 +39,6 @@ describe('TurnActivityBlock default-collapsed summary', () => {
 
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText('a.ts')).toBeNull()
+    await waitFor(() => expect(screen.queryByText('a.ts')).toBeNull())
   })
 })

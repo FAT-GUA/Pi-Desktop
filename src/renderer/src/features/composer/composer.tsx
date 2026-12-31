@@ -645,7 +645,7 @@ export function Composer() {
                   title={t('composer:stop')}
                   aria-label={t('composer:stop')}
                   className={cn(
-                    'composer-toolbar-send flex h-8 w-8 items-center justify-center rounded-md',
+                    'composer-toolbar-send composer-action-btn-in flex h-8 w-8 items-center justify-center rounded-md',
                     hasContent
                       ? 'text-foreground-secondary hover:bg-[var(--bg-hover)] hover:text-foreground'
                       : 'bg-foreground text-background hover:bg-foreground/85',
@@ -665,7 +665,7 @@ export function Composer() {
                   onClick={handleSend}
                   disabled={(!text.trim() && !hasAttachments) || !canSendMessages}
                   title={showComposerStop ? t('composer:joinQueue') : t('composer:send')}
-                  className="composer-toolbar-send composer-send flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-25 disabled:pointer-events-none"
+                  className="composer-toolbar-send composer-send composer-action-btn-in flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-25 disabled:pointer-events-none"
                 >
                   <Send className="h-3.5 w-3.5" />
                 </button>

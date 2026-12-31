@@ -188,18 +188,23 @@ function CodeBlock({
         {html != null && !streaming ? (
           <div
             className={cn(
-              'native-code-shiki px-3 py-2.5 text-[12.5px] leading-[1.55] font-mono [&_pre]:m-0 [&_pre]:bg-transparent [&_pre]:overflow-x-auto [&_code]:text-[12.5px]',
+              'ui-height-anim native-code-shiki px-3 py-2.5 text-[12.5px] leading-[1.55] font-mono [&_pre]:m-0 [&_pre]:bg-transparent [&_pre]:overflow-x-auto [&_code]:text-[12.5px]',
               isCollapsed ? 'code-surface-fade-mask max-h-[19.25rem] overflow-hidden' : 'overflow-x-auto overflow-y-visible',
             )}
+            style={needsFold ? { maxHeight: isCollapsed ? '19.25rem' : 'max-content' } : undefined}
             dangerouslySetInnerHTML={{ __html: html }}
           />
         ) : (
           <pre
             className={cn(
-              'px-3 py-2.5 text-[12.5px] leading-[1.55] font-mono',
+              'ui-height-anim px-3 py-2.5 text-[12.5px] leading-[1.55] font-mono',
               isCollapsed ? 'code-surface-fade-mask max-h-[19.25rem] overflow-hidden' : 'overflow-x-auto overflow-y-visible',
             )}
-            style={{ margin: 0, color: 'var(--text-primary)' }}
+            style={{
+              margin: 0,
+              color: 'var(--text-primary)',
+              ...(needsFold ? { maxHeight: isCollapsed ? '19.25rem' : 'max-content' } : {}),
+            }}
           >
             <code>{code}</code>
           </pre>

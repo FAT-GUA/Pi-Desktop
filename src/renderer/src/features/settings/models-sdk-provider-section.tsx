@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatedCollapse } from '@renderer/components/ui/animated-collapse'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Eye, EyeOff, Trash2 } from '@renderer/components/icons'
 import { showAuth } from '@renderer/features/cli/cli-actions'
@@ -396,18 +397,25 @@ export function ModelsSdkProviderSection({
             toast.success(t('models.addedModels', { count: missing.length }))
           }
           return (
-            <details
+            <div
               key={providerId}
-              className={cn('settings-provider-card settings-card group', !providerEnabled && 'opacity-70')}
+              className={cn('settings-provider-card settings-card', !providerEnabled && 'opacity-70')}
               data-sdk-provider={providerId}
-              open={!!openProviders[providerId]}
-              onToggle={(e) => {
-                const isOpen = (e.currentTarget as HTMLDetailsElement).open
-                setOpenProviders((prev) => ({ ...prev, [providerId]: isOpen }))
-              }}
+              data-open={openProviders[providerId] ? 'true' : 'false'}
             >
-              <summary className="settings-provider-header interactive-row flex w-full list-none items-center gap-3 px-3 py-2.5 text-left">
-                <ChevronRight className="settings-chevron h-3 w-3 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" strokeWidth={2} />
+              <div
+                role="button"
+                tabIndex={0}
+                aria-expanded={!!openProviders[providerId]}
+                className="settings-provider-header interactive-row flex w-full items-center gap-3 px-3 py-2.5 text-left"
+                onClick={() => setOpenProviders((prev) => ({ ...prev, [providerId]: !prev[providerId] }))}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return
+                  e.preventDefault()
+                  setOpenProviders((prev) => ({ ...prev, [providerId]: !prev[providerId] }))
+                }}
+              >
+                <ChevronRight className="settings-chevron h-3 w-3 shrink-0 text-muted-foreground" strokeWidth={2} data-open={openProviders[providerId] ? 'true' : 'false'} />
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-muted/40">
                   <ProviderIcon id={providerId} size={18} />
                 </span>
@@ -428,8 +436,8 @@ export function ModelsSdkProviderSection({
                   label={t('models.toggleProviderLabel', { name: providerId })}
                   testId={`provider-enabled-${providerId}`}
                 />
-              </summary>
-              {openProviders[providerId] ? (
+              </div>
+              <AnimatedCollapse open={!!openProviders[providerId]} className="settings-flush">
               <div className="settings-expand-content space-y-3.5 border-t border-border/40 px-4 py-3.5">
                 <div className="space-y-2.5 border-b border-[var(--settings-divider)] pb-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -598,8 +606,8 @@ export function ModelsSdkProviderSection({
                   })}
                 </div>
               </div>
-              ) : null}
-            </details>
+              </AnimatedCollapse>
+            </div>
           )
         })}
       </div>

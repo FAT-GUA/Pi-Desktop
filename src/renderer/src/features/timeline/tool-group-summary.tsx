@@ -22,6 +22,7 @@ import {
 import { DiffStatBadge } from './diff-stat-badge'
 import { displayToolName } from './mcp-tool'
 import { anchorViewportBeforeCollapse } from './collapse-scroll-anchor'
+import { AnimatedCollapse } from '@renderer/components/ui/animated-collapse'
 
 const toolKey = (tool: ToolTimelineItem) => tool.toolCallId || tool.id
 
@@ -173,7 +174,7 @@ function ToolGroupSummaryImpl({
   }
 
   return (
-    <div ref={rootRef} data-pi-slot="timeline-tool-group" className="py-0">
+    <div ref={rootRef} data-pi-slot="timeline-tool-group" className="timeline-tool-row-enter py-0">
       <button
         type="button"
         aria-expanded={userExpanded}
@@ -209,7 +210,7 @@ function ToolGroupSummaryImpl({
           ))}
         </div>
       ) : null}
-      {userExpanded ? (
+      <AnimatedCollapse open={userExpanded}>
         <div className="ml-3 mt-0.5 space-y-0.5 border-l border-border/12 pl-1.5">
           {orderedChildren.map((child) => {
             if (child.kind === 'thinking') {
@@ -253,7 +254,7 @@ function ToolGroupSummaryImpl({
             </button>
           )}
         </div>
-      ) : null}
+      </AnimatedCollapse>
     </div>
   )
 }

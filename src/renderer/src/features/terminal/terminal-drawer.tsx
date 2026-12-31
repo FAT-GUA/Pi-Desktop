@@ -64,7 +64,7 @@ function ProfileMenu({ anchor, onPick, onClose }: { anchor: HTMLElement; onPick:
     <div
       ref={ref}
       role="menu"
-      className="fixed z-[500] min-w-[200px] overflow-hidden rounded-lg border border-border bg-popover py-1 text-[12.5px] text-popover-foreground shadow-lg"
+      className="popover-motion fixed z-[500] min-w-[200px] overflow-hidden rounded-lg border border-border bg-popover py-1 text-[12.5px] text-popover-foreground shadow-lg"
       style={{ left: Math.min(r.left, window.innerWidth - 220), bottom: window.innerHeight - r.top + 6 }}
     >
       {(profiles ?? []).map((p) => (
@@ -129,7 +129,15 @@ function SplitPanes({ tab, active, visible, onClose }: { tab: TerminalTab; activ
   }
 
   return (
-    <div ref={ref} className={cn('absolute inset-0 flex', !active && 'invisible')}>
+    <div
+      ref={ref}
+      aria-hidden={!active}
+      {...(active ? {} : { inert: '' })}
+      className={cn(
+        'absolute inset-0 flex transition-opacity duration-150 ease-out',
+        active ? 'opacity-100' : 'pointer-events-none opacity-0',
+      )}
+    >
       {tab.panes.map((p, i) => (
         <div key={p.ptyId} className="relative flex min-w-0" style={{ flex: `${tab.sizes[i] ?? 1 / tab.panes.length} 1 0` }}>
           {i > 0 ? (
@@ -175,6 +183,9 @@ export function TerminalDrawer() {
     return activePty ? onTerminalSelection(activePty, setHasSelection) : undefined
   }, [activePty])
 
+  // If the drawer unmounts mid-drag, do not leave the shell-column transition disabled.
+  useEffect(() => () => { delete document.documentElement.dataset.terminalResizing }, [])
+
   // Pane shortcuts (Ctrl+Shift+W, Enter in an exited pane) arrive from inside xterm.
   useEffect(() => {
     const onClose = (e: Event) => closePane(String((e as CustomEvent).detail))
@@ -211,9 +222,11 @@ export function TerminalDrawer() {
     const onUp = () => {
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
+      delete document.documentElement.dataset.terminalResizing
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
     }
+    document.documentElement.dataset.terminalResizing = 'true'
     document.body.style.cursor = 'row-resize'
     document.body.style.userSelect = 'none'
     window.addEventListener('mousemove', onMove)
@@ -243,7 +256,7 @@ export function TerminalDrawer() {
                 aria-selected={x.id === activeTab}
                 title={bgMeta ? `${bgMeta.command} (${bgMeta.taskId})` : undefined}
                 className={cn(
-                  'group/tab flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-md pl-2 pr-1 text-[12px]',
+                  'dock-tab-in group/tab flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-md pl-2 pr-1 text-[12px]',
                   x.id === activeTab ? 'bg-muted text-foreground' : 'text-foreground-secondary hover:bg-muted/60',
                 )}
                 onClick={() => terminalActions.focusTab(x.id)}

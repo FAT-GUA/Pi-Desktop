@@ -200,7 +200,7 @@ export function TimelineSelectionToolbar({
         top: `${pos.top}px`,
         transform: 'translateX(-50%)',
       }}
-      className="timeline-selection-toolbar absolute z-30 flex items-center gap-0.5 rounded-lg border border-border/80 bg-popover/95 px-1 py-0.5 text-[12px] text-popover-foreground shadow-md backdrop-blur-md"
+      className="timeline-selection-toolbar timeline-toolbar-in absolute z-30 flex items-center gap-0.5 rounded-lg border border-border/80 bg-popover/95 px-1 py-0.5 text-[12px] text-popover-foreground shadow-md backdrop-blur-md"
     >
       <button
         type="button"

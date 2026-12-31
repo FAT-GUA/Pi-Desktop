@@ -1,5 +1,6 @@
 import {
   createAttachmentChip,
+  wireAttachmentChipTooltips,
   newAttachmentChipId,
   type AttachmentMeta,
 } from './attachments'
@@ -110,6 +111,7 @@ export function replaceComposerFileToken(
     const fragment = document.createDocumentFragment()
     fragment.append(before, chip, after)
     range.insertNode(fragment)
+    wireAttachmentChipTooltips(el)
     placeCaretAfter(after)
   }
   el.normalize()

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useUIStore } from '@renderer/stores/ui-store'
 import type { ToolTimelineItem } from '@renderer/stores/ui-store-types'
@@ -43,7 +43,7 @@ describe('ToolCallRow default-collapsed output', () => {
     expect(screen.queryByText('export const a = 1')).toBeNull()
   })
 
-  it('auto-collapses a command expanded while running once the tool ends', () => {
+  it('auto-collapses a command expanded while running once the tool ends', async () => {
     const running = { ...liveTool, toolPhase: 'start' } as unknown as ToolTimelineItem
     const { rerender } = render(<ToolCallRow item={running} />)
     const button = screen.getByRole('button')
@@ -52,10 +52,10 @@ describe('ToolCallRow default-collapsed output', () => {
 
     rerender(<ToolCallRow item={liveTool} />)
     expect(button).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText('export const a = 1')).toBeNull()
+    await waitFor(() => expect(screen.queryByText('export const a = 1')).toBeNull())
   })
 
-  it('still lets the user expand and collapse the row manually', () => {
+  it('still lets the user expand and collapse the row manually', async () => {
     render(<ToolCallRow item={liveTool} />)
     const button = screen.getByRole('button', { name: /Read \/repo\/src\/a\.ts/i })
     expect(button).toHaveAttribute('aria-expanded', 'false')
@@ -66,6 +66,6 @@ describe('ToolCallRow default-collapsed output', () => {
 
     fireEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText('export const a = 1')).toBeNull()
+    await waitFor(() => expect(screen.queryByText('export const a = 1')).toBeNull())
   })
 })

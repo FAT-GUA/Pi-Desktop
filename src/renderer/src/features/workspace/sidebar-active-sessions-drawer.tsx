@@ -190,7 +190,7 @@ export function SidebarActiveSessionsDrawer() {
     <section
       data-testid="sidebar-active-sessions-drawer"
       aria-label={t('common:sidebar.activeDrawer.title')}
-      className="shrink-0 bg-[var(--surface-sidebar)]"
+      className="ui-enter shrink-0 bg-[var(--surface-sidebar)]"
       style={{ borderTop: '1px solid var(--shell-hairline)' }}
     >
       <div className="px-3 pt-1.5">

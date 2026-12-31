@@ -190,7 +190,6 @@ export function createAttachmentChip(meta: AttachmentMeta): HTMLSpanElement {
   if (meta.snippet) span.dataset.attachmentSnippet = meta.snippet
   span.className =
     meta.kind === 'line-ref' ? 'rich-attachment-chip rich-attachment-chip--line-ref' : 'rich-attachment-chip'
-  wireDelayedTooltip(span, attachmentTooltipText(meta))
   const displayName = escapeHtml(meta.name)
   span.innerHTML =
     '<span class="rich-attachment-icon">' +
@@ -203,6 +202,24 @@ export function createAttachmentChip(meta: AttachmentMeta): HTMLSpanElement {
   return span
 }
 
+
+/** Bind delayed tooltips only after chips are attached, so deleting a chip also removes its tooltip. */
+export function wireAttachmentChipTooltips(root: ParentNode) {
+  root.querySelectorAll<HTMLElement>('[data-attachment-path]').forEach((chip) => {
+    if (chip.hasAttribute('data-attachment-reference')) return
+    if (chip.dataset.piTooltipWired === '1') return
+    chip.dataset.piTooltipWired = '1'
+    const meta: AttachmentMeta = {
+      path: chip.dataset.attachmentPath || '',
+      name: chip.dataset.attachmentName || '',
+      kind: (chip.dataset.attachmentKind as AttachmentKind) || 'file',
+      line: chip.dataset.attachmentLine ? Number(chip.dataset.attachmentLine) : undefined,
+      endLine: chip.dataset.attachmentEndLine ? Number(chip.dataset.attachmentEndLine) : undefined,
+      snippet: chip.dataset.attachmentSnippet,
+    }
+    wireDelayedTooltip(chip, attachmentTooltipText(meta))
+  })
+}
 
 /** 将纯文本（含 \n）写进富文本编辑器。 */
 export function renderRichTextFromPlain(el: HTMLElement, text: string) {
@@ -254,17 +271,13 @@ export function insertAttachmentAtCursor(el: HTMLElement, meta: AttachmentMeta) 
   if (chipId) {
     liveChip = el.querySelector(`[data-attachment-chip-id="${CSS.escape(chipId)}"]`)
   }
-  if (liveChip && !meta.reference) wireDelayedTooltip(liveChip, attachmentTooltipText(meta))
+  wireAttachmentChipTooltips(el)
   if (sel) {
     const caretRange = document.createRange()
-    const chipNext = liveChip?.nextSibling ?? null
-    if (chipNext && chipNext.nodeType === Node.TEXT_NODE) {
-      // 光标放在 chip 后（offset 1 = ZWSP 之后，ZWSP 可能已与后续文本合并）。
-      caretRange.setStart(chipNext, 1)
-      caretRange.setEnd(chipNext, 1)
-    } else if (liveChip) {
+    if (liveChip) {
+      // Sit between the chip and its trailing ZWSP so one Backspace deletes the chip itself.
       caretRange.setStartAfter(liveChip)
-      caretRange.setEndAfter(liveChip)
+      caretRange.collapse(true)
     } else {
       caretRange.selectNodeContents(el)
       caretRange.collapse(false)
@@ -381,10 +394,72 @@ export function renderRichFromSegments(el: HTMLElement, segments: Segment[]) {
     }
   }
   el.appendChild(frag)
+  wireAttachmentChipTooltips(el)
   el.normalize()
   const last = el.lastChild
   if (last?.nodeType === Node.TEXT_NODE && last.textContent?.endsWith('\n')) {
     el.appendChild(document.createElement('br'))
+  }
+}
+
+/** Insert copied message segments at the composer caret, rebuilding attachment chips. */
+export function insertSegmentsAtCursor(el: HTMLElement, segments: Segment[]) {
+  if (segments.length === 0) return
+  el.focus()
+  const sel = window.getSelection()
+  let range: Range
+  if (sel && sel.rangeCount && el.contains(sel.anchorNode)) {
+    range = sel.getRangeAt(0)
+  } else {
+    range = document.createRange()
+    range.selectNodeContents(el)
+    range.collapse(false)
+  }
+  range.deleteContents()
+  const frag = document.createDocumentFragment()
+  let lastChip: HTMLElement | null = null
+  for (const seg of segments) {
+    if (seg.type === 'text') {
+      if (seg.text) {
+        frag.appendChild(document.createTextNode(seg.text))
+        lastChip = null
+      }
+    } else if (seg.type === 'file') {
+      const meta: AttachmentMeta = {
+        ...seg.attachment,
+        kind: (seg.attachment.kind as AttachmentKind) || getAttachmentKind(seg.attachment.name),
+        chipId: seg.attachment.chipId || newAttachmentChipId(),
+      }
+      const chip = createAttachmentChip(meta)
+      frag.appendChild(document.createTextNode('\u200B'))
+      frag.appendChild(chip)
+      frag.appendChild(document.createTextNode('\u200B'))
+      lastChip = chip
+    } else {
+      const meta: AttachmentMeta = { path: seg.path, name: seg.name, kind: 'image', chipId: newAttachmentChipId() }
+      const chip = createAttachmentChip(meta)
+      frag.appendChild(document.createTextNode('\u200B'))
+      frag.appendChild(chip)
+      frag.appendChild(document.createTextNode('\u200B'))
+      lastChip = chip
+    }
+  }
+  const lastNode = frag.lastChild
+  range.insertNode(frag)
+  wireAttachmentChipTooltips(el)
+  if (sel) {
+    const after = document.createRange()
+    if (lastChip) {
+      // Place caret before the trailing ZWSP so Backspace deletes the chip, not the invisible anchor.
+      after.setStartAfter(lastChip)
+    } else if (lastNode) {
+      after.setStartAfter(lastNode)
+    } else {
+      after.selectNodeContents(el)
+    }
+    after.collapse(true)
+    sel.removeAllRanges()
+    sel.addRange(after)
   }
 }
 

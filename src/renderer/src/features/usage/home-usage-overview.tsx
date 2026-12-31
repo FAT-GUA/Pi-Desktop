@@ -252,7 +252,7 @@ export function HomeUsageOverview() {
   ]
 
   return (
-    <div className="w-full max-w-[740px] select-none" data-testid="home-usage-overview">
+    <div className="ui-enter w-full max-w-[740px] select-none" data-testid="home-usage-overview">
       <StatsPillBar vm={vm} />
       <div className="mt-5">
         <div className="mb-2.5 flex items-center justify-between gap-3">

@@ -11,6 +11,7 @@ import {
   type TurnFileStat,
 } from './timeline-turn-activity'
 import { DiffStatBadge } from './diff-stat-badge'
+import { AnimatedCollapse } from '@renderer/components/ui/animated-collapse'
 
 /** Show this many files before "Show N more" (Cursor-style). */
 const FILES_PREVIEW_LIMIT = 6
@@ -47,7 +48,7 @@ function FileChangeRow({ file }: { file: TurnFileStat }) {
   return (
     <button
       type="button"
-      className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-[var(--bg-hover)]"
+      className="ui-enter group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-[var(--bg-hover)]"
       onClick={() => void openTimelineFile(file.path)}
       title={t('timeline:activity.openFileHint', { path: file.path })}
     >
@@ -95,7 +96,7 @@ export const TurnActivityBlock = memo(function TurnActivityBlock({
   return (
     <div
       className={cn(
-        'timeline-files-changed-card mt-1.5 mb-0.5 overflow-hidden rounded-xl',
+        'timeline-files-changed-card ui-enter mt-1.5 mb-0.5 overflow-hidden rounded-xl',
         'border border-border/60 bg-[var(--bg-1)]/80',
         'shadow-[0_1px_2px_rgba(15,23,42,0.04)]',
       )}
@@ -118,7 +119,7 @@ export const TurnActivityBlock = memo(function TurnActivityBlock({
         </button>
       </div>
 
-      {expanded ? (
+      <AnimatedCollapse open={expanded}>
         <div className="px-1.5 pb-1.5">
           {visibleFiles.map((file) => (
             <FileChangeRow key={file.path} file={file} />
@@ -151,7 +152,7 @@ export const TurnActivityBlock = memo(function TurnActivityBlock({
             </button>
           ) : null}
         </div>
-      ) : null}
+      </AnimatedCollapse>
     </div>
   )
 })

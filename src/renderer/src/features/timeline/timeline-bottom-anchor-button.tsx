@@ -63,6 +63,7 @@ export const TimelineBottomAnchorButton = memo(function TimelineBottomAnchorButt
         'bg-[var(--bg-1)] text-foreground shadow-sm',
         'hover:bg-[var(--bg-hover)]',
         'transition-colors duration-150',
+        'timeline-bottom-anchor-in',
       )}
       style={{
         bottom: 'calc(var(--composer-dock-h, 11rem) + 0.75rem)',

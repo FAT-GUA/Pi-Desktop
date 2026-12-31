@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatedCollapse } from '@renderer/components/ui/animated-collapse'
 import { useEscapeClose } from '@renderer/hooks/use-escape-close'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -49,8 +50,6 @@ export function MainChatHeader({
   const historySessionFile = useUIStore((s) => s.historySessionFile)
   const pinnedSessions = useUIStore((s) => s.pinnedSessions)
   const ui = useUIStore((s) => s.uiCustomization)
-
-  if (!ui.shellChatHeaderVisible) return null
 
   const showTitle = ui.shellChatHeaderShowTitle
   const showBranch = ui.shellChatHeaderShowBranch
@@ -105,6 +104,7 @@ export function MainChatHeader({
     )
 
   return (
+    <AnimatedCollapse open={ui.shellChatHeaderVisible} animateEnter={false} className="shrink-0">
     <header
       data-pi-slot="main-chat-header"
       className="flex h-[42px] shrink-0 items-center justify-between gap-3 bg-[var(--chat-bg)] px-6 select-none"
@@ -264,5 +264,6 @@ export function MainChatHeader({
         ) : null}
       </div>
     </header>
+    </AnimatedCollapse>
   )
 }

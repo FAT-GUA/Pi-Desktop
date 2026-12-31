@@ -4,6 +4,27 @@
 
 ## [Unreleased]
 
+## [0.1.6] — 2026-12-31
+
+### 修复
+
+- **输入框多行删除后不缩回一行**：将 `interpolate-size: allow-keywords` 从全局 `html` 收窄到只用于 `.ui-height-anim` 的元素，避免输入框测量 `height: auto` 时因过渡读到旧高度而无法收缩。
+- **动画与折叠细节**：修正思考中扫光动画被入场动画覆盖的问题；折叠面板关闭后不再保留空 DOM；设置页供应商卡片包装不再多出卡片边框/内边距；终端分栏与拖拽状态正确清理；切换会话时旧的重试/压缩/活动工具横幅不再闪入新会话；历史消息加载不再批量触发整行入场动画。
+- **用户消息复制粘贴**：复制用户消息时保留附件 chips，粘贴到输入框可还原文件/图片 chip；解析时跳过代码块与行内代码中的 `@路径`，并对剪贴板 HTML 段做类型校验。
+
+### 性能与交互
+
+- 为右侧面板切换、标签、弹出菜单、启动台、历史锚点、工具栏、终端抽屉、设置折叠、侧边栏列表等补充轻量动画，并统一支持 `prefers-reduced-motion`。
+- 折叠动画使用 `grid-template-rows` 过渡；初始关闭时不渲染 DOM，只有按需展开才创建内容。
+
+### English
+
+- **Composer no longer stays tall after deleting lines**: scope `interpolate-size: allow-keywords` to `.ui-height-anim` instead of `html`, so the composer's `height: auto` measurement can shrink again.
+- **Animation/folding fixes**: keep the live thinking shimmer alongside its entrance animation; unmount closed collapse wrappers; stop settings card wrappers from adding extra card borders/padding; clean terminal split/drag state; scope stale retry/compaction/active-tool banners by session; avoid mass row animations on history load.
+- **User message copy/paste**: copy user messages with attachment chips and restore them on paste into the composer; skip `@paths` inside code spans/fences and validate clipboard segment payloads.
+- Added lightweight motion for right-dock panels/tabs/popovers/launchpad, timeline toolbar/anchor, terminal drawer, settings collapses, sidebar rows and menus, with `prefers-reduced-motion` support.
+- Collapse transitions use `grid-template-rows`; closed wrappers render nothing and only mount content on demand.
+
 ## [0.1.5] — 2026-12-31
 
 ### 修复

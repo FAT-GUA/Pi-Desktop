@@ -133,7 +133,7 @@ export function TimelineContextMenuHost() {
       ref={panelRef}
       role="menu"
       data-testid="timeline-context-menu"
-      className="electron-no-drag fixed z-[140] min-w-[184px] max-w-[260px] overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-border/80 bg-[var(--bg-1,var(--background))] p-1 shadow-lg backdrop-blur-md"
+      className="popover-motion electron-no-drag fixed z-[140] min-w-[184px] max-w-[260px] overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-border/80 bg-[var(--bg-1,var(--background))] p-1 shadow-lg backdrop-blur-md"
       style={pos}
       onContextMenu={(e) => e.preventDefault()}
     >

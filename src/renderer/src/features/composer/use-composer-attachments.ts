@@ -9,12 +9,14 @@ import {
   basenameOf,
   imageMimeFromName,
   insertAttachmentAtCursor,
+  insertSegmentsAtCursor,
   readFileAsDataUrl,
   type StagedImage,
 } from './attachments'
 import { readPiFilePathDrop } from '@renderer/features/workspace-files/workspace-files-types'
 import { hideAllDelayedTooltips } from './delayed-tooltip'
 import { insertTextAtCursor } from './composer-editor-caret'
+import { parseCopiedUserMessageHtml } from '@renderer/lib/user-message-clipboard'
 import {
   extractDataUrlImageFromHtml,
   firstClipboardImageFile,
@@ -162,6 +164,19 @@ export function useComposerAttachments(opts: {
     (e: React.ClipboardEvent) => {
       const cd = e.clipboardData
       if (!cd) return
+      const copiedSegments = parseCopiedUserMessageHtml(cd.getData('text/html'))
+      if (copiedSegments) {
+        const el = editorRef.current
+        if (!el) return
+        e.preventDefault()
+        insertSegmentsAtCursor(el, copiedSegments)
+        for (const seg of copiedSegments) {
+          if (seg.type === 'file' && seg.attachment.kind === 'image') stageImagePath(seg.attachment.path, seg.attachment.name)
+          else if (seg.type === 'clipboard-image') stageImagePath(seg.path, seg.name)
+        }
+        updateFromEditor()
+        return
+      }
       const metas: AttachmentMeta[] = []
       const items = cd.items
       if (items) {

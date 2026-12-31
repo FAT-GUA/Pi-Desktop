@@ -232,7 +232,7 @@ function DockTabStrip({
           return (
             <div
               key={panel.key}
-              className="relative flex shrink-0 items-center"
+              className="dock-tab-in relative flex shrink-0 items-center"
               onMouseDown={(e) => {
                 // Prevent browser auto-scroll icon on middle-click so auxClick cleanly closes the tab.
                 if (e.button === 1) e.preventDefault()
@@ -739,7 +739,9 @@ export function RightDock({
             {topItem && (
               <ErrorBoundary label="panel-top">
                 <Suspense fallback={<EmptyState compact title={t('common:loading')} className="min-h-[8rem]" />}>
-                  <SidePanelHost item={topItem} />
+                  <div key={topItem.id} className="ui-enter h-full min-h-0">
+                    <SidePanelHost item={topItem} />
+                  </div>
                 </Suspense>
               </ErrorBoundary>
             )}
@@ -846,7 +848,9 @@ export function RightDock({
             >
               <ErrorBoundary label="panel-bottom">
                 <Suspense fallback={<EmptyState compact title={t('common:loading')} className="min-h-[8rem]" />}>
-                  <SidePanelHost item={bottomItem} />
+                  <div key={bottomItem?.id ?? 'bottom'} className="ui-enter h-full min-h-0">
+                    <SidePanelHost item={bottomItem} />
+                  </div>
                 </Suspense>
               </ErrorBoundary>
             </div>
@@ -862,7 +866,7 @@ export function RightDock({
               data-browser-overlay=""
               style={ctxMenuPos}
               onPointerDown={(e) => e.stopPropagation()}
-              className="electron-no-drag fixed z-[500] w-[186px] overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-border/70 bg-popover p-1 text-[12px] text-popover-foreground shadow-xl"
+              className="popover-motion electron-no-drag fixed z-[500] w-[186px] overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-border/70 bg-popover p-1 text-[12px] text-popover-foreground shadow-xl"
             >
                 <button type="button" role="menuitem" className="flex w-full rounded-md px-2 py-1.5 hover:bg-[var(--bg-hover)]"
                   onClick={() => { useRightDockStore.getState().togglePanelPin(ctxMenu.tabId); setCtxMenu(null) }}>

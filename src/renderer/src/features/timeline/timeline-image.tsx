@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ImageLightbox } from '@renderer/components/ui/image-lightbox'
 import { useUIStore } from '@renderer/stores/ui-store'
@@ -17,6 +17,13 @@ export function TimelineImage({ src, alt, baseDirectory, insideLink }: {
   const url = src && /^https?:\/\//i.test(src) ? src : preview
   const [failed, setFailed] = useState<string>()
   const [expanded, setExpanded] = useState<string>()
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null)
+  const imgRef = useRef<HTMLImageElement | null>(null)
+  useEffect(() => {
+    const img = imgRef.current
+    if (!img) return
+    if (img.complete && img.naturalWidth > 0 && url) setLoadedUrl(url)
+  }, [url])
   const label = alt || local?.split(/[/\\]/).pop() || t('composer:previewImage')
   if (url && failed === url && /^https?:\/\//i.test(url)) {
     const note = <span className="text-xs text-muted-foreground">{label} · {t('common:workbench.remote')}</span>
@@ -27,8 +34,10 @@ export function TimelineImage({ src, alt, baseDirectory, insideLink }: {
       {label} · {url === undefined ? t('common:loading') : t('timeline:toolPreviewUnavailable')}
     </span>
   }
-  const image = <img src={url} alt={label} loading="lazy" decoding="async" referrerPolicy="no-referrer"
-    onError={() => setFailed(url)} className="my-2.5 max-w-full rounded-lg border border-border/45" />
+  const imageLoaded = loadedUrl === url
+  const image = <img ref={imgRef} src={url} alt={label} loading="lazy" decoding="async" referrerPolicy="no-referrer"
+    onLoad={() => setLoadedUrl(url)} onError={() => setFailed(url)}
+    className={`timeline-image-reveal my-2.5 max-w-full rounded-lg border border-border/45 ${imageLoaded ? 'opacity-100' : 'opacity-0'}`} />
   if (insideLink) return image
   return <>
     <button type="button" aria-label={t('composer:previewImage')} className="block max-w-full cursor-zoom-in" onClick={() => setExpanded(url)}>{image}</button>

@@ -221,8 +221,10 @@ export function MainLayoutShell({
 
       {bottom ? (
         <div
-          className={cn('shell-track-bottom min-h-0 min-w-0 overflow-hidden', !bottomOpen && 'invisible')}
+          className="shell-track-bottom min-h-0 min-w-0 overflow-hidden"
           style={{ gridColumn: '2 / span 2', gridRow: 2 }}
+          aria-hidden={!bottomOpen}
+          {...(bottomOpen ? {} : { inert: '' })}
         >
           {bottom}
         </div>

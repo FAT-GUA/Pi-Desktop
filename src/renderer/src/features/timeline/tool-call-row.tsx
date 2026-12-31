@@ -25,6 +25,7 @@ import type { ToolTimelineItem } from '@renderer/stores/ui-store-types'
 import { countToolDiffStats } from './timeline-turn-activity'
 import { DiffStatBadge } from './diff-stat-badge'
 import { resolveSkillContextActivity } from './skill-context-activity'
+import { AnimatedCollapse } from '@renderer/components/ui/animated-collapse'
 
 const NATIVE_TOOLS = new Set(['read', 'edit', 'insert', 'write', 'grep', 'ffgrep', 'fffind', 'find', 'bash', 'ls', 'codemode'])
 
@@ -242,7 +243,14 @@ function ToolCallRowImpl({
   }
 
   return (
-    <div className={cn('tool-call-row', compact ? 'py-0' : 'py-0')} onContextMenu={handleContextMenu}>
+    <div
+      className={cn(
+        'tool-call-row',
+        item.toolPhase === 'start' && 'timeline-tool-row-enter',
+        compact ? 'py-0' : 'py-0',
+      )}
+      onContextMenu={handleContextMenu}
+    >
       <button
         type="button"
         title={skillContext ? primaryLabel : item.toolName || undefined}
@@ -267,9 +275,13 @@ function ToolCallRowImpl({
         {skillContext ? (
           <BookOpen className="h-3 w-3 shrink-0 text-primary/75" strokeWidth={1.8} />
         ) : isRunning && !item.extensionUiSuspended ? (
-          <Loader2 className="h-3 w-3 shrink-0 animate-spin timeline-text-secondary" aria-hidden />
+          <span key="running" className="tool-status-icon-in inline-flex h-3 w-3 shrink-0 items-center justify-center">
+            <Loader2 className="h-3 w-3 shrink-0 animate-spin timeline-text-secondary" aria-hidden />
+          </span>
         ) : (
-          <ToolIcon name={item.toolName || ''} className="h-3 w-3 shrink-0 timeline-text-quiet" />
+          <span key="done" className="tool-status-icon-in inline-flex h-3 w-3 shrink-0 items-center justify-center">
+            <ToolIcon name={item.toolName || ''} className="h-3 w-3 shrink-0 timeline-text-quiet" />
+          </span>
         )}
         {item.extensionUiSuspended ? (
           <button
@@ -312,11 +324,11 @@ function ToolCallRowImpl({
           className="ml-auto pl-2"
         />
       </button>
-      {expanded && hasToolBody ? (
+      <AnimatedCollapse open={!!(expanded && hasToolBody)}>
         <div className="tool-call-body ml-3.5 border-l border-border/12 pl-1.5 pb-0.5 pt-0.5">
           <ToolOutputExpanded item={item} />
         </div>
-      ) : null}
+      </AnimatedCollapse>
     </div>
   )
 }

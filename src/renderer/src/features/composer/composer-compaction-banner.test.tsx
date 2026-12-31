@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useUIStore } from '@renderer/stores/ui-store'
 import { ComposerCompactionBanner } from './composer-compaction-banner'
@@ -19,13 +19,13 @@ describe('ComposerCompactionBanner', () => {
     expect(screen.getByText(/compacting context/i)).toBeTruthy()
   })
 
-  it('disappears when compaction ends', () => {
+  it('disappears when compaction ends', async () => {
     useUIStore.setState({ compactingSessions: { '/s.jsonl': true } })
     const { rerender } = render(<ComposerCompactionBanner />)
     expect(screen.getByText(/compacting context/i)).toBeTruthy()
     useUIStore.setState({ compactingSessions: { '/s.jsonl': false } })
     rerender(<ComposerCompactionBanner />)
-    expect(screen.queryByText(/compacting context/i)).toBeNull()
+    await waitFor(() => expect(screen.queryByText(/compacting context/i)).toBeNull())
   })
 
   it('does not show another session compaction on the current view', () => {

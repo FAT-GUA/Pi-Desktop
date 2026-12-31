@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useComposerAttachments } from './use-composer-attachments'
+import { buildUserMessageClipboardPayload } from '@renderer/lib/user-message-clipboard'
 
 vi.mock('react-i18next', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-i18next')>()
@@ -152,6 +153,26 @@ describe('useComposerAttachments handlePaste', () => {
     handlePaste(ev)
 
     expect(ev.preventDefault).toHaveBeenCalled()
+  })
+
+  it('restores copied user-message attachment chips and text from the rich clipboard payload', () => {
+    const { handlePaste, editorRef, updateFromEditor } = setup()
+    const el = document.createElement('div')
+    el.contentEditable = 'true'
+    editorRef.current = el
+    const { html } = buildUserMessageClipboardPayload('analyze', [
+      { type: 'text', text: 'analyze ' },
+      { type: 'file', attachment: { path: '/ws/a.ts', name: 'a.ts', kind: 'code' } },
+    ])
+    const ev = pasteEvent(textClipboardData('analyze @/ws/a.ts', html))
+
+    handlePaste(ev)
+
+    expect(ev.preventDefault).toHaveBeenCalled()
+    expect(el.querySelectorAll('.rich-attachment-chip')).toHaveLength(1)
+    expect(el.querySelector('.rich-attachment-chip')).toHaveAttribute('data-pi-tooltip-wired', '1')
+    expect(el.textContent).toContain('analyze')
+    expect(updateFromEditor).toHaveBeenCalled()
   })
 
   it('still intercepts an html data-url image paste', () => {

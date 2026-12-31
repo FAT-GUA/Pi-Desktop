@@ -161,7 +161,7 @@ export function SidebarPinnedSessionsDrawer() {
       data-testid="sidebar-pinned-sessions-drawer"
       data-pi-slot="sidebar-pinned-section"
       aria-label={t('common:sidebar.pinnedSection')}
-      className="shrink-0 bg-[var(--surface-sidebar)]"
+      className="ui-enter shrink-0 bg-[var(--surface-sidebar)]"
       style={{ borderTop: '1px solid var(--shell-hairline)' }}
     >
       <div className="px-3 pt-1.5">

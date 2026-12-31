@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useUIStore } from '@renderer/stores/ui-store'
-import { RefreshCw, ChevronDown, ChevronRight } from '@renderer/components/icons'
+import { RefreshCw, ChevronRight } from '@renderer/components/icons'
+import { AnimatedCollapse } from '@renderer/components/ui/animated-collapse'
 import { cn } from '@renderer/lib/utils'
 import { formatTokens, estTokensFromChars } from '@renderer/lib/format-tokens'
 import { useSessionContextPreview } from './use-session-context-preview'
@@ -90,11 +91,12 @@ export function ContextPanel() {
                   onClick={() => toggle(seg.index)}
                   className="context-segment-row flex w-full items-start gap-2 px-2.5 py-2 text-left"
                 >
-                  {open ? (
-                    <ChevronDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground-secondary" />
-                  ) : (
-                    <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground-secondary" />
-                  )}
+                  <ChevronRight
+                    className={cn(
+                      'mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground-secondary transition-transform duration-150',
+                      open && 'rotate-90',
+                    )}
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-1.5">
                       <span className="panel-tag min-w-0 gap-1.5">
@@ -115,14 +117,14 @@ export function ContextPanel() {
                     ) : null}
                   </div>
                 </button>
-                {open ? (
+                <AnimatedCollapse open={open}>
                   <ContextMessageBody>
                     {seg.preview || t('context:emptyPreview')}
                     {seg.chars > 280 && (
                       <span className="text-foreground-secondary/50"> … {seg.chars}</span>
                     )}
                   </ContextMessageBody>
-                ) : null}
+                </AnimatedCollapse>
               </div>
             )
           })}

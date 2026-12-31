@@ -7,7 +7,7 @@ import { SessionAttentionDot } from './session-attention-dot'
 export const SIDEBAR_DRAWER_LIST_CLASS =
   'max-h-[min(216px,20vh)] min-w-0 space-y-0.5 pb-1.5 pl-3 pr-3 pt-1'
 export const SIDEBAR_DRAWER_ROW_CLASS =
-  'nav-row group relative flex h-[34px] w-full min-w-0 items-center gap-2 rounded-lg pl-2 pr-7 text-[13px]'
+  'list-row-in nav-row group relative flex h-[34px] w-full min-w-0 items-center gap-2 rounded-lg pl-2 pr-7 text-[13px]'
 export const SIDEBAR_DRAWER_META_CLASS =
   'max-w-[72px] shrink-0 truncate text-[10.5px] text-foreground-secondary/50 group-hover:hidden group-focus-within:hidden'
 export const SIDEBAR_DRAWER_ACTION_CLASS =

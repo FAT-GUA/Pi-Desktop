@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { AnimatedCollapse } from '@renderer/components/ui/animated-collapse'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type {
@@ -115,7 +116,7 @@ function CompactJsonNode({
             : ''}
         </span>
       </button>
-      {open ? (
+      <AnimatedCollapse open={open}>
         <div className="ml-3 border-l border-border/60 pl-2.5">
           {entries.map(([k, v]) => (
             <CompactJsonNode
@@ -128,7 +129,7 @@ function CompactJsonNode({
           ))}
           <div className="text-muted-foreground">{bracketClose}</div>
         </div>
-      ) : null}
+      </AnimatedCollapse>
     </div>
   )
 }
@@ -356,12 +357,12 @@ export function UsageRequestDrawer({
   const focusedMessages = detail ? detail.request.messages.slice(detail.request.focusStartIndex) : []
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/35" onClick={onClose}>
+    <div className="overlay-backdrop fixed inset-0 z-50 flex justify-end bg-black/35" onClick={onClose}>
       <aside
         role="dialog"
         aria-label={row.model}
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-[min(800px,94vw)] flex-col border-l border-border bg-[var(--bg-base)] text-foreground shadow-2xl"
+        className="usage-drawer-panel flex h-full w-[min(800px,94vw)] flex-col border-l border-border bg-[var(--bg-base)] text-foreground shadow-2xl"
       >
         {/* Top bar */}
         <div className="flex items-start justify-between gap-3 border-b border-border/70 px-5 py-3.5">

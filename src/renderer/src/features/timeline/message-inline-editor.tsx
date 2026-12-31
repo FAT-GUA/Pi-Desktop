@@ -77,7 +77,7 @@ export function MessageInlineEditor({
   return (
     <div
       className={cn(
-        'flex w-full flex-col',
+        'ui-enter flex w-full flex-col',
         align === 'right' ? 'items-end' : 'items-start',
       )}
     >

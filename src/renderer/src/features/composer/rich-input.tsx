@@ -156,6 +156,7 @@ export const RichInput = forwardRef<HTMLDivElement, RichInputProps>(function Ric
   const handleInput = () => {
     const el = innerRef.current
     if (!el) return
+    hideAllDelayedTooltips()
     scheduleRefreshLayoutAndEmpty()
     onInput?.()
   }
