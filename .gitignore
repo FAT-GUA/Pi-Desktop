@@ -11,6 +11,7 @@ out/
 dist/
 build/icon.png
 build/icon.ico
+build/icons/
 
 # Local-only docs (dev notes, audits, archives) — publishable docs stay in doc/
 docs/

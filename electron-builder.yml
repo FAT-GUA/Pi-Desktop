@@ -79,7 +79,8 @@ linux:
   target:
     - rpm
     - AppImage
-  icon: build/icon.png
+  # 目录形式输出多尺寸 hicolor 图标；单张 1024 PNG 只会装到主题未索引的 1024x1024 目录，桌面不显示图标
+  icon: build/icons
   category: Development
   executableName: pi-desktop-humanities
   syncDesktopName: true

@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## [0.1.1] — 2026-12-31
+
+### 修复
+
+- **Linux RPM/AppImage 图标**：修复 0.1.0 中 Linux 安装包只打包单张 1024×1024 图标、而 hicolor 图标主题未索引该尺寸导致启动器不显示图标的问题。现在打包 16–512 共 8 个标准尺寸的 `pi-desktop-humanities` 图标并安装到对应 hicolor 目录。
+- 补齐 Linux 构建产物上传规则中的 RPM 安装包。
+
+### English
+
+- **Linux RPM/AppImage icons**: 0.1.0 shipped only a single 1024×1024 PNG, a size not indexed by the hicolor theme, so launchers showed no icon. Builds now include 8 standard sizes (16–512) of the `pi-desktop-humanities` icon under the matching hicolor directories.
+- Include the RPM installer in the Linux artifact upload list.
+
 ## [0.1.0] — 2026-12-31
 
 ### 通用设置

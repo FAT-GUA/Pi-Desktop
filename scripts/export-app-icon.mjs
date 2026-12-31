@@ -13,9 +13,12 @@ const pngPath = join(root, 'resources', 'icon.png')
 const outDir = join(root, 'build')
 const outPng = join(outDir, 'icon.png')
 const outIco = join(outDir, 'icon.ico')
+const outIconsDir = join(outDir, 'icons')
 
 // Windows 图标资源常用尺寸；每个条目都内嵌一张 PNG（Vista+ 与 Electron 均可解析）
 const ICO_SIZES = [256, 128, 64, 48, 32, 16]
+// Linux hicolor 图标主题标准尺寸（index.theme 最大到 512；1024 不在主题索引里，桌面环境不会显示）
+const LINUX_ICON_SIZES = [16, 24, 32, 48, 64, 128, 256, 512]
 
 function pngToIco(entries) {
   const count = entries.length
@@ -63,6 +66,13 @@ async function main() {
   }
   await writeFile(outIco, pngToIco(entries))
   console.log('Wrote', outIco, `(${ICO_SIZES.join('/')} per-icon PNG entries)`)
+
+  await mkdir(outIconsDir, { recursive: true })
+  for (const size of LINUX_ICON_SIZES) {
+    const target = join(outIconsDir, `${size}x${size}.png`)
+    await sharp(source).resize(size, size, { fit: 'fill', kernel: 'lanczos3' }).png().toFile(target)
+  }
+  console.log('Wrote', outIconsDir, `(${LINUX_ICON_SIZES.join('/')} hicolor PNG icons)`)
 }
 
 main().catch((e) => {
