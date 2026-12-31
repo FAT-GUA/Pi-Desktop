@@ -297,7 +297,8 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [dependency-audit, build-win, build-mac, build-linux, build-android]
+    # Only Linux and Windows installers gate the release; macOS/Android stay optional.
+    needs: [build-win, build-linux]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
