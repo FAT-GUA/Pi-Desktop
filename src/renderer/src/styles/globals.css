@@ -2191,23 +2191,6 @@
       animation: none !important;
     }
   }
-  /* New tool row: tiny opacity settle, no layout transform (avoids jump flash) */
-  @keyframes timeline-tool-row-in {
-    from {
-      opacity: 0.45;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-  .timeline-tool-row-enter {
-    animation: timeline-tool-row-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .timeline-tool-row-enter {
-      animation: none !important;
-    }
-  }
   .prose-chat-streaming .katex-display,
   .prose-chat-streaming .math-display-shell {
     opacity: 0.94;
@@ -2987,10 +2970,7 @@ html[data-canvas-capturing='1'] .canvas-hide-on-capture {
 
 /* ── Optimistic reply placeholder: stage label where the reply will land (no skeleton bars) ── */
 .reply-placeholder {
-  animation: reply-placeholder-in 240ms var(--motion-ease) both;
-}
-@keyframes reply-placeholder-in {
-  from { opacity: 0; transform: translateY(4px); }
+  /* Keep layout height stable while the placeholder handoff happens. */
 }
 
 /* 3×3 pixel wave in the 12px activity slot (pixel-π motif). */
@@ -4891,13 +4871,6 @@ html[data-win-material] .shell-track-right:not(.shell-track-collapsed):not(.shel
   background: color-mix(in srgb, var(--chat-bg) 88%, transparent) !important;
 }
 
-/* The label swap animation must not replace the live thinking shimmer: run both together. */
-.thinking-label-swap.thinking-shimmer-ltr {
-  animation:
-    thinking-label-swap 160ms var(--motion-ease) both,
-    thinking-shimmer-ltr 2.2s ease-in-out infinite;
-}
-
 /* ── 9. Session & composer motion polish ── */
 
 .ui-collapse {
@@ -4935,34 +4908,6 @@ html[data-win-material] .shell-track-right:not(.shell-track-collapsed):not(.shel
 }
 
 /* Rows entering the timeline while a turn streams or a session loads. */
-@keyframes thinking-label-swap {
-  from {
-    opacity: 0;
-    transform: translateY(2px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-.thinking-label-swap {
-  animation: thinking-label-swap 160ms var(--motion-ease) both;
-}
-
-@keyframes tool-status-icon-in {
-  from {
-    opacity: 0;
-    scale: 0.75;
-  }
-  to {
-    opacity: 1;
-    scale: 1;
-  }
-}
-.tool-status-icon-in {
-  animation: tool-status-icon-in 140ms var(--motion-ease) both;
-}
-
 @keyframes timeline-bottom-anchor-in {
   from {
     opacity: 0;
@@ -5045,8 +4990,6 @@ html[data-win-material] .shell-track-right:not(.shell-track-collapsed):not(.shel
   .timeline-image-reveal {
     transition: none !important;
   }
-  .thinking-label-swap,
-  .tool-status-icon-in,
   .timeline-bottom-anchor-in,
   .timeline-toolbar-in,
   .scrubber-tip-in,
@@ -5089,13 +5032,28 @@ html[data-win-material] .shell-track-right:not(.shell-track-collapsed):not(.shel
   }
 }
 
-@keyframes timeline-activity-enter {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+
+/* New activity rows in the live turn grow in from zero height instead of popping in and
+   shoving the transcript down in one frame. Fill-mode backwards releases height afterwards
+   so expanded thinking/tool bodies are never clipped. */
+@keyframes timeline-activity-reveal {
+  from {
+    opacity: 0;
+    height: 0;
+  }
+  to {
+    opacity: 1;
+    height: auto;
+  }
 }
-.timeline-activity-enter {
-  animation: timeline-activity-enter 200ms var(--motion-ease);
+.timeline-turn-group[data-live='true'] .timeline-activity-item {
+  /* Scoped keyword interpolation animates the row's real height to auto. */
+  interpolate-size: allow-keywords;
+  overflow: hidden;
+  animation: timeline-activity-reveal 320ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
-  .timeline-activity-enter { animation: none !important; }
+  .timeline-turn-group[data-live='true'] .timeline-activity-item {
+    animation: none !important;
+  }
 }

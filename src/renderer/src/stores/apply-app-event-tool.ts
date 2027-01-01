@@ -36,13 +36,18 @@ export function handleTool(event: ToolEvent, api: StoreApi): void {
       const streamRow = state.timelineItems.find((i) => i.id === streamId)
       const proseEmpty = !streamRow?.text?.trim() && !streamRow?.thinkingText?.trim()
       if (proseEmpty) {
-        // Empty optimistic assistant: insert tool before it, then drop the empty bubble.
-        state.insertTimelineBefore(streamId, toolItem)
         if (streamRow?.id.startsWith('opt-asst-')) {
+          // Reuse the optimistic placeholder row itself for the first tool so the status row
+          // updates in place (same DOM key); replacing it collapsed and re-expanded the row,
+          // making the whole transcript jump between "思考中" and "运行中".
+          const reused = { ...toolItem, id: streamId }
           api.set({
             streamingAssistantId: null,
-            timelineItems: api.get().timelineItems.filter((row) => row.id !== streamId),
+            timelineItems: api.get().timelineItems.map((row) => (row.id === streamId ? reused : row)),
           })
+        } else {
+          // Persisted empty assistant bubble: insert the tool before it and keep the bubble.
+          state.insertTimelineBefore(streamId, toolItem)
         }
       } else {
         api.set({ streamingAssistantId: null })

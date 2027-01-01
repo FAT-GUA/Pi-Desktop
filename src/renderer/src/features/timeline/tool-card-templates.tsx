@@ -358,14 +358,9 @@ function ToolAssetRows({ assets, className }: { assets: Asset[]; className?: str
           {a.url && <MarkdownLink href={a.url} className="font-mono text-primary hover:underline">{a.url}</MarkdownLink>}
           {a.path && (
             <>
-              <MarkdownLink
-                href={a.path}
-                assumeFileExists
-                title={a.path}
-                className="font-mono text-muted-foreground hover:text-primary hover:underline truncate max-w-[240px]"
-              >
+              <span title={a.path} className="truncate max-w-[240px] font-mono text-muted-foreground">
                 {a.name || a.path}
-              </MarkdownLink>
+              </span>
               <button type="button" onClick={() => open(a.path!)} className="text-[10px] text-primary hover:underline">{t('timeline:toolOpen')}</button>
               <button type="button" onClick={() => reveal(a.path!)} className="text-[10px] text-muted-foreground hover:text-foreground">{t('timeline:toolRevealFolder')}</button>
             </>

@@ -54,7 +54,8 @@ describe('isActivitySegmentSealed', () => {
       tool('t3', 'edit'),
       assistant('a1', 'done'),
     ])
-    expect(blocks.map((block) => block.kind)).toEqual(['single', 'tool-group', 'single', 'tool-group', 'single'])
+    // Latest turn activity stays flat (no collapsing under the reader); older/compacted segments still seal.
+    expect(blocks.map((block) => block.kind)).toEqual(['single', 'tool-group', 'single', 'single', 'single'])
   })
 })
 
@@ -113,7 +114,7 @@ describe('buildTimelineDisplayItems — flat until prose seals', () => {
     expect(afterCompletion.map((block) => block.kind)).toEqual(['tool-group', 'single'])
   })
 
-  it('merges thinking into sealed group after prose', () => {
+  it('keeps latest-turn thinking and tool rows flat after prose', () => {
     const blocks = buildTimelineDisplayItems([
       user('u1', 'test'),
       thinking('th1', '先写'),
@@ -122,14 +123,17 @@ describe('buildTimelineDisplayItems — flat until prose seals', () => {
       tool('t2', 'read'),
       assistant('a1', '完成了。'),
     ])
-    expect(blocks.map((block) => block.kind)).toEqual(['single', 'tool-group', 'single'])
-    if (blocks[1].kind !== 'tool-group') return
-    expect(blocks[1].tools.map((row) => row.id)).toEqual(['t1', 't2'])
-    expect(blocks[1].thinkingText).toContain('先写')
-    expect(blocks[1].thinkingText).toContain('再读')
+    expect(blocks.map((block) => block.kind)).toEqual([
+      'single',
+      'single',
+      'single',
+      'single',
+      'single',
+      'single',
+    ])
   })
 
-  it('seals each tool segment when its following prose arrives', () => {
+  it('keeps latest-turn tool segments flat when following prose arrives', () => {
     const blocks = buildTimelineDisplayItems([
       user('u1', 'go'),
       thinking('th1', 'plan'),
@@ -142,17 +146,14 @@ describe('buildTimelineDisplayItems — flat until prose seals', () => {
     ])
     expect(blocks.map((block) => block.kind)).toEqual([
       'single',
-      'tool-group',
       'single',
-      'tool-group',
+      'single',
+      'single',
+      'single',
+      'single',
+      'single',
       'single',
     ])
-    if (blocks[1].kind === 'tool-group') {
-      expect(blocks[1].tools.map((row) => row.id)).toEqual(['t1', 't2'])
-    }
-    if (blocks[3].kind === 'tool-group') {
-      expect(blocks[3].tools.map((row) => row.id)).toEqual(['t3'])
-    }
   })
 
   it('keeps tools after prose flat until the next prose seals them', () => {
@@ -285,7 +286,7 @@ describe('buildTimelineDisplayItems — flat until prose seals', () => {
     expect(afterSettled.map((b) => b.kind)).toEqual(['single', 'tool-group'])
   })
 
-  it('seals live-turn thinking/tool segments after prose exactly like settled history', () => {
+  it('keeps latest-turn thinking/tool rows flat while older turns still seal', () => {
     const items: TimelineRawItem[] = [
       user('u-old', 'old'),
       thinking('th-old', 'old plan'),
@@ -301,25 +302,13 @@ describe('buildTimelineDisplayItems — flat until prose seals', () => {
     const live = buildTimelineDisplayItems(items, { turnSettled: false })
     const settled = buildTimelineDisplayItems(items, { turnSettled: true })
     expect(live.map((b) => b.kind)).toEqual([
-      'single',
-      'tool-group',
-      'single',
-      'single',
-      'tool-group',
-      'single',
-      'tool-group',
-      'single',
+      'single','tool-group','single','single','single','single','single','single','single',
     ])
-    expect(live.map((b) => b.kind)).toEqual(settled.map((b) => b.kind))
+    expect(settled.map((b) => b.kind)).toEqual([
+      'single','tool-group','single','single','tool-group','single','tool-group','single',
+    ])
     if (live[1].kind === 'tool-group') {
       expect(live[1].tools.map((r) => r.id)).toEqual(['t-old'])
-    }
-    if (live[4].kind === 'tool-group') {
-      expect(live[4].tools.map((r) => r.id)).toEqual(['t-live'])
-      expect(live[4].thinkingText).toContain('live plan')
-    }
-    if (live[6].kind === 'tool-group') {
-      expect(live[6].tools.map((r) => r.id)).toEqual(['t-live-2'])
     }
   })
 

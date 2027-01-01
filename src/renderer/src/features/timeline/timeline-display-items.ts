@@ -252,6 +252,12 @@ export function buildTimelineDisplayItems(
 ): PositionedDisplayItem[] {
   const out: PositionedDisplayItem[] = []
   let index = 0
+  // The latest turn keeps thinking/tool rows flat so a row placeholder never collapses while
+  // reading (e.g. "思考中" disappearing the instant the first tool/prose row appears).
+  let lastUserIndex = -1
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i]?.type === 'user-message') { lastUserIndex = i; break }
+  }
 
   while (index < items.length) {
     const item = items[index]
@@ -284,7 +290,17 @@ export function buildTimelineDisplayItems(
                 next.type === 'slash' ||
                 next.type === 'shell' ||
                 isInterruptedTerminalAssistant(items, clusterEnd)))
+          const inLatestTurn = !opts?.turnSettled && lastUserIndex >= 0 && index > lastUserIndex
+          const nextIsAssistantProse =
+            clusterEnd < items.length &&
+            items[clusterEnd]?.type === 'assistant-message' &&
+            isAssistantWithProse(items[clusterEnd])
+          // Keep small live activity segments flat when assistant prose starts so the thinking/tool
+          // placeholder never collapses under the reader; giant tool chains still seal for performance.
+          const keepSmallLiveSegmentFlat =
+            inLatestTurn && nextIsAssistantProse && clusterEnd - index <= 8
           const sealed =
+            !keepSmallLiveSegmentFlat &&
             isActivitySegmentSealed(items, clusterEnd, opts) &&
             (hardCutByTurnEnd || !clusterHasLiveTool(tools))
           if (sealed) {

@@ -119,7 +119,7 @@ export function ThinkingChainBlock({
   }
 
   return (
-    <div ref={rootRef} data-pi-slot="timeline-thinking" className={cn('mb-0', isLive && 'timeline-activity-enter')}>
+    <div ref={rootRef} data-pi-slot="timeline-thinking" className="mb-0">
       <button
         type="button"
         onClick={() => {
@@ -145,9 +145,8 @@ export function ThinkingChainBlock({
           />
         )}
         <span
-          key={isLive ? 'live' : 'done'}
           className={cn(
-            'timeline-activity-label shrink-0 thinking-label-swap',
+            'timeline-activity-label shrink-0 whitespace-nowrap',
             // With a preview the label hugs its text so the preview follows it instead of the far edge.
             !open && livePreview && 'timeline-activity-label--hug',
             isLive ? 'thinking-shimmer-ltr' : 'thinking-chain-label',

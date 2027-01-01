@@ -31,6 +31,7 @@ import { codemodeStatsExtension } from './worker-codemode-stats.js'
 import { usageMetricsExtension } from './worker-usage-metrics.js'
 import { loadLlamaBuiltinExtension } from './worker-llama-extension.js'
 import { createDeepSeekOAuthExtension } from '../main/deepseek-oauth.js'
+import { presentFilesExtension } from './present-files-extension.js'
 
 
 
@@ -302,6 +303,7 @@ export function workerExtensionFactories(sdk: unknown, llamaExt: InlineExtension
     modelSelectSyncExtension,
     codemodeStatsExtension,
     usageMetricsExtension,
+    presentFilesExtension,
     createDeepSeekOAuthExtension(() => st.activeSdkPath) as InlineExtension,
   ]
 }

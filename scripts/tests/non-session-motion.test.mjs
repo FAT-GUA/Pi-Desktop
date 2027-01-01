@@ -36,10 +36,19 @@ describe('non-session UI motion coverage', () => {
   })
 })
 
-describe('thinking label animation composition', () => {
-  it('keeps the live shimmer running together with the label swap', () => {
+describe('activity row state changes stay in place', () => {
+  it('does not fade out/remount the thinking label or tool status icon when live states end', () => {
     const css = readFileSync(join(process.cwd(), 'src/renderer/src/styles/globals.css'), 'utf8')
-    assert.match(css, /\.thinking-label-swap\.thinking-shimmer-ltr\s*\{[\s\S]*?thinking-label-swap 160ms[\s\S]*?thinking-shimmer-ltr 2\.2s ease-in-out infinite/)
+    assert.doesNotMatch(css, /\.thinking-label-swap\b/)
+    assert.doesNotMatch(css, /\.tool-status-icon-in\b/)
+    assert.doesNotMatch(css, /\.timeline-activity-enter\b/)
+    assert.doesNotMatch(css, /\.timeline-tool-row-enter\b/)
+    const think = read('src/renderer/src/features/timeline/thinking-chain-block.tsx')
+    assert.doesNotMatch(think, /key=\{isLive \? 'live' : 'done'\}/)
+    assert.doesNotMatch(think, /timeline-activity-enter/)
+    const row = read('src/renderer/src/features/timeline/tool-call-row.tsx')
+    assert.doesNotMatch(row, /tool-status-icon-in/)
+    assert.doesNotMatch(row, /timeline-tool-row-enter/)
   })
 })
 
@@ -50,11 +59,11 @@ describe('input typography and activity row motion', () => {
     assert.match(css, /Noto Sans CJK SC/)
   })
 
-  it('animates newly appearing activity rows and shell output', () => {
-    const css = readFileSync(join(process.cwd(), 'src/renderer/src/styles/globals.css'), 'utf8')
-    assert.match(css, /timeline-activity-enter/)
-    assert.match(read('src/renderer/src/features/timeline/thinking-chain-block.tsx'), /isLive && 'timeline-activity-enter'/)
-    assert.match(read('src/renderer/src/features/timeline/tool-call-row.tsx'), /item\.toolPhase === 'start' && 'timeline-tool-row-enter'/)
+  it('keeps activity rows and shell output layout-stable while states change', () => {
+    const think = read('src/renderer/src/features/timeline/thinking-chain-block.tsx')
+    assert.match(think, /whitespace-nowrap/)
+    const row = read('src/renderer/src/features/timeline/tool-call-row.tsx')
+    assert.match(row, /className=\{cn\('tool-call-row'/)
     assert.match(read('src/renderer/src/features/timeline/timeline-shell-row.tsx'), /<AnimatedCollapse open=/)
   })
 })
@@ -87,5 +96,15 @@ describe('motion regression guards', () => {
   it('suppresses inactive terminal panes from focus while faded out', () => {
     const terminal = read('src/renderer/src/features/terminal/terminal-drawer.tsx')
     assert.match(terminal, /active \? \{\} : \{ inert: '' \}/)
+  })
+})
+
+describe('live activity row reveal', () => {
+  it('animates new live activity rows from zero height without popping the transcript', () => {
+    const css = readFileSync(join(process.cwd(), 'src/renderer/src/styles/globals.css'), 'utf8')
+    assert.match(css, /@keyframes timeline-activity-reveal\s*\{[\s\S]*?height: 0;[\s\S]*?height: auto;/)
+    assert.match(css, /\.timeline-turn-group\[data-live='true'\] \.timeline-activity-item\s*\{[\s\S]*?interpolate-size: allow-keywords/)
+    assert.match(css, /\.timeline-turn-group\[data-live='true'\] \.timeline-activity-item\s*\{[\s\S]*?timeline-activity-reveal 320ms/)
+    assert.match(read('src/renderer/src/features/timeline/timeline.tsx'), /data-live=\{isLiveTurn \? 'true' : 'false'\}/)
   })
 })

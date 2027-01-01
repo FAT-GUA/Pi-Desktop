@@ -4,6 +4,29 @@
 
 ## [Unreleased]
 
+## [0.1.8] — 2026-12-31
+
+### 新功能
+
+- **每轮对话输出文件卡片**：引入内置 `present` 工具与系统提示词指引（参考 DeepSeek Harness 的交付机制），模型显式声明本轮最终交付文件；该轮会话末尾显示文件卡片，支持系统默认应用打开、文件夹定位与复制路径，超过 4 个可折叠。只展示最终交付文件，不包含中间脚本、下载素材或临时文件。
+- **会话正文仅保留网页链接可点击**：本地文件路径不再自动变蓝，`http/https` 网页链接保持蓝色可点击；用户消息普通路径不再自动变成文件链接。
+
+### 修复
+
+- **子代理/工作流 `spawn node ENOENT`**：无系统 Node 的桌面环境启动时，在用户数据目录生成指向内置 Electron 的 `node` shim 并加入 PATH；Linux 使用 shell wrapper，Windows 使用 `node.exe` 硬链接/符号链接与 `.cmd` 回退。
+- **活动状态行出现突兀/换位**：首个工具启动时复用乐观占位行，不再销毁重建；实时轮次的新活动行使用真实高度 `0 → auto` 的缓动展开，滚动跟随更平滑；思考/工具状态仅在原行更新文字。
+- **草稿提升为新会话时闪烁**：新建会话从草稿转为真实会话文件时不再重挂载时间线或重播淡入动画；切换真实会话仍保留进入动画。
+- **文件名误识别**：普通对话中裸命令名（`node`、`npm`、`node.exe`、`node.cmd`）不再被当作文件链接；路径解析不再对普通名称做跨目录模糊匹配，仅在 `...` 缩写时启用。
+
+### English
+
+- **Per-turn output file cards**: added the built-in `present` tool with system-prompt guidance (mirroring DeepSeek Harness deliverables), letting the model explicitly declare final deliverables. Each completed turn shows file cards with open-in-default-app, reveal-in-folder, and copy-path actions, collapsible beyond 4 files. Intermediate scripts, downloads, and temp files are never listed.
+- **Conversation links**: only `http/https` web links stay blue/clickable; local file paths in assistant/user text stay plain.
+- **Subagent/workflow `spawn node ENOENT`**: on systems without a system Node, bootstrap creates a Node shim pointing at the bundled Electron binary and prepends it to PATH (POSIX shell wrapper; Windows `node.exe` link plus `.cmd` fallback).
+- **Activity row animation**: the first tool reuses the optimistic placeholder row instead of remounting; newly appearing live activity rows animate real height `0 → auto` smoothly while scroll-follow tracks them; thinking/tool labels update in place.
+- **Draft-to-session promotion flicker**: promoting a draft into its first real session no longer remounts the timeline or replays the fade animation.
+- **File name false positives**: bare command names (`node`, `npm`, `node.exe`, `node.cmd`) are no longer auto-linked in prose; path resolution no longer fuzzy-matches ordinary names across directories (only ellipsis abbreviations).
+
 ## [0.1.7] — 2026-12-31
 
 ### 改进

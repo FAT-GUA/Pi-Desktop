@@ -74,6 +74,7 @@ import {
 } from './timeline-scroll-anchor'
 import { groupDisplayBlocksByTurn } from './timeline-turn-groups'
 import { TurnActivityBlock } from './turn-activity-block'
+import { TurnOutputFilesBlock } from './output-files-panel'
 import { findSettledTurnPromptId, scrollTimelinePromptIntoView } from './timeline-turn-completion'
 import { shouldShowTimelineHonestyBanner } from '@renderer/lib/timeline-honesty'
 import { reloadCurrentSessionData } from '@renderer/lib/reload-current-session-data'
@@ -115,7 +116,7 @@ const SmoothAssistantMarkdown = memo(function SmoothAssistantMarkdown({
 }) {
   const reduced = usePrefersReducedMotion()
   const displayText = useSmoothText(text, streaming, !reduced)
-  return <MarkdownView streaming={streaming}>{displayText}</MarkdownView>
+  return <MarkdownView streaming={streaming} allowLocalFileLinks={false}>{displayText}</MarkdownView>
 })
 
 // Scrolling every ancestor also shifts the entire app frame by a pixel at fractional zoom.
@@ -665,6 +666,9 @@ export function Timeline() {
     () => buildTimelineRenderWindow(segments, requestedRows, rowBudget, !isSessionTurnLive),
     [segments, requestedRows, rowBudget, isSessionTurnLive],
   )
+  // Animation key state for real session switches (not draft → first-session promotion).
+  const prevAnimSessionRef = useRef<string | null | undefined>(undefined)
+  const animSessionRef = useRef<string>('none')
   const containerRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -1456,7 +1460,13 @@ export function Timeline() {
     )
   }
 
-  const contentAnimateKey = `session-${historySessionFile ?? 'none'}:${items.length > 0 ? 'content' : 'empty'}`
+  // (refs declared at the top of Timeline to keep hook order stable across empty-state returns)
+  if (historySessionFile !== prevAnimSessionRef.current) {
+    const promotedFromDraft = prevAnimSessionRef.current === null && historySessionFile != null
+    if (!promotedFromDraft) animSessionRef.current = historySessionFile ?? 'none'
+    prevAnimSessionRef.current = historySessionFile
+  }
+  const contentAnimateKey = `session-${animSessionRef.current}:${items.length > 0 ? 'content' : 'empty'}`
   const hiddenInMemory = Math.max(0, segments.history.length - renderCount)
   const hiddenOnServer = Math.max(0, historyTotalCount - historyLoadedCount)
   const hiddenCount = hiddenOnServer + hiddenInMemory
@@ -1599,7 +1609,7 @@ export function Timeline() {
         key={contentAnimateKey}
         className={cn(
           'chat-content-column py-4',
-          !!historySessionFile && items.length > 0 && 'timeline-content-fade-in',
+          animSessionRef.current !== 'none' && items.length > 0 && 'timeline-content-fade-in',
         )}
       >
       {(hiddenCount > 0 || historyLoading || fetchingOlder) && (
@@ -1654,7 +1664,13 @@ export function Timeline() {
         const turnLastProseId = lastProseIdInTurn(turn.blocks)
         const claimBlockKey = createKeyClaimer()
         return (
-          <div key={claimTopKey(turn.turnId)} data-pi-slot="timeline-turn" className="timeline-turn-group" data-turn-id={turn.turnId}>
+          <div
+            key={claimTopKey(turn.turnId)}
+            data-pi-slot="timeline-turn"
+            className="timeline-turn-group"
+            data-turn-id={turn.turnId}
+            data-live={isLiveTurn ? 'true' : 'false'}
+          >
             {(() => {
               const userEntryId = turn.userItem.sessionEntryId as string | undefined
               const userRow = (
@@ -1722,6 +1738,7 @@ export function Timeline() {
             {turnIndex === turnGroups.length - 1 && !isLiveTurn ? (
               <TurnActivityBlock blocks={turn.blocks} />
             ) : null}
+            {!isLiveTurn ? <TurnOutputFilesBlock blocks={turn.blocks} /> : null}
           </div>
         )
       })}

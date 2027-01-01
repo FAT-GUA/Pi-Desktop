@@ -305,5 +305,12 @@
     "importNotFound": "指定されたファイルが見つかりません"
   },
   "placeholderHint": "チャット · / コマンド · 画像とテキスト",
-  "runtimeMissing": "先に 設定 → ランタイム で Pi ランタイムをインストールしてください"
+  "runtimeMissing": "先に 設定 → ランタイム で Pi ランタイムをインストールしてください",
+  "outputFilesTitle": "出力ファイル（{{count}}）",
+  "outputFilesOpen": "開く",
+  "outputFilesReveal": "フォルダー",
+  "outputFilesCopyPath": "パスをコピー",
+  "outputFilesCopied": "パスをコピーしました",
+  "outputFilesExpand": "展開",
+  "outputFilesCollapse": "折りたたむ"
 }

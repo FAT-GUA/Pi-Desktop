@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { resolveAdapterText, type AdapterJson } from '@extension-compat/adapter-schema'
 import { AdapterConfigPanel } from '@renderer/features/extension-ui/adapter-config-panel'
@@ -169,7 +169,8 @@ it('opens the original external path from a media tool card', async () => {
   })
   useUIStore.setState({ currentWorkspace: '/project' })
   const { getByRole } = render(renderToolCard({ toolName: 'image_gen', toolDetails: { imagePath: externalImage } }, 'media'))
-  expect(getByRole('link', { name: '形象照_微侧身_主推.jpg' })).toBeInTheDocument()
+  expect(getByRole('button', { name: i18n.t('timeline:toolOpen') })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: '形象照_微侧身_主推.jpg' })).toBeNull()
   await act(async () => {
     fireEvent.click(getByRole('button', { name: i18n.t('timeline:toolOpen') }))
     await Promise.resolve()
@@ -223,7 +224,8 @@ it('shows and opens an external file path from the default tool template', async
   })
   useUIStore.setState({ currentWorkspace: '/project' })
   const { getByRole } = render(renderToolCard({ toolName: 'image_gen', toolDetails: { savedPath: externalImage }, toolOutput: 'done' }, 'default'))
-  expect(getByRole('link', { name: '形象照_微侧身_主推.jpg' })).toHaveAttribute('href', externalImage)
+  expect(screen.queryByRole('link', { name: '形象照_微侧身_主推.jpg' })).toBeNull()
+  expect(screen.getByText('形象照_微侧身_主推.jpg')).toBeInTheDocument()
   await act(async () => {
     fireEvent.click(getByRole('button', { name: i18n.t('timeline:toolOpen') }))
     await Promise.resolve()

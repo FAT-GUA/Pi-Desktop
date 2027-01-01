@@ -306,5 +306,12 @@
     "importNotFound": "That file could not be found"
   },
   "placeholderHint": "Chat · / commands · Images & text files",
-  "runtimeMissing": "Install the Pi runtime in Settings → Runtime first"
+  "runtimeMissing": "Install the Pi runtime in Settings → Runtime first",
+  "outputFilesTitle": "Output files ({{count}})",
+  "outputFilesOpen": "Open",
+  "outputFilesReveal": "Folder",
+  "outputFilesCopyPath": "Copy path",
+  "outputFilesCopied": "Path copied",
+  "outputFilesExpand": "Expand",
+  "outputFilesCollapse": "Collapse"
 }

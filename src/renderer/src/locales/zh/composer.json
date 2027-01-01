@@ -305,5 +305,12 @@
     "importNotFound": "找不到这个文件"
   },
   "placeholderHint": "对话 · / 命令 · 图片和文本文件",
-  "runtimeMissing": "请先在 设置 → 运行时 安装 Pi 运行时"
+  "runtimeMissing": "请先在 设置 → 运行时 安装 Pi 运行时",
+  "outputFilesTitle": "输出文件（{{count}}）",
+  "outputFilesOpen": "打开",
+  "outputFilesReveal": "文件夹",
+  "outputFilesCopyPath": "复制路径",
+  "outputFilesCopied": "已复制路径",
+  "outputFilesExpand": "展开",
+  "outputFilesCollapse": "收起"
 }

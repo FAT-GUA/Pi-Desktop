@@ -247,14 +247,16 @@ type MarkdownRenderEnv = {
   baseDirectory?: string
   /** Directories named in this Markdown message, used as candidate roots for bare file links. */
   mentionedRoots?: string[]
+  /** False in the conversation transcript: only web pages stay clickable blue links. */
+  allowLocalFileLinks: boolean
 }
 
-const MarkdownRenderContext = createContext<MarkdownRenderEnv>({ streaming: false })
+const MarkdownRenderContext = createContext<MarkdownRenderEnv>({ streaming: false, allowLocalFileLinks: true })
 /** True inside a Markdown link's text, where a file link would nest one link in another. */
 const InsideLinkContext = createContext(false)
 
 function MarkdownCode({ className: cn2, children: ch, ...rest }: ComponentPropsWithoutRef<'code'>) {
-  const { streaming, baseDirectory, mentionedRoots } = useContext(MarkdownRenderContext)
+  const { streaming, baseDirectory, mentionedRoots, allowLocalFileLinks } = useContext(MarkdownRenderContext)
   const insideLink = useContext(InsideLinkContext)
   const lang = /language-([\w-]+)/.exec(cn2 || '')?.[1]?.toLowerCase() || ''
   const rawText = String(ch ?? '')
@@ -271,7 +273,7 @@ function MarkdownCode({ className: cn2, children: ch, ...rest }: ComponentPropsW
   }
   if (isInline) {
     // `D:\作业\报告.docx` in backticks is a file reference: show it as a file link, not code.
-    const localPath = insideLink ? null : detectLocalFilePath(raw)
+    const localPath = insideLink || !allowLocalFileLinks ? null : detectLocalFilePath(raw)
     if (localPath) return <FilePathLink path={localPath} baseDirectory={baseDirectory} candidateRoots={mentionedRoots} />
     return <code {...rest}>{ch}</code>
   }
@@ -283,7 +285,10 @@ function MarkdownCode({ className: cn2, children: ch, ...rest }: ComponentPropsW
 }
 
 function MarkdownAnchor({ children: ch, node: _node, ...rest }: ComponentPropsWithoutRef<'a'> & ExtraProps) {
-  const { baseDirectory, mentionedRoots } = useContext(MarkdownRenderContext)
+  const { baseDirectory, mentionedRoots, allowLocalFileLinks } = useContext(MarkdownRenderContext)
+  if (!allowLocalFileLinks && localFilePathFromHref(rest.href ?? '')) {
+    return <span>{ch}</span>
+  }
   return (
     <MarkdownLink {...rest} baseDirectory={baseDirectory} candidateRoots={mentionedRoots} target="_blank" rel="noreferrer" className="text-primary hover:underline">
       <InsideLinkContext.Provider value>{ch}</InsideLinkContext.Provider>
@@ -293,7 +298,8 @@ function MarkdownAnchor({ children: ch, node: _node, ...rest }: ComponentPropsWi
 
 /** Plain text beside inline formatting (and list/table cells) still gets local file links. */
 function MarkdownPaths({ children }: { children: ReactNode }) {
-  const { baseDirectory, mentionedRoots } = useContext(MarkdownRenderContext)
+  const { baseDirectory, mentionedRoots, allowLocalFileLinks } = useContext(MarkdownRenderContext)
+  if (!allowLocalFileLinks) return <>{children}</>
   if (typeof children === 'string') {
     return <MarkdownPathText text={children} baseDirectory={baseDirectory} candidateRoots={mentionedRoots} />
   }
@@ -389,6 +395,7 @@ const MarkdownView = memo(function MarkdownView({
   className,
   streaming,
   baseDirectory,
+  allowLocalFileLinks = true,
 }: {
   children: string
   className?: string
@@ -396,6 +403,8 @@ const MarkdownView = memo(function MarkdownView({
   streaming?: boolean
   /** Relative links in a file preview resolve from that file's directory. */
   baseDirectory?: string
+  /** Conversation transcript disables local file links; only web pages remain blue clickable links. */
+  allowLocalFileLinks?: boolean
 }) {
   const wasStreamingRef = useRef(!!streaming)
   if (streaming) wasStreamingRef.current = true
@@ -403,8 +412,8 @@ const MarkdownView = memo(function MarkdownView({
 
   const mentionedRoots = useMemo(() => extractMentionedDirectories(children), [children])
   const renderEnv = useMemo<MarkdownRenderEnv>(
-    () => ({ streaming: !!streaming, baseDirectory, mentionedRoots }),
-    [streaming, baseDirectory, mentionedRoots],
+    () => ({ streaming: !!streaming, baseDirectory, mentionedRoots, allowLocalFileLinks }),
+    [streaming, baseDirectory, mentionedRoots, allowLocalFileLinks],
   )
 
   const markdown = useMemo(

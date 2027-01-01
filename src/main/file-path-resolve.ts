@@ -185,6 +185,9 @@ async function matchInDirectory(parent: string, name: string): Promise<string | 
       const full = join(parent, exactCi)
       if (await isFile(full)) return full
     }
+    // Prefix abbreviation is only an ellipsis feature (`report...pdf`); applying the first four
+    // chars to ordinary names made `node.exe`/`node` resolve to any single `node-*` file.
+    if (!/\.\.\.|…/.test(name)) return null
     const prefix = name.replace(/\.\.\.|…/g, '').slice(0, 4)
     if (prefix.length >= 3) {
       const candidates = entries.filter((e) => e.toLowerCase().startsWith(prefix.toLowerCase()))
@@ -273,7 +276,9 @@ export async function resolveExistingFilePath(
       if (matched) return { exists: true, path: matched, exact: false, fuzzy: true }
     }
     // Absolute paths must not be reinterpreted by name search in a project root they do not belong to.
-    if (!looksAbsolute(normalized)) {
+    // Recursive basename lookup is reserved for abbreviated (ellipsis) names; ordinary bare names
+    // like `node-shim.test.ts` in prose must not match an unrelated file in a subdirectory.
+    if (!looksAbsolute(normalized) && /\.\.\.|…/.test(name)) {
       for (const root of roots) {
         if (!(await isDir(root))) continue
         const pattern = new RegExp(`^${escapeRegex(name.replace(/\.\.\.|…/g, '.*'))}$`, 'i')

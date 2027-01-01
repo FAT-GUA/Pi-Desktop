@@ -244,11 +244,7 @@ function ToolCallRowImpl({
 
   return (
     <div
-      className={cn(
-        'tool-call-row',
-        item.toolPhase === 'start' && 'timeline-tool-row-enter',
-        compact ? 'py-0' : 'py-0',
-      )}
+      className={cn('tool-call-row', compact ? 'py-0' : 'py-0')}
       onContextMenu={handleContextMenu}
     >
       <button
@@ -275,13 +271,9 @@ function ToolCallRowImpl({
         {skillContext ? (
           <BookOpen className="h-3 w-3 shrink-0 text-primary/75" strokeWidth={1.8} />
         ) : isRunning && !item.extensionUiSuspended ? (
-          <span key="running" className="tool-status-icon-in inline-flex h-3 w-3 shrink-0 items-center justify-center">
-            <Loader2 className="h-3 w-3 shrink-0 animate-spin timeline-text-secondary" aria-hidden />
-          </span>
+          <Loader2 className="h-3 w-3 shrink-0 animate-spin timeline-text-secondary" aria-hidden />
         ) : (
-          <span key="done" className="tool-status-icon-in inline-flex h-3 w-3 shrink-0 items-center justify-center">
-            <ToolIcon name={item.toolName || ''} className="h-3 w-3 shrink-0 timeline-text-quiet" />
-          </span>
+          <ToolIcon name={item.toolName || ''} className="h-3 w-3 shrink-0 timeline-text-quiet" />
         )}
         {item.extensionUiSuspended ? (
           <button

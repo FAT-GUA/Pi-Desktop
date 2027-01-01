@@ -7,7 +7,6 @@ import { ReferenceChip } from '@renderer/features/composer/reference-chip'
 import { basenameOf, getAttachmentKind, type Segment } from '@renderer/features/composer/attachments'
 import { MarkdownLink } from './markdown-link'
 import { ClipboardImageChip } from './clipboard-image-chip'
-import { enrichPlainTextWithPaths } from './markdown-inline-paths'
 import { anchorViewportBeforeCollapse } from './collapse-scroll-anchor'
 
 export const USER_MESSAGE_FOLD_LINES = 8
@@ -27,7 +26,7 @@ function renderProse(text: string): ReactNode {
     const start = match.index ?? 0
     const path = match[1] || match[2] || match[3]
     if (match[2] && !/\.[\w-]+(?::\d+(?:-\d+)?)?$/.test(path)) continue
-    if (start > last) parts.push(<Fragment key={'text' + last}>{enrichPlainTextWithPaths(text.slice(last, start))}</Fragment>)
+    if (start > last) parts.push(<Fragment key={'text' + last}>{text.slice(last, start)}</Fragment>)
     last = start + match[0].length
     if (!path) {
       const url = match[0].replace(/[.,;!?]+$/, '')
@@ -43,8 +42,8 @@ function renderProse(text: string): ReactNode {
       ? <ClipboardImageChip key={start} path={file} name={name} />
       : <AttachmentChip key={start} attachment={{ path: file, name: name + (location?.[0] ?? ''), kind, line: location ? Number(location[1]) : undefined }} openable />)
   }
-  if (!parts.length) return enrichPlainTextWithPaths(text)
-  if (last < text.length) parts.push(<Fragment key={'text' + last}>{enrichPlainTextWithPaths(text.slice(last))}</Fragment>)
+  if (!parts.length) return text
+  if (last < text.length) parts.push(<Fragment key={'text' + last}>{text.slice(last)}</Fragment>)
   return parts
 }
 

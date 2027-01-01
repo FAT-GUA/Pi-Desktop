@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { localFilePathFromHref, openReviewGitForPath } from '@renderer/lib/open-workspace-path'
 import { openTimelineFile } from './open-timeline-file'
 import { useResolvedTimelineFile } from './use-resolved-timeline-file'
-import { ABSOLUTE_ROOTS, isLikelyLocalPath, PROSE_ABSOLUTE_PATH_RE } from './file-kind'
+import { ABSOLUTE_ROOTS, isAutoLinkablePath, isKnownBareFileName, PROSE_ABSOLUTE_PATH_RE } from './file-kind'
 import { FilePathLink } from './markdown-file-path'
 
 const REL_PATH_STOP = String.raw`<>"|*?\x60，。；：、！？「」『』【】（）,:;=\[\]{}`
@@ -22,7 +22,7 @@ const BARE_FILE_RE = new RegExp(
 type RelativeMatch = { start: number; end: number; at: string; path: string; suffix: string }
 
 /** Relative folder paths (with spaces/CJK/parentheses) and bare file names in plain prose. */
-function collectRelativeMatches(text: string): RelativeMatch[] {
+function collectRelativeMatches(text: string, allowBareFiles = false): RelativeMatch[] {
   const matches: RelativeMatch[] = []
   const collect = (re: RegExp, accept: (path: string) => boolean) => {
     for (const match of text.matchAll(re)) {
@@ -36,8 +36,10 @@ function collectRelativeMatches(text: string): RelativeMatch[] {
       matches.push({ start, end, at, path, suffix })
     }
   }
-  collect(REL_DIR_PATH_RE, (path) => /[/\\]/.test(path) && isLikelyLocalPath(path))
-  collect(BARE_FILE_RE, (path) => !/[/\\]/.test(path) && isLikelyLocalPath(path))
+  collect(REL_DIR_PATH_RE, (path) => /[/\\]/.test(path) && isAutoLinkablePath(path))
+  // A bare name only links when the message/tool provided a directory context (mentioned dir / baseDir);
+  // ordinary prose mentions of `node`, `npm`, `node-shim.test.ts` stay plain text.
+  if (allowBareFiles) collect(BARE_FILE_RE, (path) => !/[/\\]/.test(path) && isKnownBareFileName(path))
   return matches.sort((a, b) => a.start - b.start)
 }
 
@@ -51,7 +53,9 @@ export interface MarkdownPathTextProps {
 export const MarkdownPathText = memo(function MarkdownPathText({ text, baseDirectory, candidateRoots }: MarkdownPathTextProps) {
   const parts: ReactNode[] = []
   let last = 0
-  for (const match of text.matchAll(new RegExp(PROSE_ABSOLUTE_PATH_RE.source, PROSE_ABSOLUTE_PATH_RE.flags))) {
+  const matches = [...text.matchAll(new RegExp(PROSE_ABSOLUTE_PATH_RE.source, PROSE_ABSOLUTE_PATH_RE.flags))]
+    .filter((match) => isAutoLinkablePath(match[0]))
+  for (const match of matches) {
     const start = match.index ?? 0
     if (start > last) {
       parts.push(
@@ -126,7 +130,7 @@ const RelativePathMatch = memo(function RelativePathMatch({
 const RelativePathText = memo(function RelativePathText({ text, baseDirectory, candidateRoots }: MarkdownPathTextProps) {
   const parts: ReactNode[] = []
   let last = 0
-  for (const match of collectRelativeMatches(text)) {
+  for (const match of collectRelativeMatches(text, !!baseDirectory || !!candidateRoots?.length)) {
     if (match.start > last) parts.push(text.slice(last, match.start))
     parts.push(
       <RelativePathMatch

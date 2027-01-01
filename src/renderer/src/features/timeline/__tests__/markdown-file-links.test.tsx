@@ -100,15 +100,34 @@ describe('Markdown file links open in the system app', () => {
     await expectOpenedOnce('C:/work/report.md')
   })
 
+  it('does not link executable command names in backticks even if a resolver says exists', async () => {
+    render(<MarkdownView>{'run `node.exe` and `node.cmd` and `node` now'}</MarkdownView>)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(document.querySelectorAll('code')).toHaveLength(3)
+  })
+
+  it('keeps extensionless command script paths out of automatic links', async () => {
+    render(<MarkdownView>{'npm 路径是 `/home/zty/.pi/agent/bin/npm`，node 路径是 `~/.config/pi-desktop-humanities/bin/node`'}</MarkdownView>)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
   it('keeps non-path inline code as code', () => {
     render(<MarkdownView>{'see `sp.integrate(f, 0, 1)` here'}</MarkdownView>)
     expect(document.querySelector('code')).toHaveTextContent('sp.integrate(f, 0, 1)')
     expect(screen.queryByRole('link')).toBeNull()
   })
 
-  it('turns real file paths in backticks into links', async () => {
-    render(<MarkdownView>{'see `deploy.sh` here'}</MarkdownView>)
-    expect(await findRole('link', { name: 'File: deploy.sh' })).toBeInTheDocument()
+  it('turns real file paths in backticks into links when they include a path', async () => {
+    render(<MarkdownView>{'see `scripts/deploy.sh` here'}</MarkdownView>)
+    expect(await findRole('link', { name: 'File: scripts/deploy.sh' })).toBeInTheDocument()
+  })
+
+  it('keeps bare file names in ordinary prose plain without a mentioned directory', async () => {
+    render(<MarkdownView>{'说明：`deploy.sh` 和 `test-file.md` 和 `node-shim.test.ts` 只是名字'}</MarkdownView>)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(screen.queryByRole('link')).toBeNull()
   })
 
   it('handles file links in streaming blocks', async () => {
@@ -384,13 +403,10 @@ describe('bare file names resolve against directories mentioned in the same mess
 })
 
 describe('blue file links only for existing output files', () => {
-  it('does not mark ordinary non-output file names in prose as links when they do not exist', async () => {
-    vi.mocked(ipcClient.invoke).mockReset().mockImplementation(async (method) => {
-      if (method === 'fs.resolvePath') return { exists: false, path: null, exact: false, fuzzy: false }
-      return { ok: true }
-    })
+  it('does not probe or link ordinary bare names in prose without a mentioned directory', async () => {
+    vi.mocked(ipcClient.invoke).mockReset().mockResolvedValue({ ok: true })
     render(<MarkdownView>{'说明：models.json 和 provider-add-dialog.tsx 只是名字，不是输出文件'}</MarkdownView>)
-    await waitFor(() => expect(ipcClient.invoke).toHaveBeenCalledWith('fs.resolvePath', { path: `${root}/models.json`, workspaceRoot: root }))
+    await new Promise((resolve) => setTimeout(resolve, 100))
     expect(screen.queryByRole('link')).toBeNull()
     expect(screen.queryByRole('button', { name: /models\.json|provider-add-dialog\.tsx/ })).toBeNull()
   })

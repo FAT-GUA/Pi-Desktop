@@ -23,7 +23,7 @@ export const TimelineShellRow = memo(function TimelineShellRow({ item }: { item:
           ? t('timeline:shell.failed')
           : t('timeline:shell.done')
   return (
-    <div className={cn('py-1.5', running && 'timeline-activity-enter')} data-pi-slot="timeline-shell-row">
+    <div className="py-1.5" data-pi-slot="timeline-shell-row">
       <div className="timeline-status-line">
         {running ? (
           <Loader2 className="h-3 w-3 shrink-0 animate-spin timeline-text-placeholder" />

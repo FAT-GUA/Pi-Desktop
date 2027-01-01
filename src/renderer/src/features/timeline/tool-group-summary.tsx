@@ -174,7 +174,7 @@ function ToolGroupSummaryImpl({
   }
 
   return (
-    <div ref={rootRef} data-pi-slot="timeline-tool-group" className="timeline-tool-row-enter py-0">
+    <div ref={rootRef} data-pi-slot="timeline-tool-group" className="py-0">
       <button
         type="button"
         aria-expanded={userExpanded}

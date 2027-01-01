@@ -15,6 +15,7 @@ describe('macOS GUI environment bootstrap', () => {
     assert.ok(bootstrapPosition >= 0 && electronPosition > bootstrapPosition)
     assert.match(boot, /shell-env/)
     assert.match(boot, /mergeLoginShellEnvironment/)
+    assert.match(boot, /ensureBundledNodeShim/)
   })
 
   it('avoids the synchronous fix-path login-shell probe on Linux startup', () => {

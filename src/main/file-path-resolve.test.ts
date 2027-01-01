@@ -116,6 +116,22 @@ describe('resolveExistingFilePath', () => {
       .resolves.toEqual({ exists: false, path: null, exact: false, fuzzy: false })
   })
 
+  it('does not fuzzy-match a bare prose token like node to an unrelated node-* file', async () => {
+    const project = join(base, 'project')
+    mkdirSync(join(project, 'src', 'main'), { recursive: true })
+    writeFileSync(join(project, 'src', 'main', 'node-shim.test.ts'), '')
+    await expect(resolveExistingFilePath('node', project)).resolves.toEqual({ exists: false, path: null, exact: false, fuzzy: false })
+    await expect(resolveExistingFilePath('node-shim.test.ts', project)).resolves.toEqual({ exists: false, path: null, exact: false, fuzzy: false })
+    // An exact root file still resolves; only unrelated subdirectory fuzzy matches are rejected.
+    writeFileSync(join(project, 'node-shim.test.ts'), '')
+    await expect(resolveExistingFilePath('node-shim.test.ts', project)).resolves.toEqual({
+      exists: true,
+      path: join(project, 'node-shim.test.ts'),
+      exact: true,
+      fuzzy: false,
+    })
+  })
+
   it('does not reinterpret a missing absolute path as a same-named workspace file', async () => {
     const project = join(base, 'project')
     mkdirSync(project, { recursive: true })
