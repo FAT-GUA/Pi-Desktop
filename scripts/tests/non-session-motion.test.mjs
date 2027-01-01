@@ -53,10 +53,12 @@ describe('activity row state changes stay in place', () => {
 })
 
 describe('input typography and activity row motion', () => {
-  it('does not route fullwidth punctuation through the Latin-looking Pi CJK Punct face', () => {
+  it('routes CJK punctuation through Pi CJK Punct using full-width CJK glyphs', () => {
     const css = readFileSync(join(process.cwd(), 'src/renderer/src/styles/globals.css'), 'utf8')
-    assert.doesNotMatch(css, /Pi CJK Punct/)
-    assert.match(css, /Noto Sans CJK SC/)
+    const face = css.match(/@font-face\s*\{[\s\S]*?font-family:\s*'Pi CJK Punct';[\s\S]*?\}/)?.[0] ?? ''
+    assert.ok(face)
+    assert.match(face, /Noto Sans CJK SC/)
+    assert.doesNotMatch(face, /Microsoft YaHei UI/)
   })
 
   it('keeps activity rows and shell output layout-stable while states change', () => {
@@ -69,6 +71,11 @@ describe('input typography and activity row motion', () => {
 })
 
 describe('motion regression guards', () => {
+  it('does not slide the whole conversation on session switch', () => {
+    const timeline = read('src/renderer/src/features/timeline/timeline.tsx')
+    assert.doesNotMatch(timeline, /data-pi-slot="timeline-viewport"[^>]*ui-enter/)
+    assert.doesNotMatch(timeline, /className="ui-enter relative flex min-h-0/)
+  })
   it('scopes interpolate-size so the composer height:auto measurement can shrink', () => {
     const css = readFileSync(join(process.cwd(), 'src/renderer/src/styles/globals.css'), 'utf8')
     assert.doesNotMatch(css, /(^|\n)\s*html\s*\{\s*[^}]*interpolate-size:/)

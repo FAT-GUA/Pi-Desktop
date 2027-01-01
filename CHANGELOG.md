@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## [0.1.9] — 2026-12-31
+
+### 修复
+
+- **中文全角引号显示为英文窄引号**：恢复并修正 `Pi CJK Punct` 专用字体，将全角引号与标点（`U+2018-201F`、`U+3000-303F`、`U+FF01-FF60`）路由到 Noto Sans CJK / 思源黑体 / 苹方 / 微软雅黑等真正的全角字形，并排除引号为窄西文形的 `Microsoft YaHei UI`；修复输入中文 `“ ”` 显示成英文引号的问题。
+- **切换运行中会话整体滑入**：移除了会话视口上带有 `translateY(8px)` 的 `ui-enter` 动画，切换会话时不再整段滑入，只保留内容本身的轻量透明度淡入。
+
+### English
+
+- **Full-width Chinese quotes rendered as narrow English quotes**: restored and corrected the `Pi CJK Punct` font face so full-width quotes/punctuation (`U+2018-201F`, `U+3000-303F`, `U+FF01-FF60`) use true CJK glyphs from Noto Sans CJK / Source Han Sans / PingFang / Microsoft YaHei, excluding `Microsoft YaHei UI` whose quotes are narrow proportional glyphs.
+- **Whole conversation sliding on session switch**: removed the `ui-enter` (`translateY(8px)`) animation from the timeline viewport, so switching sessions no longer slides the transcript; only the lightweight opacity fade remains.
+
 ## [0.1.8] — 2026-12-31
 
 ### 新功能

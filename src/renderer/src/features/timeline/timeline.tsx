@@ -1595,7 +1595,7 @@ export function Timeline() {
   }
 
   return (
-    <div ref={containerRef} data-pi-slot="timeline-viewport" className="ui-enter relative flex min-h-0 min-w-0 flex-1 flex-col">
+    <div ref={containerRef} data-pi-slot="timeline-viewport" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
     <OverlayScrollHost
       className="timeline-scroll-viewport timeline-scroll-with-dock min-h-0 flex-1 w-full"
       scrollClassName="timeline-scroll-with-dock-pane w-full"

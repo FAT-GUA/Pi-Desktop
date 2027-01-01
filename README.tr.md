@@ -37,7 +37,7 @@ Pi de buradan yola çıkar: beşeri ve sosyal bilimler araştırmaları ile gün
 
 ## Platform ve indirme
 
-Güncel sürüm **0.1.8**. Sürümler yalnızca bu deponun [GitHub Releases](https://github.com/FAT-GUA/Pi-Desktop/releases) sayfasında yayımlanır. Linux x64 sürümü izole ortam ve gerçek makine testlerinden geçmiştir; Windows / macOS aynı Electron mimarisini kullanır ancak henüz tam gerçek makine doğrulaması yapılmamıştır.
+Güncel sürüm **0.1.9**. Sürümler yalnızca bu deponun [GitHub Releases](https://github.com/FAT-GUA/Pi-Desktop/releases) sayfasında yayımlanır. Linux x64 sürümü izole ortam ve gerçek makine testlerinden geçmiştir; Windows / macOS aynı Electron mimarisini kullanır ancak henüz tam gerçek makine doğrulaması yapılmamıştır.
 
 Kaynaktan çalıştırmak için Node.js ≥ 22.19 gerekir:
 
