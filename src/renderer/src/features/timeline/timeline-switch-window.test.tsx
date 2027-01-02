@@ -1,4 +1,4 @@
-import { act, fireEvent, render } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { Profiler } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Timeline } from './timeline'
@@ -76,11 +76,10 @@ describe('timeline mounted window on session switch (D261-style)', () => {
     await nextFrames()
 
     // The window counts user turns (default 10; every turn here is 2 rows).
-    // Scroll to the top a few times in session A: each reveals 10 more turns.
-    const pane = container.querySelector('.timeline-scroll-with-dock-pane') as HTMLElement
-    for (let i = 0; i < 4; i++) {
+    // Click the explicit "更早" button a few times in session A: each reveals 10 more turns.
+        for (let i = 0; i < 4; i++) {
       await act(async () => {
-        fireEvent.scroll(pane)
+        fireEvent.click(screen.getByRole('button', { name: /Older|更早|Earlier/ }))
       })
     }
     expect(mountedRows()).toBeGreaterThanOrEqual(100)

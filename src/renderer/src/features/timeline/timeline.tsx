@@ -1118,7 +1118,7 @@ export function Timeline() {
 
   useEffect(() => clearSettleGuard, [clearSettleGuard])
 
-  const loadMoreHistory = useCallback(() => {
+  const loadMoreHistory = useCallback((grow = true) => {
     const el = scrollRef.current
     // Concurrent click / scroll-triggered load guard (do not use scroll-anchor as a permanent lock).
     if (!el || fetchingOlder) return
@@ -1141,7 +1141,7 @@ export function Timeline() {
     // full step without hitting the end of loaded items (or when disk has nothing more).
     // When the step reaches the end of the RAM buffer and disk has older pages, fetch now so
     // one scroll/click seamlessly loads and reveals a full batch.
-    if (canRevealInMemory) {
+    if (grow && canRevealInMemory) {
       const maxStep = st.timelineVisibleTurns
       const targetTurns = nextTurnWindowStep(segs.history, windowTurnsRef.current, maxStep)
       const nextBudget = Math.max(rowBudget, current) + 56
@@ -1177,7 +1177,7 @@ export function Timeline() {
               fallbackScrollHeight: fetchStartScrollHeight,
             })
           }
-          {
+          if (grow) {
             const latest = useUIStore.getState()
             const nextSegs = splitTimelineRenderSegments(nextTimelineItems, {
               streamingAssistantId: latest.streamingAssistantId,
@@ -1337,6 +1337,23 @@ export function Timeline() {
     }
   }, [historySessionFile, followLiveRef, setWindowTurns, clearSettleGuard, armSessionEntryBottom, clearSessionEntryBottom])
 
+  // Auto-fill only an actually underfilled viewport, at most once per navigation.
+  // A duplicate/error response must not start an effect → cache → render loop.
+  const autoFilledRef = useRef(false)
+  useEffect(() => { autoFilledRef.current = false }, [historySessionFile])
+  useEffect(() => {
+    if (autoFilledRef.current || fetchingOlder || historyLoading || viewTarget || !historySessionFile ||
+        historyLoadedCount >= historyTotalCount || items.length >= steadyRows || rowBudget < steadyRows) return
+    const frame = requestAnimationFrame(() => {
+      const el = scrollRef.current
+      if (!el || !el.clientHeight || el.scrollHeight > el.clientHeight || viewLoadRef.current || autoFilledRef.current) return
+      if (rowsForTurns(items, windowTurns) < items.length) return
+      autoFilledRef.current = true
+      loadMoreHistory(false)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [fetchingOlder, historyLoading, viewTarget, historySessionFile, historyLoadedCount, historyTotalCount, items, windowTurns, rowBudget, loadMoreHistory])
+
   const handleScroll = useCallback(() => {
     const el = scrollRef.current
     if (!el) return
@@ -1345,10 +1362,6 @@ export function Timeline() {
       clearPendingCompletion()
       clearSessionEntryBottom()
     }
-    // Only a real user scroll may reach the top edge; the initial programmatic bottom pin
-    // also fires a scroll event and must never load older history. "更早" stays collapsed
-    // until the user clicks it or explicitly scrolls upward.
-    if (followLiveRef.current && el.scrollTop > TIMELINE_LOAD_OLDER_SCROLL_TOP_PX) return
     const storeState = useUIStore.getState()
     const canFetch = !!storeState.historySessionFile && storeState.historyLoadedCount < storeState.historyTotalCount
 
@@ -1368,16 +1381,8 @@ export function Timeline() {
       }
     }
 
-    // Skip reveal/fetch work unless the viewport is near the older-history threshold.
-    if (el.scrollTop >= TIMELINE_LOAD_OLDER_SCROLL_TOP_PX || (el.clientHeight > 0 && el.scrollHeight <= el.clientHeight)) return
-    const segs = splitTimelineRenderSegments(storeState.timelineItems, {
-      streamingAssistantId: storeState.streamingAssistantId,
-      agentRunning: storeState.runState.status === 'running',
-    })
-    const canReveal = renderCountRef.current < segs.history.length
-    if (canReveal || canFetch) {
-      loadMoreHistory()
-    }
+    // Older history is loaded ONLY by the explicit "更早 N" button (and explicit view-jump
+    // requests), never by scroll events. Reaching the top merely warms the page cache.
   }, [followLiveRef, loadMoreHistory, syncFollowFromScroll, clearPendingCompletion, clearSessionEntryBottom])
 
   // Structure-only fingerprint: stream text must not rebuild timings / rewind targets.

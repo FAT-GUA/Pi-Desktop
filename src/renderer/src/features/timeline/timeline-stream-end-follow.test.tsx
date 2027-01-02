@@ -1,4 +1,4 @@
-import { act, fireEvent, render } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Timeline } from './timeline'
 import { useUIStore } from '@renderer/stores/ui-store'
@@ -291,8 +291,7 @@ describe('stream end + session switch-back follow behavior', () => {
     expect(ipcClient.invoke).not.toHaveBeenCalledWith('session.getMessages', expect.anything())
     expect(view.container.querySelector('[data-item-id="item-40"]')).toBeNull()
     expect(view.container.querySelector('[data-item-id="item-121"]')).not.toBeNull()
-    pane.scrollTop = 50
-    fireEvent.scroll(pane)
+    fireEvent.click(screen.getByRole('button', { name: /Older|更早|Earlier/ }))
     await flushRaf()
     expect(view.container.querySelector('[data-item-id="item-40"]')).not.toBeNull()
     expect(useUIStore.getState().timelineItems).toHaveLength(121)
@@ -320,9 +319,10 @@ describe('stream end + session switch-back follow behavior', () => {
     const pane = mockScrollPane(6000, 800)
     // Let the mount-time session-enter anchor settle before we start scrolling.
     await flushRaf()
-    // User scrolls near the top: the scroll handler starts loading the older page.
+    // User scrolls up to the older-history button, then clicks it to load the previous page.
     pane.scrollTop = 100
     fireEvent.scroll(pane)
+    fireEvent.click(screen.getByRole('button', { name: /Older|更早|Earlier/ }))
 
     // While the fetch is in flight the user keeps scrolling (say into the
     // region that is about to be prepended). The anchor must preserve THIS

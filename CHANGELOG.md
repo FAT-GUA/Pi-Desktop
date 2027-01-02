@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [0.1.13] — 2027-01-02
+
+### 修复
+
+- **「更早 N」不再自动加载**：历史分页现在只由点击「更早 N」按钮（或显式跳转）触发；滚动到顶部只静默预取下一页缓存，不会改变界面或消耗「更早」。同时回退此前针对该问题的无效改动（自动补页、会话切换重置时机、`historyLoading` 提前清理等）。
+
+### English
+
+- **"Earlier N" no longer auto-loads**: older history pages now load only from the explicit "Earlier N" button (or an explicit view jump). Reaching the top merely prefetches the next page into cache without changing the UI or consuming the button; earlier ineffective fixes for this issue were reverted.
+
 ## [0.1.12] — 2027-01-02
 
 ### 修复
