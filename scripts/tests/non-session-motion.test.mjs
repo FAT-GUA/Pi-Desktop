@@ -71,6 +71,11 @@ describe('input typography and activity row motion', () => {
 })
 
 describe('motion regression guards', () => {
+  it('renders output-file cards for legacy leading blocks cut off from their user message', () => {
+    const timeline = read('src/renderer/src/features/timeline/timeline.tsx')
+    assert.match(timeline, /<TurnOutputFilesBlock blocks=\{leading\} \/>/)
+  })
+
   it('does not slide the whole conversation on session switch', () => {
     const timeline = read('src/renderer/src/features/timeline/timeline.tsx')
     assert.doesNotMatch(timeline, /data-pi-slot="timeline-viewport"[^>]*ui-enter/)

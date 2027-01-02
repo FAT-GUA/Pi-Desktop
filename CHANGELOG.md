@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [0.1.10] — 2026-12-31
+
+### 修复
+
+- **历史分页截断时输出文件卡片消失**：当会话历史分页把某一轮的用户消息截断，该轮剩余块会进入 `leading` 区域；此前输出文件卡片只在完整 `turnGroups` 中渲染，导致像 9 篇论文评审这类超长轮次重新打开后看不到 `批次评审汇总.md` 卡片。现在 `leading` 块末尾也会渲染 `TurnOutputFilesBlock`，只要存在 `present` 交付声明即可显示卡片。
+
+### English
+
+- **Output-file card disappearing when history paging cuts a turn**: when the history page split off a turn's user message, that turn's remaining blocks landed in the `leading` region, where output cards were not rendered. This hid deliverable cards for very long turns such as the nine-paper review session. `TurnOutputFilesBlock` now also renders after `leading` blocks whenever a `present` declaration exists.
+
 ## [0.1.9] — 2026-12-31
 
 ### 修复

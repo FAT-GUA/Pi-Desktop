@@ -1657,6 +1657,11 @@ export function Timeline() {
           </Fragment>
         )
       })}
+      {/* History paging can start mid-turn, leaving that turn's tail in `leading` above the
+          first mounted user message; still surface its present deliverables card there. */}
+      {leading.length > 0 && !isSessionTurnLive ? (
+        <TurnOutputFilesBlock blocks={leading} />
+      ) : null}
       {turnGroups.map((turn, turnIndex) => {
         const isLiveTurn =
           turnIndex === turnGroups.length - 1 &&
