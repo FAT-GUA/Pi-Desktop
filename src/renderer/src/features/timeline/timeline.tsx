@@ -1089,7 +1089,7 @@ export function Timeline() {
 
   useEffect(() => clearSettleGuard, [clearSettleGuard])
 
-  const loadMoreHistory = useCallback((grow = true) => {
+  const loadMoreHistory = useCallback(() => {
     const el = scrollRef.current
     // Concurrent click / scroll-triggered load guard (do not use scroll-anchor as a permanent lock).
     if (!el || fetchingOlder) return
@@ -1112,7 +1112,7 @@ export function Timeline() {
     // full step without hitting the end of loaded items (or when disk has nothing more).
     // When the step reaches the end of the RAM buffer and disk has older pages, fetch now so
     // one scroll/click seamlessly loads and reveals a full batch.
-    if (grow && canRevealInMemory) {
+    if (canRevealInMemory) {
       const maxStep = st.timelineVisibleTurns
       const targetTurns = nextTurnWindowStep(segs.history, windowTurnsRef.current, maxStep)
       const nextBudget = Math.max(rowBudget, current) + 56
@@ -1148,7 +1148,7 @@ export function Timeline() {
               fallbackScrollHeight: fetchStartScrollHeight,
             })
           }
-          if (grow) {
+          {
             const latest = useUIStore.getState()
             const nextSegs = splitTimelineRenderSegments(nextTimelineItems, {
               streamingAssistantId: latest.streamingAssistantId,
@@ -1301,23 +1301,6 @@ export function Timeline() {
     }
   }, [historySessionFile, followLiveRef, setWindowTurns, clearSettleGuard, armSessionEntryBottom, clearSessionEntryBottom])
 
-  // Auto-fill only an actually underfilled viewport, at most once per navigation.
-  // A duplicate/error response must not start an effect → cache → render loop.
-  const autoFilledRef = useRef(false)
-  useEffect(() => { autoFilledRef.current = false }, [historySessionFile])
-  useEffect(() => {
-    if (autoFilledRef.current || fetchingOlder || historyLoading || viewTarget || !historySessionFile ||
-        historyLoadedCount >= historyTotalCount || items.length >= steadyRows || rowBudget < steadyRows) return
-    const frame = requestAnimationFrame(() => {
-      const el = scrollRef.current
-      if (!el || !el.clientHeight || el.scrollHeight > el.clientHeight || viewLoadRef.current || autoFilledRef.current) return
-      if (rowsForTurns(items, windowTurns) < items.length) return
-      autoFilledRef.current = true
-      loadMoreHistory(false)
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [fetchingOlder, historyLoading, viewTarget, historySessionFile, historyLoadedCount, historyTotalCount, items, windowTurns, rowBudget, loadMoreHistory])
-
   const handleScroll = useCallback(() => {
     const el = scrollRef.current
     if (!el) return
@@ -1326,6 +1309,10 @@ export function Timeline() {
       clearPendingCompletion()
       clearSessionEntryBottom()
     }
+    // Initial session entry pins to the bottom (followLive=true) and may dispatch a scroll
+    // event while scrollTop is still 0; do not auto-fetch older history then. "更早" must stay
+    // collapsed until the user clicks it or explicitly scrolls upward.
+    if (followLiveRef.current) return
     const storeState = useUIStore.getState()
     const canFetch = !!storeState.historySessionFile && storeState.historyLoadedCount < storeState.historyTotalCount
 

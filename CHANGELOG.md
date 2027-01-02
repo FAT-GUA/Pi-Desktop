@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## [0.1.11] — 2026-12-31
+
+### 修复
+
+- **打开带「更早」会话时内容重复刷新**：移除了首屏内容不足时自动拉取更早历史页的逻辑，同时在实时跟随时忽略初始程序化滚动事件触发的加载；现在打开会话默认保持「更早 N」折叠状态，只在用户点击按钮或主动向上滚动时加载更早历史。
+- **初始加载提示闪烁**：历史内容绑定时同步清除 `historyLoading`，不再先闪现「正在加载更早消息…」再变成「更早 N」。
+
+### English
+
+- **Double content refresh when opening a session with earlier history**: removed the auto-fetch of older history pages when the first viewport is underfilled, and ignore the initial programmatic scroll event while live-following. Sessions now keep "Earlier N" collapsed by default and only load older history on click or an explicit upward scroll.
+- **Initial loading label flash**: clear `historyLoading` together with binding the first history rows so the button no longer flashes "Loading older messages…" before rendering "Earlier N".
+
 ## [0.1.10] — 2026-12-31
 
 ### 修复

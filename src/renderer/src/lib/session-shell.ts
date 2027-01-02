@@ -696,6 +696,11 @@ export async function hydrateSessionView(
 
       if (focused()) {
         if (!sameContent) bindViewToUiStore(getSessionView(sessionKey)!)
+        // Bind rows and clear the loading flag in the same task so the initial transcript does
+        // not flash "正在加载更早消息…" before the real "更早 N" button appears.
+        if ((getSessionView(sessionKey)?.items.length ?? 0) > 0 && useUIStore.getState().historyLoading) {
+          useUIStore.getState().setHistoryLoading(false)
+        }
         if (options?.bindWorker !== false) {
           // Normal conversations bind before showing composer meta/context.
           await ipcClient.invoke('session.setPendingBind', { sessionFile: sessionKey }).catch(() => {})
