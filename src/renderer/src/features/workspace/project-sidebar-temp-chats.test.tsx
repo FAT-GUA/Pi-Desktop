@@ -91,7 +91,9 @@ describe('temp chats section', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     expect(localStorage.getItem('pi-desktop:sidebar-temp-chats-open')).toBe('0')
     act(() => useUIStore.setState({ ephemeralSandboxDraft: false, currentWorkspace: '/project' }))
-    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    // Switching to a project from another drawer must not fold the open conversations section.
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('should_stay_open_when_the_first_message_moves_a_draft_into_a_sandbox_not_listed_yet', async () => {
@@ -105,12 +107,13 @@ describe('temp chats section', () => {
     expect(tempChatsToggle(container).getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('should_fold_back_when_the_conversation_moves_to_a_project', async () => {
+  it('keeps the conversations section open when the conversation moves to a project', async () => {
     const { container } = render(<ProjectSidebar onOpenProject={() => {}} openProjectLabel="Open folder" />)
     await waitFor(() => expect(tempChatsToggle(container).getAttribute('aria-expanded')).toBe('true'))
 
     act(() => useUIStore.setState({ ephemeralSandboxDraft: false, currentWorkspace: '/project' }))
 
-    await waitFor(() => expect(tempChatsToggle(container).getAttribute('aria-expanded')).toBe('false'))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(tempChatsToggle(container).getAttribute('aria-expanded')).toBe('true')
   })
 })

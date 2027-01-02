@@ -497,45 +497,14 @@ export default function App() {
     </>
   )
 
-  if (view === 'settings') {
-    return (
-      <ErrorBoundary>
-        <div
-          className="app-viewport flex flex-col overflow-hidden text-foreground"
-          style={{ background: 'var(--surface-frame)' }}
-        >
-          <TopBar
-            onBack={() => {
-              useUIStore.getState().requestExtensionConfig(null)
-              setView('main')
-              void refreshComposerRunDisplay()
-            }}
-            title={t('settings:title')}
-          />
-          <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-            <ErrorBoundary label="settings">
-              <Suspense fallback={<ShellSuspenseFallback label={t('common:loadingSettings')} />}>
-                <SettingsPage />
-              </Suspense>
-            </ErrorBoundary>
-          </div>
-        </div>
-        {paletteAndShortcuts}
-        <UiZoomHud />
-        <AppToaster />
-        <GlobalTooltipHost />
-        <AppUpdateHost />
-        <CloseDecisionDialog />
-        <CliDialogs />
-      </ErrorBoundary>
-    )
-  }
 
   return (
     <ErrorBoundary>
       <div
         className="app-viewport flex flex-col overflow-hidden text-foreground"
         style={{ background: 'var(--surface-frame)' }}
+        aria-hidden={view === 'settings' || undefined}
+        {...(view === 'settings' ? { inert: '' } : {})}
       >
         <ImmersiveChrome
           onOpenSettings={() => setView('settings')}
@@ -609,6 +578,35 @@ export default function App() {
         </div>
         <StatusBar />
       </div>
+      {view === 'settings' ? (
+        // Keep the main workspace mounted underneath so sidebar sections, drawers, expanded
+        // projects, home view and scroll state are exactly the same after returning from settings.
+        <div
+          className="settings-overlay fixed inset-0 z-[70]"
+          style={{ background: 'var(--bg-base)' }}
+        >
+          <div
+            className="app-viewport flex flex-col overflow-hidden text-foreground"
+            style={{ background: 'var(--surface-frame)' }}
+          >
+            <TopBar
+              onBack={() => {
+                useUIStore.getState().requestExtensionConfig(null)
+                setView('main')
+                void refreshComposerRunDisplay()
+              }}
+              title={t('settings:title')}
+            />
+            <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+              <ErrorBoundary label="settings">
+                <Suspense fallback={<ShellSuspenseFallback label={t('common:loadingSettings')} />}>
+                  <SettingsPage />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          </div>
+        </div>
+      ) : null}
       <AppToaster />
       <UiZoomHud />
       <GlobalTooltipHost />

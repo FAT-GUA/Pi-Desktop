@@ -164,11 +164,11 @@ export function ProjectSidebar({
   const [recentProjectsFixedOrder, setRecentProjectsFixedOrder] = useState(false)
   const [projectDrop, setProjectDrop] = useState<{ key: string; edge: DropEdge } | null>(null)
   // Temporary chats start collapsed (remembered); they open by themselves when the active
-  // conversation lives there (new temp chat / opened sandbox) so it is never hidden.
+  // conversation lives there (new temp chat / opened sandbox) so it is never hidden. Leaving
+  // temp chats never folds the section back: switching sessions from pinned/active drawers must
+  // only jump to the target session and not change sidebar section state.
   const [conversationsOpen, setConversationsOpen] = useState(() => readSectionOpen(TEMP_CHATS_OPEN_KEY, false))
-  const autoOpenedRef = useRef(false)
   const rememberConversationsOpen = useCallback((next: boolean) => {
-    autoOpenedRef.current = false
     setConversationsOpen(next)
     writeSectionOpen(TEMP_CHATS_OPEN_KEY, next)
   }, [])
@@ -309,19 +309,11 @@ export function ProjectSidebar({
   // Judge by the path, not by the loaded list: a temp chat's first message moves the view into a
   // sandbox that is listed only once its session is bound, and in that gap the section folded away.
   const activeInTempChats = !!ephemeralSandboxDraft || (!!currentWorkspace && isSandboxPath(currentWorkspace))
-  // Auto-open is not remembered — only the user's own toggles are — and it folds back once the
-  // active conversation leaves temp chats (the app starts in a temp-chat draft).
+  // Auto-open is not remembered — only the user's own toggles are. It never auto-folds on leave.
   const conversationsOpenRef = useRef(conversationsOpen)
   conversationsOpenRef.current = conversationsOpen
   useEffect(() => {
-    if (activeInTempChats) {
-      if (conversationsOpenRef.current) return
-      autoOpenedRef.current = true
-      setConversationsOpen(true)
-    } else if (autoOpenedRef.current) {
-      autoOpenedRef.current = false
-      setConversationsOpen(false)
-    }
+    if (activeInTempChats && !conversationsOpenRef.current) setConversationsOpen(true)
   }, [activeInTempChats])
 
   const sessionMenu = useSessionContextMenu(refreshSessionsAfterMutation)
@@ -511,10 +503,7 @@ export function ProjectSidebar({
 
   const handleNewSandboxDialog = () => {
     // A second new chat can start while the previous draft is already active.
-    if (!conversationsOpen) {
-      autoOpenedRef.current = true
-      setConversationsOpen(true)
-    }
+    if (!conversationsOpen) setConversationsOpen(true)
     enterBlankSession('ephemeral-sandbox')
     void import('@renderer/lib/composer-run-display').then((m) => m.refreshComposerRunDisplay())
   }

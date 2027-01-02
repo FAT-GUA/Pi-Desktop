@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## [0.1.14] — 2027-01-02
+
+### 修复
+
+- **进入/退出设置时主页状态不变**：设置页改为覆盖在仍保持挂载的主页之上（主页设为 inert），返回后侧边栏分区、置顶/活跃会话抽屉、展开的项目和首页视图/滚动状态保持与打开设置前一致。
+- **置顶/活跃会话切换不再折叠侧边栏分区**：移除离开临时会话时自动折叠「对话」分区的逻辑，从置顶或活跃会话打开项目/临时会话时只跳转到对应会话，不改变「对话」和「项目」分区的展开状态。
+
+### English
+
+- **Home state preserved across Settings**: render Settings as an overlay above the still-mounted main workspace (marked inert), so sidebar sections, pinned/active drawers, expanded projects, home view and scroll state are unchanged after returning.
+- **Pinned/active session jumps no longer fold sidebar sections**: removed the auto-fold of the Conversations section when leaving temp chats; opening project or temp sessions from pinned/active drawers only switches to the target session.
+
 ## [0.1.13] — 2027-01-02
 
 ### 修复
