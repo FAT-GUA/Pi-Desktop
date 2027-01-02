@@ -111,12 +111,3 @@ export function mergeSlashCommandLists(
   for (const c of primary) byKey.set(c.name.toLowerCase(), c)
   return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
-
-export function slashInvocationNames(commands: { name?: string; id?: string }[]): string[] {
-  const names: string[] = []
-  for (const c of commands) {
-    const n = String(c.name || c.id || '')
-    if (n) names.push(n)
-  }
-  return names
-}

@@ -137,21 +137,3 @@ export async function openSessionPreview(
 ): Promise<void> {
   await openExistingSessionView(sessionId, sessionFile, navToken, false)
 }
-
-/** Same as focusSession for callers that only need shell semantics */
-export async function openSessionViaShell(
-  sessionId: string,
-  sessionFile: string,
-  navToken?: number,
-): Promise<{ instant: boolean }> {
-  captureVisibleLiveSessionTimeline()
-  useExtensionUIStore.getState().parkForSessionSwitch()
-  useExtensionUIStore.getState().restoreForSession(sessionFile)
-  return focusSession(sessionId, sessionFile, navToken)
-}
-
-/** @deprecated 使用 afterPromptSent；保留别名避免旧引用 */
-export async function onWorkerSessionBound(): Promise<void> {
-  const { afterPromptSent } = await import('@renderer/lib/after-prompt-sent')
-  await afterPromptSent()
-}

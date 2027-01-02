@@ -125,7 +125,12 @@ export function clearOptimisticOutgoing(token: OptimisticSendToken | null): bool
   const ownsVisibleTurn = sameView && ownsAssistant
   const targetFile = token.sessionFile ?? (ownsVisibleTurn ? store.historySessionFile : null)
 
-  if (targetFile && (!sameView || ownsVisibleTurn)) {
+  // Only clear the runtime flag when no newer optimistic turn for this session is still pending;
+  // otherwise a late failure callback would mark a freshly re-sent turn as idle.
+  const newerOptimistic = store.timelineItems.some(
+    (row) => row.id.startsWith('opt-') && row.id !== token.assistantId && row.type === 'assistant-message',
+  )
+  if (targetFile && (!sameView || ownsVisibleTurn) && !newerOptimistic) {
     store.setSessionRuntimeRunning(targetFile, false)
   }
   clearOptimisticSessionState(token)

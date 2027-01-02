@@ -10,6 +10,6 @@ describe('timeline older-history default collapsed', () => {
     assert.doesNotMatch(source, /autoFilledRef/)
     assert.doesNotMatch(source, /loadMoreHistory\(false\)/)
     assert.match(source, /onClick=\{\(\) => loadMoreHistory\(\)\}/)
-    assert.match(source, /if \(followLiveRef\.current\) return\n    const storeState = useUIStore\.getState\(\)/)
+    assert.match(source, /if \(followLiveRef\.current && el\.scrollTop > TIMELINE_LOAD_OLDER_SCROLL_TOP_PX\) return\n    const storeState = useUIStore\.getState\(\)/)
   })
 })

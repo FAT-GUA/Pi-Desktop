@@ -1,10 +1,6 @@
 import type { AdapterJson, ToolCardTemplate } from '@extension-compat/adapter-schema'
 import { currentAdapterCatalog, invalidateAdapterSnapshots, useAdapterCatalog } from '@renderer/lib/adapter-catalog'
 
-export function invalidateToolCardCatalog(): void {
-  invalidateAdapterSnapshots()
-}
-
 export function resolveAdapterForTool(toolName: string, adapters = currentAdapterCatalog()): AdapterJson | undefined {
   return adapters.find((adapter) => adapter.match.tools?.includes(toolName))
 }

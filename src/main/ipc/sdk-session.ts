@@ -44,7 +44,6 @@ export function toSessionOnDiskRows(rows: unknown[]): SessionOnDiskRow[] {
     }))
 }
 
-
 export function getActiveSdkModule(
   userDataDir: string,
   activeSdkPath?: string | null,
@@ -53,25 +52,6 @@ export function getActiveSdkModule(
   const active = resolveActiveSdk(userDataDir)
   if (active.kind === 'builtin') return Promise.reject(new Error(mainLabel(getMainUiLanguage(), 'runtime.notInstalled')))
   return import(pathToFileURL(active.entryPath).href)
-}
-
-/**
- * Warm the SDK module graph in the background so the first folder click / session
- * open never pays a cold dynamic import. Runs once per app start; safe to call multiple times (Node caches).
- */
-export function warmSdkModules(userDataDir: string): void {
-  void (async () => {
-    try {
-      if (resolveActiveSdk(userDataDir).kind === 'builtin') return
-      await getActiveSdkModule(userDataDir)
-      // Also preload the session-manager module used by getMessages / tree reads
-      // (a separate module graph from the package index).
-      const { buildTimelinePageFromSessionFile } = await import('@shared/session-jsonl-timeline')
-      void buildTimelinePageFromSessionFile
-    } catch (e) {
-      console.warn('[sdk] warm-up failed:', e)
-    }
-  })()
 }
 
 type ProbedSdkModule = Record<string, unknown>

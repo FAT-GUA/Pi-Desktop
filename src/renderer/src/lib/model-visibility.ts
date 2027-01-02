@@ -159,11 +159,3 @@ export const useModelVisibility = create<VisibilityState>((set, get) => {
     }),
   }
 })
-
-export function useIsProviderEnabled(provider: string): boolean {
-  return useModelVisibility((s) => !s.disabledProviders.includes(provider))
-}
-
-export function useIsModelEnabled(provider: string, modelId: string): boolean {
-  return useModelVisibility((s) => !s.disabledModels.includes(modelKey(provider, modelId)))
-}

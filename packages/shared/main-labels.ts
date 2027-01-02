@@ -304,8 +304,3 @@ export function mainLabel(language: MainUiLanguage, key: MainLabelKey, params?: 
   if (!params) return template
   return template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? ''))
 }
-
-/** Keys the main process owns - used by the contract test to keep the three sets equal. */
-export function mainLabelKeys(): string[] {
-  return Object.keys(LABELS.zh).sort()
-}

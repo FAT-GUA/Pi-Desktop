@@ -187,10 +187,3 @@ export function createWindow(closeToTray: CloseToTraySetting): BrowserWindow {
 export function getMainWindow(): BrowserWindow | null {
   return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
 }
-
-export function destroyWindow(): void {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.close()
-  }
-  mainWindow = null
-}

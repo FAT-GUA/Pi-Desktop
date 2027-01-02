@@ -11,7 +11,7 @@ vi.mock('../config-store', () => ({
   },
 }))
 
-import { runGit, readGitWorkspaceSnapshot } from '../git-workspace'
+import { readGitWorkspaceSnapshot } from '../git-workspace'
 
 const tempDirs: string[] = []
 
@@ -34,21 +34,12 @@ afterEach(() => {
 })
 
 describe('git-workspace host mode', () => {
-  it('runGit resolves branch in a real repo', () => {
-    const dir = makeRepo()
-    const r = runGit(dir, ['rev-parse', '--abbrev-ref', 'HEAD'], { timeout: 3000 })
-    expect(r.ok).toBe(true)
-    if (r.ok) expect(r.stdout.trim()).toMatch(/^(master|main)$/)
-  })
-
-  it('runGit reports not-a-repo for a plain directory', () => {
+  it('readGitWorkspaceSnapshot reports not-a-repo for a plain directory', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pi-desktop-notrepo-'))
     tempDirs.push(dir)
-    const r = runGit(dir, ['status'], { timeout: 3000 })
+    const r = await readGitWorkspaceSnapshot(dir)
+    expect(r.isRepo).toBe(false)
     // The message follows the app language (packages/shared/main-labels.ts).
-    expect(r.ok).toBe(false)
-    if (r.ok) throw new Error('expected runGit to fail outside a repo')
-    expect(r.notRepo).toBe(true)
     expect([mainLabel('zh', 'git.notRepo'), mainLabel('en', 'git.notRepo'), mainLabel('ru', 'git.notRepo'), mainLabel('ja', 'git.notRepo')]).toContain(
       r.message,
     )

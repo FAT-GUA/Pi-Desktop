@@ -377,11 +377,15 @@ function StreamingMarkdownBlocks({ source, streaming }: { source: string; stream
   }
   const { blocks } = cacheRef.current
   const lastIndex = blocks.length - 1
+  // Settled blocks (everything except the last two, which `advanceMarkdownBlocks` may re-split)
+  // keep their component instance by keying on the block text itself; the mutable tail is keyed by
+  // position so a paragraph→heading or list merge remounts only the blocks whose source changed.
+  const mutableFrom = Math.max(0, blocks.length - 2)
   return (
     <>
       {blocks.map((block, index) => (
         <MarkdownBlock
-          key={index}
+          key={index < mutableFrom ? `s:${block}` : `t:${index}`}
           source={block}
           streaming={streaming && index === lastIndex}
         />

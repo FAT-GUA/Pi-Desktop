@@ -51,20 +51,6 @@ export interface DiffSummary {
   files: { path: string; status: DiffFileStatus; additions: number; deletions: number }[]
 }
 
-export function diffResultToSummary(diff: DiffResult): DiffSummary {
-  return {
-    fileCount: diff.files.length,
-    totalAdditions: diff.totalAdditions,
-    totalDeletions: diff.totalDeletions,
-    files: diff.files.map(f => ({
-      path: f.path,
-      status: f.status,
-      additions: f.additions,
-      deletions: f.deletions,
-    })),
-  }
-}
-
 // Heuristics for folding
 export function isGeneratedFile(path: string): boolean {
   return /\.(lock|min\.js|min\.css|bundle\.js|generated\.ts)$/i.test(path)

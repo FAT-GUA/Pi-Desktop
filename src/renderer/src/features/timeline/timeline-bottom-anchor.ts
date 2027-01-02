@@ -226,7 +226,3 @@ export function useTimelineBottomAnchorController(
     [cancelWork],
   )
 }
-
-export function shouldDetachFromBottom(scrollEl: HTMLElement): boolean {
-  return !isTimelineNearBottom(scrollEl)
-}

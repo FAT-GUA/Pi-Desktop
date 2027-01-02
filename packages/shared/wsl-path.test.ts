@@ -9,7 +9,6 @@ import {
   wslPathToWindows,
   windowsPathToWsl,
   normalizeWslWindowsPath,
-  wslWindowsPathsEqual,
 } from './wsl-path'
 
 describe('wsl-path', () => {
@@ -91,17 +90,6 @@ describe('wsl-path', () => {
     })
   })
 
-  describe('wslWindowsPathsEqual', () => {
-    it('compares with slash/case/trailing-slash normalization', () => {
-      expect(
-        wslWindowsPathsEqual('\\\\wsl.localhost\\Ubuntu\\home\\u\\proj', '//wsl.localhost/Ubuntu/home/u/proj/'),
-      ).toBe(true)
-      expect(
-        wslWindowsPathsEqual('\\\\wsl$\\Ubuntu\\home\\u\\proj', '\\\\wsl.localhost\\Ubuntu\\home\\u\\other'),
-      ).toBe(false)
-      expect(wslWindowsPathsEqual('C:\\a', 'c:\\a')).toBe(false)
-    })
-  })
 
   describe('SSH target paths', () => {
     it('identifies ssh@ distros and extracts host', () => {

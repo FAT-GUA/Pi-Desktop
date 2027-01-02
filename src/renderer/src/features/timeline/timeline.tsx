@@ -88,7 +88,7 @@ import { copyUserMessageToClipboard, parseUserMessageSegments } from '@renderer/
 import MarkdownView from './markdown-view'
 
 /** Opacity-only entry fade applied on the content column's first rendered frame. */
-export const TIMELINE_CONTENT_ENTER_MS = 80
+export const TIMELINE_CONTENT_ENTER_MS = 160
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() =>
@@ -666,9 +666,6 @@ export function Timeline() {
     () => buildTimelineRenderWindow(segments, requestedRows, rowBudget, !isSessionTurnLive),
     [segments, requestedRows, rowBudget, isSessionTurnLive],
   )
-  // Animation key state for real session switches (not draft → first-session promotion).
-  const prevAnimSessionRef = useRef<string | null | undefined>(undefined)
-  const animSessionRef = useRef<string>('none')
   const containerRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -721,6 +718,38 @@ export function Timeline() {
     [],
   )
   const handleCancelEdit = useCallback(() => setEditingState(null), [])
+  // Session-entry fade: the column DOM node is kept mounted across switches (scroll anchors, text
+  // selection and lazy images survive). A real switch between two sessions replays the one-shot
+  // fade: the switch commit lands with the fade class OFF and the column held invisible, then the
+  // class is re-added on the next frame so the CSS animation starts from opacity 0 on the same node.
+  // Holding the column invisible for that one frame avoids the two-step look (rows painted opaque,
+  // then faded in). A draft promoted to its first real session file does not replay the fade.
+  const [entryFade, setEntryFade] = useState<{ session: string | null; armed: boolean }>(() => ({
+    session: historySessionFile,
+    armed: true,
+  }))
+  if (entryFade.session !== historySessionFile) {
+    const previous = entryFade.session
+    const promotedFromDraft = previous === null && historySessionFile != null
+    setEntryFade({ session: historySessionFile, armed: promotedFromDraft })
+  }
+  useLayoutEffect(() => {
+    if (entryFade.armed || historySessionFile == null) return
+    const frame = requestAnimationFrame(() => setEntryFade((state) => ({ ...state, armed: true })))
+    return () => cancelAnimationFrame(frame)
+  }, [entryFade, historySessionFile])
+  // Window growth (first-paint → steady) must not land while the entry fade is still running:
+  // the extra rows would re-layout mid-fade and read as a second paint. Wait for the fade first.
+  const windowGrowDelayMs = TIMELINE_CONTENT_ENTER_MS + 40
+  const [entryFadeSettled, setEntryFadeSettled] = useState(true)
+  const entryFadeSettledRef = useRef(true)
+  entryFadeSettledRef.current = entryFadeSettled
+  useEffect(() => {
+    if (entryFade.armed || historySessionFile == null) return
+    setEntryFadeSettled(false)
+    const timer = window.setTimeout(() => setEntryFadeSettled(true), windowGrowDelayMs)
+    return () => window.clearTimeout(timer)
+  }, [entryFade, historySessionFile, windowGrowDelayMs])
   const lastTailId = items[items.length - 1]?.id
   // contentEpoch intentionally ignores raw stream text length — height growth is observed.
   const contentEpoch = `${lastTailId ?? ''}:${renderCount}:${historySessionFile ?? ''}`
@@ -1286,18 +1315,25 @@ export function Timeline() {
       const el = scrollRef.current
       if (el && followLiveRef.current && !explicitViewJumpRef.current) scheduleTimelineScrollToBottom(el)
     })
-    // Grow to the steady window once the small first commit has painted; anchor the viewport so
+    // Grow to the steady window once the small first commit has painted AND the entry fade has
+    // settled (rows landing mid-fade re-layout and read as a second paint). Anchor the viewport so
     // rows added above do not move what the user is looking at.
+    const growDelay = entryFadeSettledRef.current ? 0 : windowGrowDelayMs + 16
+    let growTimer: number | null = null
     let growFrame = requestAnimationFrame(() => {
       growFrame = requestAnimationFrame(() => {
-        const el = scrollRef.current
-        if (el && !explicitViewJumpRef.current) pendingAnchorRef.current = captureViewportAnchor(el)
-        setWindowTurns((turns) => Math.max(turns, useUIStore.getState().timelineVisibleTurns), steadyRows)
+        growTimer = window.setTimeout(() => {
+          growTimer = null
+          const el = scrollRef.current
+          if (el && !explicitViewJumpRef.current) pendingAnchorRef.current = captureViewportAnchor(el)
+          setWindowTurns((turns) => Math.max(turns, useUIStore.getState().timelineVisibleTurns), steadyRows)
+        }, growDelay)
       })
     })
     return () => {
       cancelAnimationFrame(bottomFrame)
-      cancelAnimationFrame(growFrame)
+      if (growFrame != null) cancelAnimationFrame(growFrame)
+      if (growTimer != null) window.clearTimeout(growTimer)
     }
   }, [historySessionFile, followLiveRef, setWindowTurns, clearSettleGuard, armSessionEntryBottom, clearSessionEntryBottom])
 
@@ -1309,10 +1345,10 @@ export function Timeline() {
       clearPendingCompletion()
       clearSessionEntryBottom()
     }
-    // Initial session entry pins to the bottom (followLive=true) and may dispatch a scroll
-    // event while scrollTop is still 0; do not auto-fetch older history then. "更早" must stay
-    // collapsed until the user clicks it or explicitly scrolls upward.
-    if (followLiveRef.current) return
+    // Only a real user scroll may reach the top edge; the initial programmatic bottom pin
+    // also fires a scroll event and must never load older history. "更早" stays collapsed
+    // until the user clicks it or explicitly scrolls upward.
+    if (followLiveRef.current && el.scrollTop > TIMELINE_LOAD_OLDER_SCROLL_TOP_PX) return
     const storeState = useUIStore.getState()
     const canFetch = !!storeState.historySessionFile && storeState.historyLoadedCount < storeState.historyTotalCount
 
@@ -1447,13 +1483,6 @@ export function Timeline() {
     )
   }
 
-  // (refs declared at the top of Timeline to keep hook order stable across empty-state returns)
-  if (historySessionFile !== prevAnimSessionRef.current) {
-    const promotedFromDraft = prevAnimSessionRef.current === null && historySessionFile != null
-    if (!promotedFromDraft) animSessionRef.current = historySessionFile ?? 'none'
-    prevAnimSessionRef.current = historySessionFile
-  }
-  const contentAnimateKey = `session-${animSessionRef.current}:${items.length > 0 ? 'content' : 'empty'}`
   const hiddenInMemory = Math.max(0, segments.history.length - renderCount)
   const hiddenOnServer = Math.max(0, historyTotalCount - historyLoadedCount)
   const hiddenCount = hiddenOnServer + hiddenInMemory
@@ -1593,11 +1622,16 @@ export function Timeline() {
       <div
         ref={contentRef}
         data-pi-slot="timeline-column"
-        key={contentAnimateKey}
+        // No React key: remounting the transcript on session switch dropped scroll anchors,
+        // text selection and lazy-image state. `timeline-content-fade-in` is re-applied for one
+        // frame after a real session switch (see the `entryFade` effect) so the CSS animation replays.
         className={cn(
           'chat-content-column py-4',
-          animSessionRef.current !== 'none' && items.length > 0 && 'timeline-content-fade-in',
+          entryFade.armed && historySessionFile != null && 'timeline-content-fade-in',
         )}
+        // Un-armed (the single frame after a real switch): hold the new rows invisible so they are
+        // never painted opaque before the fade restarts on the next frame.
+        style={entryFade.armed || historySessionFile == null ? undefined : { opacity: 0 }}
       >
       {(hiddenCount > 0 || historyLoading || fetchingOlder) && (
         <button

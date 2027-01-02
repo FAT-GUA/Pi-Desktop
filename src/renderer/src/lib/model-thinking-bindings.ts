@@ -35,10 +35,6 @@ export function loadModelThinkingBindings(force = false): Promise<Record<string,
   return inflight
 }
 
-export function peekModelThinkingBindings(): Record<string, string> {
-  return cache ?? {}
-}
-
 export function boundThinkingLevelFor(modelKey: string | null | undefined): string | undefined {
   if (!modelKey) return undefined
   return cache?.[modelKey]

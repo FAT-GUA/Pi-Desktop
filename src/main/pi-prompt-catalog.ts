@@ -19,9 +19,6 @@ export type PromptCatalogItem = {
   inSystemContext?: boolean
 }
 
-export function getActivePiAgentDir(): string {
-  return resolveActiveAgentDir()
-}
 export function getGlobalSystemMd(): string {
   return join(resolveActiveAgentDir(), 'SYSTEM.md')
 }

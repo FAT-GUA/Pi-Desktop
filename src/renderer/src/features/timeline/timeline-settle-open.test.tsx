@@ -170,9 +170,9 @@ describe('Timeline first-open animation plays once', () => {
     expect(keyframes).toContain('opacity: 0')
     expect(keyframes).toContain('opacity: 1')
     expect(keyframes).not.toMatch(/transform|translate/)
-    expect(TIMELINE_CONTENT_ENTER_MS).toBe(80)
+    expect(TIMELINE_CONTENT_ENTER_MS).toBe(160)
     expect(globalsCss).toMatch(
-      new RegExp(`\\.timeline-content-fade-in\\s*\\{\\s*animation:\\s*timeline-content-fade-in ${TIMELINE_CONTENT_ENTER_MS}ms ease-out both;`),
+      new RegExp(`\\.timeline-content-fade-in\\s*\\{\\s*animation:\\s*timeline-content-fade-in ${TIMELINE_CONTENT_ENTER_MS}ms linear both;`),
     )
     expect(globalsCss).toMatch(
       /@media \(prefers-reduced-motion: reduce\) \{\s*\.timeline-content-fade-in \{ animation: none; \}/,
@@ -283,15 +283,17 @@ describe('Timeline first-open animation plays once', () => {
     const nodeA = column()
     expect(nodeA).not.toBeNull()
     expect(nodeA?.classList.contains(FADE_CLASS)).toBe(true)
-
-    // B has cached rows and no loader; switching sessions remounts the column with its fade class.
+    // B has cached rows and no loader; the same column node gets the fade class re-applied.
     act(() => {
       useUIStore.setState(sessionState('/tmp/proj/b.jsonl', rows('b', 20), { historyLoading: true }))
     })
     const nodeB = column()
     expect(container.querySelector(LOADER_SELECTOR)).toBeNull()
     expect(nodeB).not.toBeNull()
-    expect(nodeB).not.toBe(nodeA)
+    // The column DOM node is reused across sessions; the fade replays on the same node.
+    expect(nodeB).toBe(nodeA)
+    // The class is dropped for one frame after the switch, then re-applied (no remount).
+    await flushFrames(2)
     expect(nodeB?.classList.contains(FADE_CLASS)).toBe(true)
 
     act(() => {
@@ -330,7 +332,7 @@ describe('Timeline first-open animation plays once', () => {
     expect(node?.classList.contains(FADE_CLASS)).toBe(true)
   })
 
-  it('cached hit on first render has the fade class immediately, remounts per session switch, and does not fade without a session file', async () => {
+  it('cached hit on first render has the fade class immediately, replays per session switch, and does not fade without a session file', async () => {
     useUIStore.setState(sessionState('/tmp/proj/a.jsonl', rows('a', 20)))
     const { container } = render(<Timeline />)
     const column = () => container.querySelector<HTMLElement>(COLUMN_SELECTOR)
@@ -353,25 +355,29 @@ describe('Timeline first-open animation plays once', () => {
     })
     const nodeB = column()
     expect(nodeB).not.toBeNull()
-    expect(nodeB).not.toBe(nodeA)
+    // Same DOM node; the fade replays through the changed animation key attribute.
+    expect(nodeB).toBe(nodeA)
+    // The class is dropped for one frame after the switch, then re-applied (no remount).
+    await flushFrames(2)
     expect(nodeB?.classList.contains(FADE_CLASS)).toBe(true)
 
-    // Switch back to cached A: re-entering mounts a fresh node with the fade class.
+    // Switch back to cached A: the animation key changes again and replays the fade.
     act(() => {
       useUIStore.setState(sessionState('/tmp/proj/a.jsonl', rows('a', 24)))
     })
     const nodeA2 = column()
     expect(nodeA2).not.toBeNull()
-    expect(nodeA2).not.toBe(nodeB)
+    expect(nodeA2).toBe(nodeB)
+    await flushFrames(2)
     expect(nodeA2?.classList.contains(FADE_CLASS)).toBe(true)
 
-    // No session file: content renders without the entry fade.
+    // No session file: same node, entry fade class removed.
     act(() => {
       useUIStore.setState(sessionState(null, rows('d', 5)))
     })
     const nodeDraft = column()
     expect(nodeDraft).not.toBeNull()
-    expect(nodeDraft).not.toBe(nodeA2)
+    expect(nodeDraft).toBe(nodeA2)
     expect(nodeDraft?.classList.contains(FADE_CLASS)).toBe(false)
   })
 })

@@ -32,14 +32,6 @@ export function setAddedProviderModels(map: Record<string, string[]>): Record<st
   return out
 }
 
-export function isProviderDisabled(provider: string): boolean {
-  return !!provider && getDisabledProviders().includes(provider)
-}
-
-export function isModelDisabled(provider: string, modelId: string): boolean {
-  return !!provider && !!modelId && getDisabledModels().includes(modelVisibilityKey(provider, modelId))
-}
-
 export function getRemovedProviderModels(): Record<string, string[]> {
   const raw = configStore.get('removedProviderModels')
   if (!raw || typeof raw !== 'object') return {}

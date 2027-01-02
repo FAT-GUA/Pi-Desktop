@@ -110,26 +110,10 @@ export function getAllAvailableRightPanelIdsFromStore(): string[] {
   return ordered
 }
 
-export function getEnabledRightPanelIdsFromStore(): string[] {
-  const ui = useUIStore.getState()
-  const baseOrder = getAllAvailableRightPanelIdsFromStore()
-  return baseOrder.filter((id) => ui.rightPanelPrefs[id])
-}
-
 export function getOpenRightPanelIdsFromStore(): string[] {
   const dock = useRightDockStore.getState()
   const availableIds = getAllAvailableRightPanelIdsFromStore()
   return resolveOpenTabIds(availableIds, dock.openTabIds)
-}
-
-export function isPanelVisibleInRightDock(panelId: string): boolean {
-  const ui = useUIStore.getState()
-  const dock = useRightDockStore.getState()
-  if (dock.launchpadOpen) return false
-  const openIds = getOpenRightPanelIdsFromStore()
-  if (openIds.length === 0) return false
-  const { topActive, bottomActive } = resolveVisibleDockPanels(openIds, ui.activePanel, dock)
-  return topActive === panelId || bottomActive === panelId
 }
 
 /**

@@ -1,5 +1,5 @@
 import { unquoteGitPath } from '../../packages/shared/git-path'
-import { execFile, execFileSync } from 'child_process'
+import { execFile } from 'child_process'
 import { existsSync } from 'fs'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'path'
@@ -32,36 +32,6 @@ export function resolveGitPathArg(cwd: string, targetPath: string): string {
   return windowsPathToWsl(distro, targetPath) || targetPath
 }
 
-function gitExecSync(
-  cwd: string,
-  args: string[],
-  opts: { timeout?: number; maxBuffer?: number; input?: string } = {},
-): { status: number; stdout: string; stderr: string } {
-  const distro = activeWslDistro(cwd)
-  if (distro) {
-    const r = runGitInWsl(distro, cwd, args, { timeout: opts.timeout, input: opts.input })
-    return { status: r.status ?? -1, stdout: r.stdout, stderr: r.stderr }
-  }
-  try {
-    const stdout = execFileSync('git', args, {
-      cwd,
-      encoding: 'utf-8',
-      timeout: opts.timeout ?? 8000,
-      maxBuffer: opts.maxBuffer ?? 4 * 1024 * 1024,
-      input: opts.input,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    })
-    return { status: 0, stdout: stdout ?? '', stderr: '' }
-  } catch (e: unknown) {
-    const err = e as { status?: number; stdout?: { toString(): string }; stderr?: { toString(): string } }
-    return {
-      status: typeof err.status === 'number' ? err.status : -1,
-      stdout: err.stdout?.toString() ?? '',
-      stderr: err.stderr?.toString() ?? '',
-    }
-  }
-}
-
 function isNotGitRepo(stderr: string, message: string): boolean {
   const s = `${message}\n${stderr}`.toLowerCase()
   return (
@@ -76,26 +46,6 @@ export function isGitRepository(cwd: string): boolean {
   if (!cwd) return false
   if (isSshWindowsPath(cwd)) return true
   return existsSync(join(cwd, '.git'))
-}
-
-export function runGit(
-  cwd: string,
-  args: string[],
-  options?: { timeout?: number; maxBuffer?: number; input?: string },
-): { ok: true; stdout: string } | { ok: false; notRepo: boolean; message: string } {
-  if (!isGitRepository(cwd)) {
-    return { ok: false, notRepo: true, message: mainLabel(getMainUiLanguage(), 'git.notRepo') }
-  }
-  const r = gitExecSync(cwd, args, options)
-  if (r.status !== 0) {
-    const message = (r.stderr || r.stdout || '').trim() || mainLabel(getMainUiLanguage(), 'git.commandFailed')
-    if (isNotGitRepo(r.stderr, message)) {
-      return { ok: false, notRepo: true, message: mainLabel(getMainUiLanguage(), 'git.notRepo') }
-    }
-    const short = r.stderr.split('\n').find((l: string) => l.trim()) || message.split('\n')[0] || mainLabel(getMainUiLanguage(), 'git.commandFailed')
-    return { ok: false, notRepo: false, message: short.slice(0, 500) }
-  }
-  return { ok: true, stdout: r.stdout ?? '' }
 }
 
 /** Raw git run (WSL-aware) with full stdout / stderr; callers interpret the status. */

@@ -146,12 +146,6 @@ const RelativePathText = memo(function RelativePathText({ text, baseDirectory, c
   return <>{parts}</>
 })
 
-export function enrichPlainTextWithPaths(text: string): ReactNode {
-  const probe = new RegExp(PROSE_ABSOLUTE_PATH_RE.source, PROSE_ABSOLUTE_PATH_RE.flags)
-  if (!probe.test(text) && collectRelativeMatches(text).length === 0) return text
-  return <MarkdownPathText text={text} />
-}
-
 // ── Mentioned directory extraction ──────────────────────────────────────────
 // A message may name an output directory (e.g. `交付目录 \`/tmp/work/形象照/微侧身/\``)
 // and later only refer to a bare file name (e.g. `形象照_微侧身_主推.jpg`). Resolving that

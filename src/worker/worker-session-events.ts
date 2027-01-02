@@ -455,7 +455,7 @@ export function handleSessionEvent(event: AgentSessionEvent, deps: SessionEventD
             type: 'file',
             source: event.toolName === 'insert' ? 'edit' : event.toolName,
             path: filePath,
-            changeType: event.toolName === 'write' ? 'added' : 'modified',
+            changeType: event.toolName === 'write' ? 'created' : 'modified',
           } as AppEvent)
         }
       } else if (event.toolName === 'codemode') {
@@ -476,7 +476,7 @@ export function handleSessionEvent(event: AgentSessionEvent, deps: SessionEventD
               type: 'file',
               source: call.name === 'insert' ? 'edit' : call.name,
               path: filePath,
-              changeType: call.name === 'write' ? 'added' : 'modified',
+              changeType: call.name === 'write' ? 'created' : 'modified',
             } as AppEvent)
           }
         }

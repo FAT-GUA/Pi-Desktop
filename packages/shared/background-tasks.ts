@@ -96,15 +96,6 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
-export function isBackgroundTerminalToolName(
-  name: string | undefined,
-  specs?: readonly BackgroundJobsProtocolSpec[],
-): boolean {
-  if (!name) return false
-  const active = specs && specs.length > 0 ? specs : [DEFAULT_BACKGROUND_JOBS_SPEC]
-  return active.some((spec) => spec.tools.includes(name))
-}
-
 function parseTimestampMs(raw: unknown): number {
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw
   if (raw instanceof Date) {

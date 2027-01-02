@@ -27,6 +27,8 @@ const SLICE_TTL_MS = 120_000
 const INITIAL_TAIL = 80
 const PAGE = 80
 const inflightOlderPrefetches = new Map<string, Promise<GetMessagesResult>>()
+/** Bumped on invalidation so an in-flight page cannot refill the cache with pre-rewind data. */
+const cacheGenerations = new Map<string, number>()
 
 function activeWorkspace(): string | undefined {
   return useUIStore.getState().currentWorkspace || undefined
@@ -37,8 +39,16 @@ function sessionCacheKey(sessionFile: string): string {
   return normalizeSessionFileKey(sessionFile) || sessionFile
 }
 
-function cacheKey(sessionFile: string, offset: number, limit: number) {
-  return `${sessionCacheKey(sessionFile)}|${offset}|${limit}`
+function cacheKey(sessionFile: string, offset: number, limit: number, leafId?: string | null) {
+  const leafSuffix = leafId === undefined ? '' : `|leaf:${leafId ?? 'null'}`
+  return `${sessionCacheKey(sessionFile)}|${offset}|${limit}${leafSuffix}`
+}
+
+/** Drop pages that outlived the TTL so a long-lived renderer never grows the cache unbounded. */
+function sweepExpiredHistoryCache(now = Date.now()): void {
+  for (const [key, entry] of sliceCache) {
+    if (now - entry.at >= SLICE_TTL_MS) sliceCache.delete(key)
+  }
 }
 
 export async function fetchSessionHistoryTail(
@@ -46,13 +56,11 @@ export async function fetchSessionHistoryTail(
   limit = INITIAL_TAIL,
   opts?: { bypassCache?: boolean; leafId?: string | null },
 ): Promise<GetMessagesResult> {
-  const leafSuffix = opts?.leafId === undefined ? '' : `|leaf:${opts.leafId ?? 'null'}`
-  const key = cacheKey(sessionFile, 0, limit) + leafSuffix
+  sweepExpiredHistoryCache()
+  const key = cacheKey(sessionFile, 0, limit, opts?.leafId)
   if (!opts?.bypassCache) {
     const hit = sliceCache.get(key)
-    if (hit && Date.now() - hit.at < SLICE_TTL_MS) {
-      return hit.page
-    }
+    if (hit) return hit.page
   }
   const res = await ipcClient.invoke('session.getMessages', {
     sessionFile,
@@ -88,8 +96,12 @@ export async function fetchSessionHistoryTail(
 /** Drop every cached history page for one session (used when it becomes archived). */
 export function invalidateSessionHistoryCache(sessionFile: string): void {
   const prefix = `${sessionCacheKey(sessionFile)}|`
+  cacheGenerations.set(sessionCacheKey(sessionFile), (cacheGenerations.get(sessionCacheKey(sessionFile)) ?? 0) + 1)
   for (const key of [...sliceCache.keys()]) {
     if (key.startsWith(prefix)) sliceCache.delete(key)
+  }
+  for (const key of [...inflightOlderPrefetches.keys()]) {
+    if (key.startsWith(prefix)) inflightOlderPrefetches.delete(key)
   }
 }
 
@@ -98,13 +110,15 @@ export async function fetchSessionHistoryOlder(
   offset: number,
   limit = PAGE,
 ): Promise<GetMessagesResult> {
+  sweepExpiredHistoryCache()
   const key = cacheKey(sessionFile, offset, limit)
   const hit = sliceCache.get(key)
-  if (hit && Date.now() - hit.at < SLICE_TTL_MS) {
+  if (hit) {
     return hit.page
   }
   const existing = inflightOlderPrefetches.get(key)
   if (existing) return existing
+  const generation = cacheGenerations.get(sessionCacheKey(sessionFile)) ?? 0
   const req = ipcClient
     .invoke('session.getMessages', {
       sessionFile,
@@ -113,6 +127,10 @@ export async function fetchSessionHistoryOlder(
       limit,
     })
     .then((res) => {
+      if (generation !== (cacheGenerations.get(sessionCacheKey(sessionFile)) ?? 0)) {
+        // The branch changed while this request was in flight; return it without caching.
+        return { items: res?.items || [], sourceCount: res?.sourceCount, totalCount: res?.totalCount, sessionMeta: res?.sessionMeta } as GetMessagesResult
+      }
       const items = res?.items || []
       const sourceCount =
         typeof (res as { sourceCount?: number })?.sourceCount === 'number'
@@ -137,10 +155,9 @@ export function prefetchSessionHistoryOlder(
   offset: number,
   limit = PAGE,
 ): void {
+  sweepExpiredHistoryCache()
   const key = cacheKey(sessionFile, offset, limit)
-  const hit = sliceCache.get(key)
-  if (hit && Date.now() - hit.at < SLICE_TTL_MS) return
-  if (inflightOlderPrefetches.has(key)) return
+  if (sliceCache.has(key) || inflightOlderPrefetches.has(key)) return
   void fetchSessionHistoryOlder(sessionFile, offset, limit).catch(() => {})
 }
 
@@ -148,8 +165,11 @@ export function clearSessionHistoryCache(sessionFile?: string): void {
   clearTimelineHistoryPageCache(sessionFile)
   if (!sessionFile) {
     sliceCache.clear()
+    inflightOlderPrefetches.clear()
+    for (const key of [...cacheGenerations.keys()]) cacheGenerations.set(key, (cacheGenerations.get(key) ?? 0) + 1)
     return
   }
+  cacheGenerations.set(sessionCacheKey(sessionFile), (cacheGenerations.get(sessionCacheKey(sessionFile)) ?? 0) + 1)
   const prefix = sessionCacheKey(sessionFile) + '|'
   for (const k of sliceCache.keys()) {
     if (k.startsWith(prefix)) sliceCache.delete(k)

@@ -293,6 +293,10 @@ describe('Timeline opens old sessions at the bottom', () => {
       act(() => {
         useUIStore.setState(sessionState('/tmp/proj/a.jsonl', rows('a', 80)))
       })
+      // Window growth is gated on the entry fade settling (~216ms) before the pane has height.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 360))
+      })
       await flushFrames()
       expectAtBottom(pane, layout)
     } finally {

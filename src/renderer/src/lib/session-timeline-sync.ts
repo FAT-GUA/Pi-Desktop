@@ -21,6 +21,16 @@ export type HistoryPage = {
 const OLDER_PAGE_TTL_MS = 90_000
 const olderPageCache = new Map<string, { page: HistoryPage; at: number }>()
 const inflightOlderPages = new Map<string, Promise<HistoryPage>>()
+/** Bumped whenever a session's pages are invalidated so in-flight requests cannot refill stale data. */
+const cacheGenerations = new Map<string, number>()
+
+function cacheGenerationKey(sessionFile: string): string {
+  return normalizeSessionFileKey(sessionFile) || sessionFile
+}
+
+function currentGeneration(sessionFile: string): number {
+  return cacheGenerations.get(cacheGenerationKey(sessionFile)) ?? 0
+}
 
 function olderPageKey(sessionFile: string, offset: number, limit: number): string {
   const norm = normalizeSessionFileKey(sessionFile) || sessionFile
@@ -30,11 +40,18 @@ function olderPageKey(sessionFile: string, offset: number, limit: number): strin
 export function clearTimelineHistoryPageCache(sessionFile?: string): void {
   if (!sessionFile) {
     olderPageCache.clear()
+    inflightOlderPages.clear()
+    for (const key of [...cacheGenerations.keys()]) cacheGenerations.set(key, currentGeneration(key) + 1)
     return
   }
-  const prefix = `${normalizeSessionFileKey(sessionFile) || sessionFile}|`
+  const genKey = cacheGenerationKey(sessionFile)
+  cacheGenerations.set(genKey, currentGeneration(sessionFile) + 1)
+  const prefix = `${genKey}|`
   for (const k of olderPageCache.keys()) {
     if (k.startsWith(prefix)) olderPageCache.delete(k)
+  }
+  for (const k of inflightOlderPages.keys()) {
+    if (k.startsWith(prefix)) inflightOlderPages.delete(k)
   }
 }
 
@@ -51,9 +68,13 @@ export async function fetchTimelineHistoryPage(
     }
     const existing = inflightOlderPages.get(key)
     if (existing) return existing
+    const generation = currentGeneration(sessionFile)
     const req = fetchPage(sessionFile, offset, limit)
       .then((page) => {
-        if (!page.error && page.items.length > 0) {
+        // Rewind/fork/edit bumped the generation while this request was in flight: the page
+        // belongs to a previous branch and must not be cached for the new leaf.
+        const stale = generation !== currentGeneration(sessionFile)
+        if (!stale && !page.error && page.items.length > 0) {
           // A page can contain large tool results. TTL alone never evicts unvisited sessions.
           olderPageCache.delete(key)
           if (olderPageCache.size >= 12) {

@@ -4,6 +4,7 @@ import {
   isAbortQueueIgnoreActive,
   isAbortUiHoldActive,
 } from '@renderer/lib/abort-ui-hold'
+import { sessionFilesEqual } from '@renderer/lib/session-file-key'
 import { isViewingWorkerBoundSession } from '@renderer/lib/session-worker-sync'
 import { alertTrace } from '@renderer/lib/alert-trace'
 import type { RunEvent, StoreApi } from '@renderer/stores/apply-app-event-types'
@@ -53,7 +54,7 @@ function settleDanglingToolRows(api: StoreApi): void {
 function markViewIdle(state: ReturnType<StoreApi['get']>): void {
   const viewFile = state.historySessionFile
   const liveSnap = state.workerLiveSnapshot
-  if (!liveSnap.sessionFile || !viewFile || liveSnap.sessionFile === viewFile) {
+  if (!liveSnap.sessionFile || !viewFile || sessionFilesEqual(liveSnap.sessionFile, viewFile)) {
     state.setWorkerLiveSnapshot({
       sessionId: state.currentSessionId ?? liveSnap.sessionId,
       sessionFile: viewFile ?? liveSnap.sessionFile,
@@ -191,7 +192,7 @@ export function handleRun(event: RunEvent, api: StoreApi): boolean {
     })
     const viewFile = state.historySessionFile
     const liveSnap = state.workerLiveSnapshot
-    if (!liveSnap.sessionFile || !viewFile || liveSnap.sessionFile === viewFile) {
+    if (!liveSnap.sessionFile || !viewFile || sessionFilesEqual(liveSnap.sessionFile, viewFile)) {
       state.setWorkerLiveSnapshot({
         sessionId: state.currentSessionId ?? liveSnap.sessionId,
         sessionFile: viewFile ?? liveSnap.sessionFile,

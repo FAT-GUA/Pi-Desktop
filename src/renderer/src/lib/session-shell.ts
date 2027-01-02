@@ -171,35 +171,6 @@ export function getSessionView(sessionFile: string | null | undefined): SessionV
   }
 }
 
-/** Write into one session's state through the view read model's field names. */
-export function patchSessionView(
-  sessionFile: string,
-  patch: Partial<Omit<SessionView, 'sessionKey'>>,
-): void {
-  const key = sessionKeyFromFile(sessionFile)
-  if (!key) return
-  const { items, historyTotal, historyLoaded, runUI, phase, lastFocusedAt, sessionId, sessionMeta, ...rest } = patch
-  const state: Partial<SessionState> = { ...rest }
-  if (items) state.timelineItems = items
-  if (historyTotal != null) state.historyTotalCount = historyTotal
-  if (historyLoaded != null) state.historyLoadedCount = historyLoaded
-  if (runUI) {
-    const runState = entryOf(key)?.runState
-    if (runState && runState.status !== runUI) state.runState = { ...runState, status: runUI }
-  }
-  if (Object.keys(state).length > 0) patchSessionState(key, state)
-  if (phase || lastFocusedAt != null || sessionId !== undefined || sessionMeta) {
-    const m = meta.get(key) ?? { sessionId: null, phase: 'empty', lastFocusedAt: Date.now() }
-    meta.set(key, {
-      ...m,
-      ...(phase ? { phase } : {}),
-      ...(lastFocusedAt != null ? { lastFocusedAt } : {}),
-      ...(sessionId !== undefined ? { sessionId } : {}),
-      ...(sessionMeta ? { sessionMeta } : {}),
-    })
-  }
-}
-
 export function listSessionViewKeys(): string[] {
   const states = useUIStore.getState().sessionStates
   return Object.keys(states).filter((key) => !key.startsWith('draft:') && states[key].timelineItems.length > 0)

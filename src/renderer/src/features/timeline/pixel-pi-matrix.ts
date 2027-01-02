@@ -30,7 +30,3 @@ export function buildPixelPiCells(): PixelCell[] {
   }
   return cells
 }
-
-export function pixelPiAssembleMs(cellCountOn: number): number {
-  return cellCountOn * 26 + 380
-}

@@ -1,9 +1,14 @@
 import { ipcMain } from 'electron'
+import { getMainWindow } from '../../window'
 import { registerHandler } from '../registry'
 import { configStore } from '../../config-store'
 import { terminalProfiles, terminals } from '../../terminal/terminal-service'
 
+let terminalHandlersRegistered = false
+
 export function registerTerminalHandlers(): void {
+  if (terminalHandlersRegistered) return
+  terminalHandlersRegistered = true
   registerHandler('ipc:terminal.profiles', async (req) => {
     const refresh = (req as { refresh?: boolean } | null)?.refresh === true
     return { profiles: terminalProfiles(refresh) }
@@ -33,8 +38,10 @@ export function registerTerminalHandlers(): void {
     return { ok: true }
   })
   // Keystrokes: fire-and-forget, no invoke round trip per key.
-  ipcMain.removeAllListeners('ipc:terminal-write')
-  ipcMain.on('ipc:terminal-write', (_e, payload: { id?: string; data?: string }) => {
+  ipcMain.on('ipc:terminal-write', (event, payload: { id?: string; data?: string }) => {
+    // Only the main window may inject keystrokes; data: notification hosts and future webviews must not.
+    const mainWindow = getMainWindow()
+    if (!mainWindow || event.sender !== mainWindow.webContents) return
     if (typeof payload?.id === 'string' && typeof payload.data === 'string') terminals().write(payload.id, payload.data)
   })
 }

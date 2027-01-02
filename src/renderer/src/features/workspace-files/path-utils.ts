@@ -58,11 +58,3 @@ export function resolveFsPathAgainstRoot(path: string, root: string): string | n
   if (!normalizedRoot) return null
   return normalizeFsPath(normalizedRoot.replace(/\/+$/, '') + '/' + raw)
 }
-
-export function dirnameFsPath(path: string): string {
-  const normalized = normalizeFsPath(path)
-  const idx = normalized.lastIndexOf('/')
-  if (idx < 0) return ''
-  if (idx === 0) return '/'
-  return normalized.slice(0, idx)
-}

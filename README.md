@@ -62,7 +62,7 @@
 
 ## 平台与下载
 
-当前版本 **0.1.11**。所有发布产物均以本仓库 [GitHub Releases](https://github.com/FAT-GUA/Pi-Desktop/releases) 为准，不提供其他下载渠道。
+当前版本 **0.1.12**。所有发布产物均以本仓库 [GitHub Releases](https://github.com/FAT-GUA/Pi-Desktop/releases) 为准，不提供其他下载渠道。
 
 | 平台 | 状态 |
 | --- | --- |

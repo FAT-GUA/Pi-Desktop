@@ -383,11 +383,15 @@ export function Composer() {
     if (!historySessionFile) return
     let cancelled = false
     let tick: number | null = null
+    let inFlight = false
     const pull = () => {
       if (typeof document !== 'undefined' && document.hidden) return
+      // Never overlap slow IPC polls: a lagging worker would otherwise queue requests.
+      if (inFlight) return
       const s = useUIStore.getState()
       // Drop stale polls after user switched sessions
       if (s.historySessionFile !== historySessionFile) return
+      inFlight = true
       void fetchWorkerLiveSnapshot(s.currentWorkspace, historySessionFile)
         .then((snap) => {
           if (cancelled) return
@@ -396,6 +400,9 @@ export function Composer() {
           applyLiveSnapshotToView(historySessionFile, snap, now)
         })
         .catch(() => {})
+        .finally(() => {
+          inFlight = false
+        })
     }
     const shouldPoll = () => {
       if (typeof document !== 'undefined' && document.hidden) return false
@@ -422,7 +429,7 @@ export function Composer() {
       if (tick != null) window.clearInterval(tick)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [currentSessionId, historySessionFile])
+  }, [historySessionFile])
 
   useEffect(() => {
     if (!canCompose) return

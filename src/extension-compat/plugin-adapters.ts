@@ -70,13 +70,3 @@ export function buildPluginAdapters(extensions: ExtensionProbeResult[], cwd?: st
       }
     })
 }
-
-/** v2-only adapters not matched by any probed plugin (e.g. installed but undetected). */
-export function orphanV2Adapters(probed: ExtensionProbeResult[], cwd?: string): AdapterJson[] {
-  const catalog = loadAdapterCatalog(cwd).adapters
-  const probedNames = new Set(probed.flatMap((p) => [p.name, p.packageName].filter(Boolean) as string[]))
-  return catalog.filter(
-    (a) => a.tier !== 'none' && !(a.match?.names || []).some((n) =>
-      [...probedNames].some((p) => adapterIdentity(p) === adapterIdentity(n))),
-  )
-}

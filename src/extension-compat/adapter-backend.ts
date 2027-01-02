@@ -169,10 +169,6 @@ export async function readAdapterConfig(adapterId: string, workspaceId: string):
   return renderView(await context(adapterId, workspaceId))
 }
 
-export async function readRawView(adapterId: string, workspaceId = ''): Promise<Record<string, unknown>> {
-  return rawView(await context(adapterId, workspaceId))
-}
-
 function checkedPatch(cfg: AdapterConfig, patch: Record<string, unknown>): Record<string, unknown> {
   const fields = new Map<string, ConfigField>((cfg.sections ?? []).flatMap((section) => section.fields ?? []).map((field) => [field.key, field]))
   const output: Record<string, unknown> = {}

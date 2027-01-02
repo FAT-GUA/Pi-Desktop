@@ -9,11 +9,6 @@ import { getSessionNavigationToken, isSessionNavigationCurrent } from '@renderer
 import { sessionFilesEqual } from '@renderer/lib/session-file-key'
 import { reportVisibleSession } from '@renderer/lib/visible-session-report'
 
-/** 侧栏「新会话」：仅占位，不碰 Worker */
-export function enterNewSessionPlaceholder(): void {
-  enterBlankSession('pending-project')
-}
-
 /** 首条消息：创建真实 session，立即回调 sessionFile，配置完成后返回发送目标。 */
 export async function materializePendingNewSession(
   workspaceId: string,

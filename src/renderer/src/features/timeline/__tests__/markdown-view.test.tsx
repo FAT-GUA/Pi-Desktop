@@ -90,3 +90,15 @@ describe('MarkdownView streaming stability', () => {
     expect(firstParagraphAtSettled).toBe(firstParagraphAtShort)
   })
 })
+
+describe('MarkdownView streaming block identity', () => {
+  it('keeps a settled table mounted while the trailing blocks are re-split', () => {
+    const table = '| a | b |\n| - | - |\n| 1 | 2 |'
+    const { container, rerender } = render(<MarkdownView streaming>{`${table}\n\n2. two`}</MarkdownView>)
+    const tableAtShort = container.querySelector('[data-pi-slot="timeline-table"]')
+    expect(tableAtShort).not.toBeNull()
+
+    rerender(<MarkdownView streaming>{`${table}\n\n2. two\n3. three`}</MarkdownView>)
+    expect(container.querySelector('[data-pi-slot="timeline-table"]')).toBe(tableAtShort)
+  })
+})

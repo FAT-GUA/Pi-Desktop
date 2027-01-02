@@ -16,10 +16,25 @@ function cacheResult(key: string, result: MermaidResult): void {
   if (resultCache.size > MAX_CACHE) resultCache.delete(resultCache.keys().next().value!)
 }
 
+// One shared observer for every Mermaid block: theme switches only change <html class>,
+// so `style` (UI zoom, custom CSS) is deliberately not observed.
+const darkListeners = new Set<() => void>()
+let darkObserver: MutationObserver | null = null
 function subscribeDark(onChange: () => void): () => void {
-  const observer = new MutationObserver(onChange)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
-  return () => observer.disconnect()
+  darkListeners.add(onChange)
+  if (!darkObserver && typeof MutationObserver !== 'undefined') {
+    darkObserver = new MutationObserver(() => {
+      for (const listener of darkListeners) listener()
+    })
+    darkObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  }
+  return () => {
+    darkListeners.delete(onChange)
+    if (darkListeners.size === 0 && darkObserver) {
+      darkObserver.disconnect()
+      darkObserver = null
+    }
+  }
 }
 
 const readDark = () => document.documentElement.classList.contains('dark')

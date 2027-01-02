@@ -25,12 +25,3 @@ export function isWslRuntimeActive(): boolean {
   const { mode, distro } = getAgentRuntimeConfig()
   return mode === 'wsl' && distro !== null
 }
-
-export function isSshRuntimeActive(): boolean {
-  const { mode, distro } = getAgentRuntimeConfig()
-  return mode === 'wsl' && isSshDistro(distro)
-}
-
-export function setAgentRuntimeMode(mode: 'host' | 'wsl', distro: string | null): void {
-  configStore.set('agentRuntime', { mode, distro })
-}

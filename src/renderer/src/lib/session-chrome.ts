@@ -167,22 +167,6 @@ export function selectSessionChrome(input: SessionChromeInput): SessionChromeVie
   }
 }
 
-/** Thin store → chrome adapter for pure tests (not for useUIStore selectors). */
-export function selectSessionChromeFromUiState(state: {
-  historySessionFile: string | null
-  workerLiveSnapshot: WorkerLiveSnapshot
-  runState: SessionChromeInput['runState']
-  streamingAssistantId: string | null
-  optimisticPendingUserText: string | null
-  sessionRuntimeRunning?: Record<string, boolean> | null
-  agentTurnBootstrapping?: boolean
-  extensionDialogOpen?: boolean
-  compacting?: boolean
-  retrying?: boolean
-}): SessionChromeView {
-  return selectSessionChrome(state)
-}
-
 /**
  * React hook: subscribe to primitive store fields, memoize chrome view.
  * Never pass selectSessionChrome directly into useUIStore — it returns a new object every time

@@ -116,14 +116,3 @@ export function reconcileAllStaleInteractiveToolRows(): void {
     }
   })
 }
-
-export function findRunningInteractiveToolRow(toolName: string): string | undefined {
-  const items = useUIStore.getState().timelineItems
-  for (let i = items.length - 1; i >= 0; i--) {
-    const it = items[i]
-    if (it.type !== 'tool-call') continue
-    if (it.toolName !== toolName) continue
-    if (it.toolPhase === 'start' || it.toolPhase === 'update') return it.id
-  }
-  return undefined
-}

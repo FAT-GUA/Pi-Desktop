@@ -52,13 +52,3 @@ export function FencedMathBlock({ code, className }: { code: string; className?:
     />
   )
 }
-
-export function InlineMathSpan({ code, className }: { code: string; className?: string }) {
-  const { html, error } = useMemo(() => renderKatexHtml(code, false), [code])
-  return (
-    <span
-      className={cn('math-inline-shell', error && 'math-render-error', className)}
-      dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }}
-    />
-  )
-}

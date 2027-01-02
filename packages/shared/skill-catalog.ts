@@ -60,7 +60,3 @@ export function filterSkillsByEnabledPaths<T extends { filePath?: string; path?:
 
 export const SKILL_ICON_KEYS = ['list', 'book-open', 'sparkles', 'terminal', 'wrench', 'boxes'] as const
 export type SkillIconKey = (typeof SKILL_ICON_KEYS)[number]
-
-export function isSkillIconKey(raw: unknown): raw is SkillIconKey {
-  return typeof raw === 'string' && (SKILL_ICON_KEYS as readonly string[]).includes(raw)
-}

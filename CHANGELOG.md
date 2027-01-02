@@ -4,6 +4,38 @@
 
 ## [Unreleased]
 
+## [0.1.12] — 2027-01-02
+
+### 修复
+
+- **历史分页缓存在 rewind/fork 后被在途请求回填**：为分页缓存引入按会话的 generation 计数，失效时递增；在途请求 resolve 后若 generation 已变化则丢弃，不再污染新分支的「加载更早」结果。
+- **流式 Markdown 分块状态错位**：`StreamingMarkdownBlocks` 改为已稳定块按内容、末尾两块按位置作 key，流式重切分时稳定块的 DOM 身份与本地状态不再被交换。
+- **`.animate-in` 无效**：基类只提供时长/缓动/填充，由 `fade-in`、`slide-in-from-bottom-1` 修饰类提供关键帧名称；删除无引用的 `slide-in-from-right`。
+- **终端写入 IPC 未校验发送方**：仅接受主窗口 webContents，并保证 handler 只注册一次。
+- **`file` 事件 `changeType` 前后不一致**：统一实时与磁盘路径为 `'created'` / `'modified'`。
+- **`handleRun` 文件路径比较**：idle/failed 分支改用 `sessionFilesEqual`。
+- **Mermaid 块各自挂 MutationObserver**：改为模块级单例，只观察 `class`。
+- **失败回调清掉新一轮运行标记**：存在更新的乐观轮次时不再把 runtime 置 idle。
+- **Composer 轮询依赖多余 `currentSessionId`**：仅依赖 `historySessionFile`。
+
+### 精简
+
+- 删除 60+ 个无引用 CSS 类与 5 个孤立 keyframes（含已删除 Review 面板样式），`globals.css` 减少约 590 行。
+- 删除主进程无调用方的同步 git 路径与 38 个无生产引用的导出。
+
+### English
+
+- **History page cache refilled by in-flight requests after rewind/fork**: add per-session generation counters; stale in-flight pages are no longer cached after invalidation.
+- **Streaming Markdown block state mismatch**: stable blocks keyed by content and the trailing two by position, so re-splitting cannot swap component instances/state.
+- **`.animate-in` had no keyframes name**: base class now only sets duration/easing/fill; `fade-in` / `slide-in-from-bottom-1` modifiers supply the animation name; removed unused `slide-in-from-right`.
+- **Terminal write IPC sender check**: only accept the main window webContents; handlers register once.
+- **`file` event `changeType` mismatch**: align live and disk paths to `'created'` / `'modified'`.
+- **`handleRun` file path comparison**: idle/failed branches use `sessionFilesEqual`.
+- **Per-Mermaid MutationObserver**: one module-level observer watching only `class`.
+- **Late failure callback clearing a newer optimistic turn**: skip the idle reset when a newer optimistic turn exists.
+- **Composer poll effect dependency**: only `historySessionFile`.
+- Removed 60+ unreferenced CSS classes, 5 orphan keyframes (including the deleted Review panel styles, ~590 lines), dead sync git paths, and 38 unused exports.
+
 ## [0.1.11] — 2026-12-31
 
 ### 修复

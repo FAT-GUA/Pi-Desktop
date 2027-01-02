@@ -24,11 +24,6 @@ export function formatModelChip(model: unknown): string {
   return key
 }
 
-export function formatModelFull(model: unknown): string {
-  const key = normalizeModelKey(model)
-  return key ?? i18n.t('composer:noModelSelected')
-}
-
 const THINKING_LABEL_KEYS: Record<string, string> = {
   off: 'composer:thinkingOff',
   minimal: 'composer:thinkingMinimal',

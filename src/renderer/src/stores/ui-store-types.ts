@@ -111,7 +111,7 @@ export interface TimelineItem {
 export interface FileChange {
   path: string
   source: string
-  changeType: string
+  changeType: 'created' | 'modified' | string
   turnId?: string
   runId?: string
 }

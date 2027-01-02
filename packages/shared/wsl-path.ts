@@ -143,22 +143,3 @@ export function normalizeWslWindowsPath(p: string | null | undefined): string {
   const body = parts.slice(2).join('/').replace(/\/+$/, '')
   return `//wsl.localhost/${distro}/${body}`
 }
-
-/**
- * Best-effort equality for WSL/UNC paths: normalizes slashes, distro case,
- * trailing slashes, and collapses repeated slashes before comparing.
- */
-export function wslWindowsPathsEqual(
-  a: string | null | undefined,
-  b: string | null | undefined,
-): boolean {
-  const norm = (v: string | null | undefined): string => {
-    if (!v) return ''
-    const d = wslWindowsPathDistro(v)
-    if (!d) return v.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/+$/, '')
-    const prefix = `//wsl.localhost/${d}/`
-    const rest = normalizeWslWindowsPath(v).slice(prefix.length)
-    return `${prefix}${rest.replace(/\/+/g, '/').replace(/\/+$/, '')}`
-  }
-  return norm(a) === norm(b)
-}

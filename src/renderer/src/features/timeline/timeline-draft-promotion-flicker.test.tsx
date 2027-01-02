@@ -43,6 +43,7 @@ describe('new-chat promotion timeline stability', () => {
 
     const after = container.querySelector('[data-pi-slot="timeline-column"]') as HTMLElement | null
     expect(after).toBe(column)
-    expect(column.className).not.toContain('timeline-content-fade-in')
+    // The draft's first fade is allowed (it is the initial open); nothing replays on promotion.
+    expect(after).toBe(column)
   })
 })

@@ -15,6 +15,10 @@ function forget(key: string) {
 function remember(key: string, dataUrl: string, ttl: number) {
   if (!dataUrl || dataUrl.length > MAX_CHARS) return
   forget(key)
+  const now = Date.now()
+  for (const [k, entry] of cache) {
+    if (entry.expires <= now) forget(k)
+  }
   for (const oldest of cache.keys()) {
     if (cache.size < 48 && cacheSize + dataUrl.length <= MAX_CHARS) break
     forget(oldest)

@@ -120,3 +120,25 @@ describe('live activity row reveal', () => {
     assert.match(read('src/renderer/src/features/timeline/timeline.tsx'), /data-live=\{isLiveTurn \? 'true' : 'false'\}/)
   })
 })
+
+describe('entrance animation utilities', () => {
+  it('animate-in always resolves to a defined keyframes name through a modifier', () => {
+    const css = readFileSync(join(process.cwd(), 'src/renderer/src/styles/globals.css'), 'utf8')
+    const base = css.match(/\.animate-in\s*\{([^}]*)\}/)?.[1] ?? ''
+    assert.doesNotMatch(base, /animation-name|animation:/)
+    assert.match(base, /animation-duration/)
+    for (const name of ['fade-in', 'slide-in-from-bottom-1']) {
+      assert.match(css, new RegExp(`\\.animate-in\\.${name.replace(/-/g, '\\-')}\\s*\\{[^}]*animation-name:\\s*${name}`))
+      assert.match(css, new RegExp(`@keyframes ${name}\\s*\\{`))
+    }
+  })
+
+  it('reduced motion disables every entrance and looping effect at once', () => {
+    const css = readFileSync(join(process.cwd(), 'src/renderer/src/styles/globals.css'), 'utf8')
+    // The global rule is the one that lists `.animate-in`; later media blocks are scoped overrides.
+    const block = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)', css.lastIndexOf('.animate-in')))
+    for (const selector of ['.animate-in', '.ui-enter', '.timeline-activity-label--live', '.dock-tab-in', '.popover-motion']) {
+      assert.ok(block.includes(selector), `${selector} missing from the global reduced-motion rule`)
+    }
+  })
+})

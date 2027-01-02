@@ -53,6 +53,13 @@ async function nextFrames(count = 3): Promise<void> {
   }
 }
 
+/** Wait for the steady window: growth is gated on the entry fade settling (~216ms). */
+async function waitForGrowth(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 360))
+  })
+}
+
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn()
 })
@@ -104,7 +111,7 @@ describe('timeline mounted window on session switch (D261-style)', () => {
     await nextFrames()
     act(() => useUIStore.setState({ ...session, streamingAssistantId: 'reply' }))
     expect(container.querySelector('[data-item-id="question"]')).toBeNull()
-    await nextFrames()
+    await waitForGrowth()
     // While the turn is live, the full steady window stays mounted, activity after
     // following prose is already sealed into summary rows, and both prose blocks stay visible.
     expect(container.querySelectorAll('.tool-group-hit')).toHaveLength(2)
@@ -115,6 +122,7 @@ describe('timeline mounted window on session switch (D261-style)', () => {
     expect(container.textContent).toContain('Final comparison')
 
     act(() => useUIStore.setState({ streamingAssistantId: null }))
+    await nextFrames()
     const checkRecent = () => {
       expect(container.querySelector('[data-item-id="question"]')).not.toBeNull()
       expect(container.querySelector('[data-item-id="earlier-2"]')).not.toBeNull()
@@ -131,7 +139,8 @@ describe('timeline mounted window on session switch (D261-style)', () => {
     expect(group().getAttribute('aria-expanded')).toBe('true')
     act(() => useUIStore.setState(sessionState('/tmp/proj/other.jsonl', rows('other', 20))))
     act(() => useUIStore.setState(session))
-    await nextFrames()
+    // Switching back replays the entry fade; the window grows again only after it settles.
+    await waitForGrowth()
     checkRecent()
     expect(group().getAttribute('aria-expanded')).toBe('true')
     fireEvent.click(group())
